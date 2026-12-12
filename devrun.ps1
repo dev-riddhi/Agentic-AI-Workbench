@@ -125,7 +125,7 @@ if ($SeparateWindows) {
         Write-Host '  Development Frontend Server (Next.js Turbopack)    ' -ForegroundColor Cyan;
         Write-Host '  URL: http://localhost:$FrontendPort                ' -ForegroundColor Green;
         Write-Host '=====================================================' -ForegroundColor Cyan;
-        npm run dev -- -p $FrontendPort
+        npm run dev -- -H 127.0.0.1 -p $FrontendPort
     "
 
     Write-Host ""
@@ -153,7 +153,7 @@ $backendJob = Start-Job -ScriptBlock {
 $frontendJob = Start-Job -ScriptBlock {
     param($dir, $port)
     Set-Location $dir
-    npm run dev -- -p $port
+    npm run dev -- -H 127.0.0.1 -p $port
 } -ArgumentList $FrontendDir, $FrontendPort
 
 try {

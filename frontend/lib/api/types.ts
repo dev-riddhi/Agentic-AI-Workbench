@@ -218,6 +218,7 @@ export interface AgentStopResponse {
 }
 
 export interface AgentStreamEvent {
+  execution_id?: string;
   type:
     | 'agent_started'
     | 'reasoning_step'

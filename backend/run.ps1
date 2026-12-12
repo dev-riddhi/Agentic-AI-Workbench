@@ -4,7 +4,7 @@
 .DESCRIPTION
     Builds environment and starts the production Uvicorn server for the FastAPI backend.
 .PARAMETER HostAddress
-    Bind IP address (default: 0.0.0.0)
+    Bind IP address (default: 127.0.0.1)
 .PARAMETER Port
     Port to listen on (default: 8000)
 .PARAMETER KillExisting
@@ -12,7 +12,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$HostAddress = "0.0.0.0",
+    [string]$HostAddress = "127.0.0.1",
     [int]$Port = 8000,
     [switch]$KillExisting
 )

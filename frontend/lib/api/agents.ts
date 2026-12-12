@@ -124,7 +124,7 @@ export const agentsApi = {
           if (!trimmed) continue;
 
           // Handle SSE keep-alive heartbeat comments
-          if (trimmed.startsWith(':') || trimmed.includes('keep-alive')) {
+          if (trimmed.startsWith(':')) {
             onEvent({ type: 'ping', timestamp: new Date().toISOString() });
             continue;
           }
@@ -133,7 +133,7 @@ export const agentsApi = {
           const dataStr = trimmed.slice(5).trim();
           if (dataStr === '[DONE]') {
             onDone?.();
-            continue;
+            return;
           }
 
           try {

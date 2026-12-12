@@ -86,4 +86,4 @@ Write-Host "    Press Ctrl+C to stop the server." -ForegroundColor DarkGray
 Write-Host ""
 
 # Start production server
-npx next start -p $Port
+npx next start -H 127.0.0.1 -p $Port

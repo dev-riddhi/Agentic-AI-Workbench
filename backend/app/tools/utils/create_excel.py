@@ -6,6 +6,8 @@ saving strictly into backend/outputs and registering the file in agent_outputs.
 from pathlib import Path
 from typing import Any
 
+from app.tools.file.file_security import resolve_output_path
+
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -23,27 +25,10 @@ def create_excel(
     **kwargs: Any,
 ) -> dict[str, Any]:
     """Creates a beautifully styled Excel (.xlsx) spreadsheet inside backend/outputs."""
-    backend_dir = Path(__file__).resolve().parents[3]
-    outputs_dir = (backend_dir / "outputs").resolve()
-    outputs_dir.mkdir(parents=True, exist_ok=True)
-
-    raw_path = str(file_path).strip().replace("\\", "/")
-    while raw_path.startswith("./"):
-        raw_path = raw_path[2:]
-    if raw_path.startswith("outputs/"):
-        raw_path = raw_path[len("outputs/") :]
-    elif raw_path.startswith("uploads/outputs/"):
-        raw_path = raw_path[len("uploads/outputs/") :]
-    elif raw_path.startswith("uploads/"):
-        raw_path = raw_path[len("uploads/") :]
-
-    p = Path(raw_path)
-    dest_path = (outputs_dir / p).resolve()
-    if not (dest_path == outputs_dir or dest_path.is_relative_to(outputs_dir)):
-        dest_path = (outputs_dir / p.name).resolve()
-
-    if not dest_path.name.lower().endswith(".xlsx"):
-        dest_path = dest_path.with_suffix(".xlsx")
+    try:
+        dest_path = resolve_output_path(Path(file_path).with_suffix(".xlsx"))
+    except (OSError, ValueError, RuntimeError) as exc:
+        return {"success": False, "error": str(exc), "file_path": str(file_path)}
 
     if not overwrite and dest_path.exists():
         return {

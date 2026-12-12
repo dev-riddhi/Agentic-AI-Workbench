@@ -7,7 +7,7 @@ when available (PDF, Excel .xlsx, CSV .csv, Word .docx, PowerPoint .pptx), or cr
 from pathlib import Path
 from typing import Any
 
-from app.tools.file.file_security import get_outputs_dir, resolve_output_path
+from app.tools.file.file_security import resolve_output_path
 from app.tools.utils import FILE_CREATION_HELPERS
 
 
@@ -105,7 +105,7 @@ def create_file(
     if helper_fn is not None:
         # Specialized helper is available (e.g. PDF, Excel, CSV, Word, PPTX)
         desired_ext = f".{canonical_type}"
-        target_filename = target_path.stem + desired_ext
+        target_filename = str(target_path.with_suffix(desired_ext))
 
         try:
             result = helper_fn(
@@ -129,7 +129,10 @@ def create_file(
             }
 
     # No specialized helper is available -> create .md file instead
-    target_path = target_path.with_suffix(".md")
+    try:
+        target_path = resolve_output_path(target_path.with_suffix(".md"))
+    except (OSError, ValueError, RuntimeError) as err:
+        return {"success": False, "error": str(err), "file_path": str(file_path)}
 
     if not overwrite and mode == "w" and target_path.exists():
         return {

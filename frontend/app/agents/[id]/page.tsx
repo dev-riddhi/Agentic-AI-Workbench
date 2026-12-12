@@ -315,6 +315,7 @@ export default function AgentWorkspacePage({
           }
 
           if (event.type === 'agent_started') {
+            setActiveExecutionId(event.execution_id ?? null);
             setCurrentStep('started');
             setLiveStatusDetail(`Agent started on ${event.provider || 'local model'}`);
             setMessages((prev) =>
@@ -384,7 +385,7 @@ export default function AgentWorkspacePage({
             setMessages((prev) => prev.map((m) => (m.id === agentMsgId ? finalMsg : m)));
 
             const runLog: AgentRunResponse = {
-              execution_id: agentMsgId,
+              execution_id: event.execution_id ?? agentMsgId,
               agent_id: id,
               status: 'completed',
               response: event.response || '',
@@ -421,6 +422,7 @@ export default function AgentWorkspacePage({
     } finally {
       setIsExecuting(false);
       abortControllerRef.current = null;
+      setActiveExecutionId(null);
       setTimeout(() => setCurrentStep('idle'), 3000);
     }
   };
