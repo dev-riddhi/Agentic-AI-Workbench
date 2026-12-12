@@ -1,136 +1,61 @@
-# Sovereign On-Premise Agentic AI Workbench
+# Agentic AI Workbench
 
-An enterprise-grade, air-gapped agentic AI orchestration platform designed to execute, monitor, and configure autonomous AI agents and direct model chat using local, open-weight GGUF models. Guaranteed **0.0 KB egress** for complete data sovereignty.
+Run a local GGUF model, chat with it, or configure an agent to use tools and produce files. A Next.js console talks to a FastAPI service that supervises llama.cpp, schedules work and stores history in SQLite.
 
----
+**Deployment scope** is a trusted single workstation with non-sensitive data. Gemini testing mode, model downloads and web tools can communicate externally. Some interface labels describe planned isolation and document indexing. Review the [current limitations](.documents/review.md) before using private data, enabling scheduled actions or sharing an installation.
 
-## 🌟 Core Highlights
+## Project guides
 
-* 🤖 **Autonomous Agent Orchestration**: Configure autonomous agents with fine-grained system instructions, deterministic triggers (`manual`, `schedule`, `onetime`), execution timeouts, concurrency limits, and retry policies.
-* 💬 **Model Chat & Streaming**: Direct conversational reasoning with local models via Server-Sent Events (SSE) token streaming, multi-turn history, and live tool call cards.
-* 🛠️ **19 Autonomous Built-In Tools**: Full suite of OpenAI-compatible function calling tools covering file operations, data parsing (CSV, Excel, JSON, XML, PDF), web querying, API calling, and sandboxed Python code execution.
-* 🦙 **Native `llama.cpp` Integration**: Directly runs quantized open-weight `.gguf` models on Windows with CPU (AVX2/AVX512) and GPU offloading (CUDA/Vulkan).
-* 📦 **Automatic GGUF Binary Inspection**: Direct browser-to-backend model upload automatically parses metadata (architecture, context length, quantization) directly from the GGUF binary headers using `GGUFReader`.
-* ⚡ **Dual Runtime Supervision**: Dedicated `/runtime` console monitoring active agent worker background threads alongside the local `llama-server.exe` daemon status, process PID, and live log stream.
-* 📚 **Knowledge Vault (RAG)**: Ingest, chunk, and embed enterprise documentation (`.pdf`, `.docx`, `.txt`) for vector similarity search without third-party cloud APIs.
-* 🔐 **Enterprise Security**: Role-based access control, rotating refresh token lifecycle, and local loopback binding (`127.0.0.1`).
+- [Backend architecture and API](.documents/backend.md) covers inference paths, scheduler, registered tools, file storage and API groups.
+- [Frontend architecture](.documents/frontend.md) maps workspaces, client state and streams.
+- [Engineering review](.documents/review.md) records findings, verification and release criteria.
+- [Design and connector roadmap](.documents/roadmap.md) covers local notes, Gmail, other services and future features.
 
----
+## Windows quickstart
 
-## 🏗️ Repository Architecture
+Use Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js with npm (tested on Node 24) and PowerShell. Start in the repository root.
 
-```text
-Agentic-AI-Workbench/
-├── .documents/
-│   ├── backend.md            # Comprehensive backend architecture, schemas & API reference
-│   └── frontend.md           # Frontend architecture, components, workspaces & state guide
-├── backend/
-│   ├── alembic/              # Database migration revisions
-│   ├── app/
-│   │   ├── features/         # Modular feature controllers (agents, chat, ai_model, documents, runtime, etc.)
-│   │   ├── llm/              # Local llama.cpp client integration via OpenAI Python SDK
-│   │   ├── tools/            # 19 autonomous tool handlers with standard OpenAI function schemas
-│   │   └── router.py         # Root FastAPI route aggregator
-│   ├── database/             # SQLAlchemy ORM models, session factory, seed data
-│   ├── build_llama.ps1       # Automated Windows build script for native llama.cpp
-│   ├── test_all_tools.py     # End-to-end verification suite for all 19 tools
-│   ├── pyproject.toml        # Dependencies & package metadata (uv / pip)
-│   └── README.md             # Backend setup & developer guide
-├── frontend/
-│   ├── app/
-│   │   ├── agents/           # Agent fleet overview, builder wizard, and agent console
-│   │   ├── chat/             # Direct interactive model chat with streaming & tool inspector
-│   │   ├── documents/        # Knowledge Vault document upload and vector indexer
-│   │   ├── models/           # Local Model Hub (Downloaded, Upload GGUF, Hugging Face)
-│   │   ├── runtime/          # Dedicated Agent & Model Runtime status supervision
-│   │   └── settings/         # Enterprise governance, branding, and user directory
-│   ├── components/           # Reusable UI component library (sidebar, header, modals, metrics)
-│   ├── lib/api/              # Typed Axios API clients with transparent token refresh
-│   └── README.md             # Frontend setup & developer guide
-└── README.md                 # Project root documentation
+### Prepare the backend
+
+```powershell
+Set-Location backend
+uv sync --locked
+uv run python -c "from database.database import init_db; init_db()"
+uv run python -m database.seed
 ```
 
----
+Seeding prompts for the `admin@example.com` password or uses `ADMIN_PASSWORD`. Rerunning the seed resets that account's password. Set a private installation-specific `JWT_SECRET_KEY` in the API process environment before launching. Never commit it. The current schema bootstrap creates missing tables. There is no complete migration history in Git.
 
-## 🚀 Quickstart Guide
+Local inference also needs a compatible `llama-server.exe` and GGUF weights. The optional [Windows build script](backend/build_llama.ps1) uses Git, CMake, MSVC with the C++ workload and optionally CUDA or Vulkan. Review it first. It can install tools, fetch source and remove source files from its build checkout. From `backend/` run `.\build_llama.ps1 -DeviceBackend auto` to build.
 
-### 1. Prerequisites & Native Compiler Toolchain
-* **Python**: `3.12+` with [`uv`](https://docs.astral.sh/uv/) (recommended)
-* **Node.js**: `18.18+` or `20+` with `npm`
-* **Local Inference Compiler Tools (Windows)**:
-  ```powershell
-  # Core build toolchain
-  winget install --id Git.Git -e
-  winget install --id Kitware.CMake -e
-  winget install --id Microsoft.VisualStudio.2022.BuildTools -e --override "--passive --config --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-
-  # Hardware acceleration SDK (choose for your GPU)
-  winget install --id Nvidia.CUDA -e          # For NVIDIA RTX / GeForce
-  winget install --id KhronosGroup.VulkanSDK -e # For Intel Arc/Iris or AMD Radeon
-  ```
-
-### 2. Backend Setup & Build Native `llama.cpp`
-```bash
-cd backend
-
-# Install Python dependencies using uv
-uv sync
-
-# Build native llama-server.exe with GPU acceleration (auto-detects CUDA/Vulkan/AVX2)
-powershell -ExecutionPolicy Bypass -File build_llama.ps1
-
-# Run database migrations
-uv run alembic upgrade head
-
-# Seed default admin user (admin@example.com / Password123!)
-uv run python database/seed.py
-
-# (Optional) Seed initial sample GGUF model and knowledge documents
-uv run python seed_data.py
-
-# Start FastAPI development server
-uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
-```
-Backend Swagger API docs will be available at: `http://localhost:8000/docs`.
-
-### 3. Frontend Setup
-```bash
-cd frontend
-
-# Install dependencies
-npm install
-
-# Start Next.js development server
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
----
-
-## 🧪 Verification & Testing
-
-Verify all 19 built-in autonomous agent tools:
-```bash
-cd backend
-uv run python test_all_tools.py
+```powershell
+uv run uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-Verify backend test suite:
-```bash
-cd backend
-uv run python -m unittest discover -s tests
+### Start the console
+
+In another terminal from the repository root run the following commands.
+
+```powershell
+Set-Location frontend
+npm.cmd ci
+npm.cmd run dev -- -H 127.0.0.1 -p 3000
 ```
 
-Verify frontend TypeScript compilation:
-```bash
-cd frontend
-npx tsc --noEmit
+Open [the console](http://127.0.0.1:3000) or [the API reference](http://127.0.0.1:8000/docs). In Model Hub, upload a GGUF file. Start it under Runtime, check readiness and try Model Chat. For a first agent, choose a manual trigger and minimal tools. Review action history and Outputs after it runs.
+
+After setup, [devrun.ps1](devrun.ps1) and [run.ps1](run.ps1) start both services in development or production-build mode. Both default to loopback. Keep one API process. Each instance owns a scheduler.
+
+## Focused verification
+
+From the repository root run the following checks. Other scripts in `backend/test` may use local storage or live providers. Use disposable data when running them.
+
+```powershell
+Set-Location backend
+uv run python -m unittest test.test_run_outcomes test.test_model_runtime_cli
+uv run python -m test.test_all_new_tools
+Set-Location ../frontend
+npx.cmd tsc --noEmit --incremental false
+npm.cmd run lint
+npm.cmd run build
 ```
-
----
-
-## 📖 In-Depth Documentation
-
-For complete technical specifications, consult the `.documents/` folder:
-* 📘 [Backend Technical Reference](.documents/backend.md): Full REST API endpoints, Pydantic schemas, database tables, dual-engine runtime lifecycle, and tool calling definitions.
-* 📗 [Frontend Architecture Guide](.documents/frontend.md): Component hierarchy, UI design tokens, client API interceptors, TypeScript types, and workspace workflows.
