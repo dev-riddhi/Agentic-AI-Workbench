@@ -1,24 +1,26 @@
-import asyncio
+from asyncio import to_thread
 from contextlib import asynccontextmanager
 import logging
-from fastapi.middleware.cors import CORSMiddleware
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-from app.features.agents.model import get_running_agents
 from app.router import router
-from database.database import SessionLocal, init_db
+from app.runtime.agent_runtime import agent_runtime
+from database.database import init_db
 
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
 
-# Ensure tables are created
-init_db()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    yield
+    agent_runtime.start()
+    try:
+        yield
+    finally:
+        await to_thread(agent_runtime.stop)
+
 
 app = FastAPI(lifespan=lifespan)
 

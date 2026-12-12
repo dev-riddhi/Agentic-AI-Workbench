@@ -173,7 +173,8 @@ def extract_csv(
             try:
                 sample = text_content[:2048]
                 sniffer = csv.Sniffer()
-                delim = sniffer.sniff(sample).delimiter
+                # A repeated letter in a single-column file is not a delimiter.
+                delim = sniffer.sniff(sample, delimiters=",;\t|").delimiter
             except Exception:
                 delim = ","
 

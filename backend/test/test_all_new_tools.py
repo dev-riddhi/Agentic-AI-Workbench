@@ -1,6 +1,6 @@
 """Comprehensive Automated Verification Suite for File CRUD & Document Tools.
 Tests:
-1. Output folder routing (uploads/outputs/)
+1. Output folder routing (outputs/)
 2. agent_outputs database tracking
 3. create_pdf_from_markdown tool
 4. write_create_file routing and db tracking
@@ -11,22 +11,45 @@ Tests:
 from pathlib import Path
 import sys
 import uuid
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from docx import Document
+from openpyxl import Workbook
+from pptx import Presentation
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 # Setup Python path
 backend_dir = Path(__file__).resolve().parent.parent if Path(__file__).resolve().parent.name == "test" else Path(__file__).resolve().parent
 sys.path.insert(0, str(backend_dir))
 
-from database.database import SessionLocal
+from database.models import Base
 from database.models.agent_output import AgentOutput
-from app.tools import TOOLS, TOOLS_MAP, TOOL_NAMES, run_tool
-from app.tools.file.file_security import get_upload_dir, get_outputs_dir, resolve_output_path, resolve_safe_path
+from app.tools import TOOLS, TOOLS_MAP, TOOL_NAMES
+from app.tools.file.file_security import get_upload_dir, get_outputs_dir
 from app.tools.file.read_file import read_file
-from app.tools.file.create_file import create_file, write_create_file
+from app.tools.file.create_file import write_create_file
 from app.tools.utils.create_pdf_from_markdown import create_pdf_from_markdown
 from app.runtime.agent_runtime import current_execution_context
 
 
 def run_tests():
+    with TemporaryDirectory() as workspace:
+        root = Path(workspace).resolve()
+        engine = create_engine("sqlite://")
+        Base.metadata.create_all(engine)
+        sessions = sessionmaker(bind=engine)
+        try:
+            with patch("app.tools.file.file_security._get_backend_dir", return_value=root), \
+                 patch.dict("os.environ", UPLOAD_DIR=str(root / "uploads")), \
+                 patch("database.database.SessionLocal", sessions):
+                verify_formats(sessions)
+        finally:
+            engine.dispose()
+
+
+def verify_formats(sessions):
     print("\n" + "=" * 60)
     print("🚀 STARTING AUTOMATED TOOLS & FILE CRUD TEST SUITE")
     print("=" * 60)
@@ -60,7 +83,7 @@ def run_tests():
         assert target_path.parent == outputs_dir, f"Expected {target_path.parent} to equal {outputs_dir}"
 
         # Verify DB entry in agent_outputs
-        with SessionLocal() as db:
+        with sessions() as db:
             from sqlalchemy import select
             rec = db.scalar(select(AgentOutput).where(AgentOutput.execution_id == mock_exec_id, AgentOutput.file_path == str(target_path)))
             assert rec is not None, "agent_outputs record was not created for write_create_file!"
@@ -96,7 +119,7 @@ This is a test document validating the ReportLab markdown engine.
         assert pdf_path.stat().st_size > 1000, "PDF should be non-trivial"
 
         # Verify DB entry
-        with SessionLocal() as db:
+        with sessions() as db:
             rec_pdf = db.scalar(select(AgentOutput).where(AgentOutput.execution_id == mock_exec_id, AgentOutput.file_path == str(pdf_path)))
             assert rec_pdf is not None, "agent_outputs record was not created for create_pdf_from_markdown!"
             print(f"✅ DB record verified for PDF: ID={rec_pdf.id}, title='{rec_pdf.title}', type='{rec_pdf.output_type}'")
@@ -111,6 +134,21 @@ This is a test document validating the ReportLab markdown engine.
 
         # TEST 4: read_file multi-format detection (CSV, Excel, Word, PPTX, Text)
         print("\n--- TEST 4: read_file multi-format auto-detection ---")
+
+        (upload_dir / "test_sample.csv").write_text("name\nAlice\n", encoding="utf-8")
+        book = Workbook()
+        book.active.title = "Quarterly"
+        book.active.append(["Quarter", "Total"])
+        book.active.append(["Q1", 12])
+        book.save(upload_dir / "test_sample.xlsx")
+        book.close()
+        document = Document()
+        document.add_heading("Project Alpha Status", level=1)
+        document.save(upload_dir / "test_sample.docx")
+        deck = Presentation()
+        slide = deck.slides.add_slide(deck.slide_layouts[0])
+        slide.shapes.title.text = "AI Workbench Presentation"
+        deck.save(upload_dir / "test_sample.pptx")
 
         # 4a. CSV
         r_csv = read_file("test_sample.csv")

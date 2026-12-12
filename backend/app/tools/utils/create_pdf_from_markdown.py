@@ -1,6 +1,6 @@
 """Tool: Create PDF From Markdown
 Generates professional, beautifully styled PDF documents from LLM Markdown output,
-placing the resulting file in the uploads/outputs directory and registering it
+placing the resulting file in the outputs directory and registering it
 in the agent_outputs database table.
 """
 
@@ -9,6 +9,8 @@ import os
 from pathlib import Path
 import re
 from typing import Any, Callable
+
+from app.tools.file.file_security import resolve_output_path
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter, A4
@@ -441,6 +443,7 @@ def create_pdf_from_markdown(
     title: str | None = None,
     page_size: str = "LETTER",
     theme_color: str = "#1e40af",
+    overwrite: bool = True,
     **kwargs: Any,
 ) -> dict[str, Any]:
     """Generates a professional PDF document from LLM markdown content.
@@ -466,27 +469,13 @@ def create_pdf_from_markdown(
             "file_path": file_path,
         }
 
-    backend_dir = Path(__file__).resolve().parents[3]
-    outputs_dir = (backend_dir / "outputs").resolve()
-    outputs_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        dest_path = resolve_output_path(Path(file_path).with_suffix(".pdf"))
+    except (OSError, ValueError, RuntimeError) as exc:
+        return {"success": False, "error": str(exc), "file_path": str(file_path)}
 
-    raw_path = (file_path or "").strip().replace("\\", "/")
-    while raw_path.startswith("./"):
-        raw_path = raw_path[2:]
-    if raw_path.startswith("outputs/"):
-        raw_path = raw_path[len("outputs/"):]
-    elif raw_path.startswith("uploads/outputs/"):
-        raw_path = raw_path[len("uploads/outputs/"):]
-    elif raw_path.startswith("uploads/"):
-        raw_path = raw_path[len("uploads/"):]
-
-    if not raw_path.lower().endswith(".pdf"):
-        raw_path += ".pdf"
-
-    p = Path(raw_path)
-    dest_path = (outputs_dir / p).resolve()
-    if not (dest_path == outputs_dir or dest_path.is_relative_to(outputs_dir)):
-        dest_path = (outputs_dir / p.name).resolve()
+    if not overwrite and dest_path.exists():
+        return {"success": False, "error": "Output already exists.", "file_path": str(dest_path)}
 
     try:
         dest_path.parent.mkdir(parents=True, exist_ok=True)

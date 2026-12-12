@@ -29,12 +29,12 @@ def record_tool_generated_output(
 ) -> dict[str, Any] | None:
     """Helper invoked by file creation tools to immediately record generated outputs in agent_outputs."""
     try:
-        from pathlib import Path
+        from app.tools.file.file_security import resolve_output_path
         import mimetypes
         from database.database import SessionLocal
         from database.models.agent_output import AgentOutput
 
-        p = Path(file_path).resolve()
+        p = resolve_output_path(file_path)
         if not p.exists() or not p.is_file():
             return None
 
@@ -441,6 +441,8 @@ class AgentRuntime:
     def __init__(self):
         self.running: bool = False
         self.runtime_thread: threading.Thread | None = None
+        self._scheduler_lock = threading.Lock()
+        self._scheduler_stop = threading.Event()
         # List of RuntimeThread instances to track worker threads by agent id
         self.runtime_threads: list[RuntimeThread] = []
         self._thread_lock = threading.Lock()
@@ -523,25 +525,29 @@ class AgentRuntime:
 
     def start(self) -> bool:
         """Starts the Agent Runtime scheduler thread if not already running."""
-        if self.running and self.runtime_thread is not None and self.runtime_thread.is_alive():
-            logger.info("Agent Runtime is already running.")
-            return True
-
-        self.running = True
-        self.runtime_thread = threading.Thread(
-            target=self._run,
-            name="agent-runtime",
-            daemon=True,
-        )
-        self.runtime_thread.start()
+        with self._scheduler_lock:
+            if self.runtime_thread and self.runtime_thread.is_alive():
+                return self.running
+            self._scheduler_stop.clear()
+            self.runtime_thread = threading.Thread(
+                target=self._run,
+                name="agent-runtime",
+                daemon=True,
+            )
+            self.runtime_thread.start()
+            self.running = True
         logger.info("Agent Runtime scheduler thread started.")
         return True
 
     def stop(self) -> bool:
         """Signals the Agent Runtime scheduler loop to stop."""
-        self.running = False
-        logger.info("Agent Runtime stop requested.")
-        return True
+        with self._scheduler_lock:
+            self.running = False
+            self._scheduler_stop.set()
+            if self.runtime_thread and self.runtime_thread.is_alive():
+                self.runtime_thread.join(timeout=5)
+                return not self.runtime_thread.is_alive()
+            return True
 
     def is_alive(self) -> bool:
         """Checks if the runtime is marked running and its thread is currently alive."""
@@ -572,17 +578,13 @@ class AgentRuntime:
     def _run(self):
         logger.info("Agent Runtime loop started")
 
-        while self.running:
+        while not self._scheduler_stop.is_set():
             try:
                 self.check_triggers()
             except Exception as e:
                 logger.error("Agent Runtime loop error: %s", e)
 
-            # Responsive sleep so stopping happens immediately instead of waiting 60s
-            for _ in range(60):
-                if not self.running:
-                    break
-                time.sleep(1)
+            self._scheduler_stop.wait(60)
 
         logger.info("Agent Runtime loop exited cleanly.")
 
@@ -590,6 +592,8 @@ class AgentRuntime:
         agents = self.get_due_agents()
 
         for agent in agents:
+            if self._scheduler_stop.is_set():
+                break
             logger.info("Triggering scheduled agent: %s (%s)", agent.name, agent.id)
 
             thread = threading.Thread(
@@ -618,15 +622,10 @@ class AgentRuntime:
         self,
         messages: list[dict[str, str]],
         system_prompt: str,
-        model_name: str | None = None,
+        model_name: str | None,
+        is_testing: bool,
     ) -> str:
-        """Invokes the model:
-        If is_testing in settings table is True -> uses Gemini across the backend.
-        If False -> uses llama.cpp.py to get running models and use them.
-        """
-        from app.features.settings.model import get_is_testing
-        is_testing = get_is_testing()
-
+        """Keep the provider selected at run start for every turn."""
         if is_testing:
             from app.llm import gemini
             gemini_model = getattr(gemini, "HARDCODED_MODEL", "gemini-2.5-flash")
@@ -690,6 +689,7 @@ class AgentRuntime:
         print_to_terminal: bool = True,
         custom_model_caller: Any = None,
         event_callback: Any = None,
+        cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
         """Executes an agent run lifecycle:
 
@@ -807,8 +807,10 @@ class AgentRuntime:
                 except Exception as _cb_err:
                     logger.warning("Event callback error: %s", _cb_err)
 
+        execution_id_str = str(uuid4())
         _emit_event({
             "type": "agent_started",
+            "execution_id": execution_id_str,
             "agent_id": str(agent_id),
             "agent_name": agent_name,
             "provider": provider_label,
@@ -833,11 +835,10 @@ class AgentRuntime:
         start_time = time.time()
         tool_call_count = 0
         step_count = 0
-        working = True
+        run_status = "failed"
         final_answer = ""
         executed_tool_calls: list[dict[str, Any]] = []
 
-        execution_id_str = str(uuid4())
         action_id = uuid4()
         agent_id_uuid = agent_id if isinstance(agent_id, UUID) else UUID(str(agent_id))
         ctx_token = current_execution_context.set({
@@ -848,30 +849,22 @@ class AgentRuntime:
         })
 
         try:
-            while working and self.running:
-                rt = self.get_runtime_thread(agent_id)
-                if rt and rt.cancel_event.is_set():
-                    logger.info("Agent %s cancelled via RuntimeThread signal.", agent_id)
+            # The scheduler controls dispatch. Manual runs have their own lifetime.
+            deadline = time.monotonic() + timeout_seconds
+            while True:
+                if cancel_event and cancel_event.is_set():
+                    run_status = "cancelled"
                     final_answer = "Execution halted by operator."
-                    working = False
                     break
-
-                step_count += 1
-
-
-                # Check execution timeout
-                if time.time() - start_time > timeout_seconds:
-                    logger.warning("Agent %s reached maximum execution time (%s min). Stopping.", agent_id, max_exec_minutes)
-                    if print_to_terminal:
-                        print(f"⚠️ [TASK: TIMEOUT] Agent reached max time limit ({max_exec_minutes} min). Stopping.")
+                if time.monotonic() >= deadline:
+                    run_status = "timed_out"
+                    final_answer = f"Execution exceeded {max_exec_minutes} minutes."
                     break
-
-                # Check max tool calls
                 if tool_call_count >= max_tool_calls:
-                    logger.warning("Agent %s reached maximum tool calls limit (%s). Stopping.", agent_id, max_tool_calls)
-                    if print_to_terminal:
-                        print(f"⚠️ [TASK: LIMIT REACHED] Reached maximum tool calls limit ({max_tool_calls}). Stopping.")
+                    run_status = "tool_limit"
+                    final_answer = f"Execution reached the limit of {max_tool_calls} tool calls."
                     break
+                step_count += 1
 
                 # Update heartbeat in database
                 with SessionLocal() as db:
@@ -901,21 +894,21 @@ class AgentRuntime:
                         )
                     else:
                         model_response_text = self._call_model(
+                            is_testing=is_testing,
                             messages=history,
                             system_prompt=system_prompt,
                             model_name=target_model_name,
                         )
                 except Exception as exc:
                     logger.error("Model invocation failed for agent %s: %s", agent_id, exc)
-                    _emit_event({
-                        "type": "error",
-                        "step": step_count,
-                        "error": str(exc),
-                        "timestamp": datetime.now().isoformat(),
-                    })
-                    if print_to_terminal:
-                        print(f"❌ [TASK: MODEL ERROR] Invocation failed: {exc}")
-                    final_answer = f"Error calling model: {exc}"
+                    final_answer = "Model invocation failed."
+                    break
+
+                # Recheck after blocking inference before accepting a result or invoking a tool.
+                if (cancel_event and cancel_event.is_set()) or time.monotonic() >= deadline:
+                    continue
+                if not model_response_text or not model_response_text.strip():
+                    final_answer = "The model returned an empty response."
                     break
 
                 logger.info("Agent %s model response (first 100 chars): %r", agent_id, model_response_text[:100])
@@ -946,7 +939,7 @@ class AgentRuntime:
                         print(f"\n🏁 [TASK: AGENT COMPLETED] Done signal detected!")
                         if final_answer:
                             print(f"📝 Final Summary / Answer:\n{final_answer}")
-                    working = False
+                    run_status = "completed"
                     break
 
                 if not tool_name:
@@ -955,7 +948,7 @@ class AgentRuntime:
                     logger.info("Agent %s provided final response without tool calls. Concluding.", agent_id)
                     if print_to_terminal:
                         print(f"\n🏁 [TASK: TASK CONCLUDED] Direct answer returned without tool calls.")
-                    working = False
+                    run_status = "completed"
                     break
 
                 # Execute requested tool
@@ -1038,10 +1031,14 @@ class AgentRuntime:
                     ),
                 })
 
+        except Exception:
+            run_status = "failed"
+            logger.exception("Agent execution failed for %s", agent_id)
+            final_answer = "Agent execution failed."
         finally:
             try:
                 rt = self.get_runtime_thread(agent_id)
-                if rt:
+                if rt and rt.thread is threading.current_thread():
                     rt.mark_stopped()
             except Exception:
                 pass
@@ -1063,7 +1060,7 @@ class AgentRuntime:
                 with SessionLocal() as db:
                     from database.models.agent_action import AgentAction
                     from database.models.agent_output import AgentOutput
-                    from app.tools.file.file_security import get_outputs_dir, get_upload_dir, resolve_safe_path
+                    from app.tools.file.file_security import get_outputs_dir, resolve_output_path
                     from pathlib import Path
                     import mimetypes
 
@@ -1074,7 +1071,7 @@ class AgentRuntime:
                         execution_id=execution_id_str,
                         prompt=initial_prompt,
                         final_output=final_answer or "Execution concluded.",
-                        status="completed" if ("Error calling model" not in (final_answer or "")) else "failed",
+                        status=run_status,
                         tool_calls_count=tool_call_count,
                         tool_calls=json.dumps(executed_tool_calls, default=str),
                         execution_time_seconds=round(time.time() - start_time, 2),
@@ -1085,21 +1082,18 @@ class AgentRuntime:
                     # Inspect executed tool calls for created/modified output files (e.g. PDF, CSV, Excel, TXT)
                     seen_files = set()
                     for call in executed_tool_calls:
+                        if call["name"] not in {"create_file", "write_create_file", "edit_file", "create_pdf_from_markdown"}:
+                            continue
                         res = call.get("result")
                         if not isinstance(res, dict) or not res.get("success", True):
                             continue
 
-                        candidate_paths = []
-                        for key in ("file_path", "archive_path", "destination_path", "output_path", "path"):
-                            val = res.get(key)
-                            if val and isinstance(val, str):
-                                candidate_paths.append(val)
-
+                        candidate_paths = [res.get("file_path"), res.get("output_path")]
                         for cand in candidate_paths:
+                            if not isinstance(cand, str) or not cand:
+                                continue
                             try:
-                                p = Path(cand)
-                                if not p.is_absolute():
-                                    p = resolve_safe_path(cand)
+                                p = resolve_output_path(cand)
                                 if p.exists() and p.is_file():
                                     norm = str(p.resolve())
                                     if norm not in seen_files:
@@ -1108,7 +1102,10 @@ class AgentRuntime:
                                         f_ext = p.suffix.lower().lstrip(".")
                                         m_type = mimetypes.guess_type(str(p))[0]
                                         output_type = f_ext if f_ext else "file"
-                                        out_rec = AgentOutput(
+                                        existing = db.query(AgentOutput).filter_by(
+                                            execution_id=execution_id_str, file_path=str(p)
+                                        ).first()
+                                        out_rec = existing or AgentOutput(
                                             id=uuid4(),
                                             agent_id=agent_id_uuid,
                                             agent_name=agent_name,
@@ -1135,7 +1132,7 @@ class AgentRuntime:
                                 logger.warning("Could not process candidate output file '%s': %s", cand, parse_err)
 
                     # If no dedicated file was created by tools, persist the final response into the requested deliverable format
-                    if final_answer and final_answer.strip():
+                    if run_status == "completed" and final_answer.strip():
                         if not saved_outputs_info:
                             try:
                                 target_fmt = detected_target_format or "md"
@@ -1162,7 +1159,9 @@ class AgentRuntime:
                                     m_type = mimetypes.guess_type(str(created_p))[0] or "application/octet-stream"
                                     out_type = (create_res.get("created_format") if isinstance(create_res, dict) else None) or target_fmt
 
-                                    existing = db.query(AgentOutput).filter(AgentOutput.file_path == str(created_p)).first()
+                                    existing = db.query(AgentOutput).filter_by(
+                                        execution_id=execution_id_str, file_path=str(created_p)
+                                    ).first()
                                     if not existing:
                                         text_rec = AgentOutput(
                                             id=uuid4(),
@@ -1211,7 +1210,10 @@ class AgentRuntime:
                 print(f"{'='*75}\n")
 
             _emit_event({
-                "type": "completed",
+                "type": "completed" if run_status == "completed" else "error",
+                "status": run_status,
+                "execution_id": execution_id_str,
+                **({"error": final_answer} if run_status != "completed" else {}),
                 "agent_id": str(agent_id),
                 "agent_name": agent_name,
                 "response": final_answer or "Execution concluded.",
@@ -1230,7 +1232,9 @@ class AgentRuntime:
                     pass
 
         return {
-            "success": True,
+            "success": run_status == "completed",
+            "status": run_status,
+            "execution_id": execution_id_str,
             "agent_id": str(agent_id),
             "agent_name": agent_name,
             "response": final_answer or "Execution concluded.",
@@ -1258,12 +1262,8 @@ class AgentRuntime:
         return due_agents
 
 
-# Singleton instance
+# FastAPI starts the scheduler after the database is ready.
 agent_runtime = AgentRuntime()
-try:
-    agent_runtime.start()
-except Exception as _exc:
-    logger.error("Failed to auto-start agent runtime: %s", _exc)
 
 __all__ = [
     "AgentRuntime",

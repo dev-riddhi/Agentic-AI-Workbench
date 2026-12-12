@@ -1,0 +1,126 @@
+# Product design and connector roadmap
+
+[Review and release criteria](review.md) · [Backend](backend.md) · [Frontend](frontend.md)
+
+This is a proposal. The first PR covers the review and selected runtime fixes. It does not connect external accounts or enable new actions.
+
+## Product direction
+
+An operator should be able to answer four questions about any result. Which instructions ran? Which records did the agent read? Where did the data go? What did the agent change? Make those answers visible in the console and store them with the run.
+
+An initial workflow could be **prepare a shift handover**. Select approved notes, extract outstanding issues, generate a cited Markdown summary, then review it in Outputs. In a connected installation, optionally include specific Gmail threads. A later step could propose a reply. Sending needs its own approval and audit entry. This workflow exercises local inference, source access, scheduling, evidence and human review without requiring every integration at once.
+
+### Deployment choices
+
+| Proposed mode | Allowed operations | Evidence in the UI |
+| --- | --- | --- |
+| Local only | Local models, approved files and notes. Block external inference, network tools, hosted connectors and remote model downloads at runtime | Display the active server policy, its last successful check and the local model. Show unknown if policy cannot be verified |
+| Connected | Explicitly allowed services, accounts and actions. Local inference can still be required for connected content | Display provider, service, account and scope before dispatch. Report each external action in the timeline |
+
+Apply policy at the API and worker boundary. Back local-only deployments with network controls and a build process that can use local packages, fonts and models. Test with outbound traffic blocked. Treat inference choice, source access and permission to publish as three independent decisions.
+
+## Design changes in delivery order
+
+### 1. Make status trustworthy
+
+- Replace static network and index badges throughout login, sidebar, chat, console and Documents. Show model name, provider, scheduler state and last update. Only show transferred bytes when measured. Keep a neutral unknown state when the API fails.
+- In Documents, use `Stored`, `Extracting`, `Searchable` and `Failed` only as corresponding operations become real. Initially show filename, measured size, upload time, linked agents and a preview. Remove simulated chunk totals. Explain whether a file can be read automatically.
+- In the builder, load supported capabilities from the server. Group by read, write and external action. Mark account requirements and unavailable tools. Show a preview of the next three occurrences with the explicit timezone. Disable unsupported limits or mark them as planned.
+- Use the existing zinc surfaces and Geist typography. Reserve cyan for primary actions, emerald for confirmed success, amber for attention and red for destructive actions or failure. Give each state a text label and icon. Remove persistent animation from idle states.
+
+### 2. Center the workflow on runs
+
+Proposed desktop layout, using example data only.
+
+```text
+Agents / Shift handover           Local model · Scheduler paused      Run manually
+--------------------------------------------------------------------------------
+Runs                    Selected run · 09:02                       Sources (3)
+09:02  Needs approval   09:02  Loaded instructions v4               Shift note 14
+08:00  Completed        09:02  Read 3 approved notes                Shift note 15
+07:00  Failed           09:03  Created handover.md                  Shift note 16
+                        09:03  Waiting for review
+                        [Review proposed action]                    Outputs (1)
+                        [Cancel run]                                handover.md
+```
+
+- Agents should show last outcome, next run, owner and model. Make Open the default navigation action. Put infrequent destructive actions in a menu with a descriptive confirmation.
+- Give each run a stable URL. Use one timeline for pending, active, interrupted and terminal events. Show source references and artifact previews beside it. Keep raw logs collapsed and redact sensitive fields.
+- Separate work that needs attention from recent history. A failed provider call should explain recovery. An ambiguous external delivery should offer reconciliation before retry. Onboarding should lead from model setup to a manual run and a visible artifact.
+- At phone width replace the persistent sidebar with an accessible menu. Stack the run list, timeline and detail views. Keep stop and review actions reachable. Test at 360, 768 and 1440 pixels, both themes, keyboard-only navigation, 200% zoom and reduced motion. Check focus return after dialogs, screen reader status messages and long names.
+
+### 3. Add a Connections workspace
+
+List provider, account, owner, granted operations, permitted collections, last successful sync, health and dependent agents. Include test connection, reconnect, narrow access and disconnect. Before revocation show affected schedules, then disable access immediately. Make cached-data deletion a visible operation with completion status. Keep credentials out of the browser, prompts, exports and logs.
+
+## Connector architecture
+
+A connection binds a user to one account or local source. A grant authorizes an agent to perform a subset of actions on that connection. A tool describes what the model can request. A server policy decides what the worker can execute.
+
+```mermaid
+sequenceDiagram
+    participant U as Operator
+    participant W as Agent worker
+    participant P as Policy and grants
+    participant C as Connector adapter
+    participant R as Run history
+    U->>P: Authorize account, resources and actions
+    W->>P: Request action with actor, agent and run
+    P->>P: Verify mode, ownership, scope, limits and freshness
+    alt Blocked
+        P-->>W: Deny with reason
+    else External change
+        P-->>U: Show destination and exact proposed change
+        U->>P: Approve once or decline
+    end
+    opt Permitted and still authorized
+        P->>C: Execute bounded typed action with request ID
+        C-->>W: Return bounded data and source references
+    end
+    P->>R: Record decision, resource reference and outcome
+```
+
+### Implementation contract
+
+| Component | Proposed responsibilities |
+| --- | --- |
+| `backend/app/features/connections` | Authenticated provider catalog, user-owned connections, OAuth initiation and callback, consent history, grants, health, revocation and deletion |
+| `backend/app/connectors` | Adapter per service with typed inputs and outputs, declared actions, rate limits, paging, deadlines, error mapping, optional incremental sync and provider-specific deep links |
+| `backend/app/tools` | Generate tool definitions from enabled actions. Use stable names such as `notes_search` and `gmail_get_thread`. Expose only authorized operations. Resolve credentials server-side |
+| Runtime | Bind actor, agent revision, execution ID, provider and grants to each request. Recheck grants at dispatch and after approval. Deny ambiguous ownership, revoked access or an unapproved destination |
+| Storage | `connections` holds provider, subject, owner, secret reference and state. `agent_grants` holds allowed actions and resource filters. `sync_cursors` tracks progress by connection and collection. `action_requests` records status, input digest, approval expiry, idempotency key and remote receipt |
+| Console | Add Connections to navigation and protected routes. Add typed API clients, capability picker, source panel, approval inbox and run events. Show blocked actions and remedies |
+
+1. Start with on-demand reads. Return stable resource ID, title, revision or update time, source link, excerpt and truncation flag. Cap items, bytes and tokens per request. Treat retrieved text as untrusted data. Text in a mail or note cannot grant capabilities or change policy. Follow [OWASP guidance on prompt injection](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html).
+2. For hosted services, use server-side OAuth, bind state to the initiating session, apply PKCE where supported, request incremental access, protect tokens at rest, rotate on refresh and revoke on disconnect. Handle partial consent and expired grants. Follow [Google OAuth best practices](https://developers.google.com/identity/protocols/oauth2/resources/best-practices).
+3. Introduce background sync only for a measured need. Advance the cursor after durable writes. Upsert by connection and source ID, process deletions and permission changes, invalidate stale excerpts and handle expired cursors with a bounded rescan. Retry transient reads with jitter and a ceiling. Respect provider retry hints.
+4. For writes, show the exact recipient, account, body, attachments or diff. Bind one approval to the user, action, scope, payload digest and expiry. Edits invalidate approval. Persist a unique request key before sending. After an uncertain response reconcile with the provider or ask for review. Never blindly resend a non-idempotent action.
+
+### Rollout and acceptance tests
+
+| Stage | User value | Exit criteria |
+| --- | --- | --- |
+| Foundation | Trust the result and the permission display | Complete the release blockers in the [review](review.md). A user can only inspect their own approved resources. Repeated scheduler ticks cannot repeat an action |
+| Local notes | Search selected Markdown or text notes, including an approved Obsidian folder, and cite lines in a summary | Limit to an operator-selected directory. Keep the source read-only. Test empty notes, non-ASCII names, duplicate titles, renamed files, stale links, revoked access and documents containing instruction-like text |
+| Gmail pilot | Find recent threads under selected labels and summarize a user-selected thread with links | Separate search and read grants. Omit attachments by default. Limit excerpts and history. Test denied consent, expired token, pagination, throttling, disconnected accounts and cross-user isolation using fixtures. No send tool |
+| Knowledge sources | Search selected Notion pages, OneNote notebooks, Drive, Docs, OneDrive or SharePoint folders | Confirm each provider's API and review obligations first. Respect source ACLs, preserve citations, propagate deletions and handle revoked access during a run |
+| Planning and engineering | Read Calendar events, GitHub issues and PRs, Jira tasks, Slack or Teams discussions. Add read-only SQL views for internal data | Bound queries, row counts and date ranges. Restrict channels, projects, views and columns. Validate timezone and private-resource behavior |
+| Controlled actions | Prepare a local reply, then optionally create a remote draft, task, comment or calendar event | Require explicit grants and a reviewed preview. Test duplicate events, expired approval, edited recipients and lost provider responses. Separate sending, publishing and deleting from drafting |
+
+**Gmail feasibility matters early.** Google classifies `gmail.readonly` and `gmail.metadata` as restricted scopes. Metadata omits bodies. Label selection in this UI would narrow application behavior within a broader grant. Google also groups draft management and sending under `gmail.compose`. Review applicable verification and assessment requirements before storing or transmitting restricted data. See [Google's Gmail scope definitions](https://developers.google.com/workspace/gmail/api/auth/scopes). Start with synthetic data and local drafts.
+
+## Additional product opportunities
+
+- **Evidence-backed knowledge** — Extract text in a bounded worker, preserve page or line anchors, start with keyword search and evaluate semantic retrieval against a labeled set of questions. Require source links and a clear insufficient-evidence response. Track citation correctness and deletion propagation.
+- **Versioned agent templates** — Save instructions, provider, tool grants and schedule as a revision. Run a dry preview against recorded fixtures. Compare outputs and restore a previous revision without replaying external writes.
+- **Operator diagnostics** — Show queue wait, time to first token, throughput, tool latency, failure stage and model memory use when available. Export a redacted support bundle. Use these measurements to decide whether storage or inference needs scaling first.
+- **Extension interface** — After two independent adapters pass the same contract tests, consider curated MCP servers or signed internal plugins. Keep the same resource checks, approval model and audit history. Avoid arbitrary user-supplied endpoints and unreviewed tool registration.
+
+## Suggested PR sequence
+
+1. Review, local launch defaults, scheduler lifecycle, run outcomes and output handling (this PR).
+2. Identity, ownership, session hardening and authorization tests. Establish a tracked migration baseline before schema changes.
+3. Durable dispatch, consistent run control, provider checks and bounded execution. Add clock, restart and duplicate-delivery tests.
+4. Accurate UI states, responsive navigation, run history and shared API contracts. Clear lint errors and add browser tests.
+5. Connections and local notes. Validate the handover workflow offline.
+6. Opt-in Gmail read pilot after provider review. Expand one provider or write action per reviewable PR.

@@ -58,7 +58,7 @@ def search_files(
         for path in root.rglob(file_pattern):
             if len(results) >= max_results:
                 break
-            if not path.is_file():
+            if not path.resolve().is_relative_to(root) or not path.is_file():
                 continue
 
             # If no content query provided, match by filename pattern

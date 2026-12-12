@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from app.tools.document_extractors import auto_detect_and_extract
-from app.tools.file.file_security import get_outputs_dir, get_upload_dir
+from app.tools.file.file_security import resolve_safe_path
 
 
 def read_file(
@@ -52,42 +52,13 @@ def read_file(
             "file_path": str(file_path),
         }
 
-    uploads_dir = get_upload_dir()
-    outputs_dir = get_outputs_dir()
-
-    raw = str(file_path).strip().replace("\\", "/")
-    while raw.startswith("./"):
-        raw = raw[2:]
-
-    # Normalize relative path
-    if raw.startswith("outputs/"):
-        rel_out = raw[len("outputs/") :]
-        path = (outputs_dir / rel_out).resolve()
-    elif raw.startswith("uploads/outputs/"):
-        rel_out = raw[len("uploads/outputs/") :]
-        path = (outputs_dir / rel_out).resolve()
-    elif raw.startswith("uploads/"):
-        rel = raw[len("uploads/") :]
-        path = (uploads_dir / rel).resolve()
-    else:
-        p = Path(raw)
-        path = (uploads_dir / p).resolve()
-
-    # If not found directly, check alternative locations (outputs, .md extension fallback, etc.)
-    if not path.exists():
-        raw_p = Path(raw)
-        # Check in outputs directory
-        cand_out = (outputs_dir / raw_p.name).resolve()
-        if cand_out.exists():
-            path = cand_out
-        elif (outputs_dir / raw_p).resolve().exists():
-            path = (outputs_dir / raw_p).resolve()
-        elif cand_out.with_suffix(".md").exists():
-            path = cand_out.with_suffix(".md")
-        elif (uploads_dir / raw_p).resolve().exists():
-            path = (uploads_dir / raw_p).resolve()
-        elif (uploads_dir / raw_p).with_suffix(".md").exists():
-            path = (uploads_dir / raw_p).with_suffix(".md")
+    try:
+        path = resolve_safe_path(file_path)
+        if not path.exists():
+            # create_file falls back to Markdown for unsupported formats.
+            path = resolve_safe_path(Path(file_path).with_suffix(".md"))
+    except (OSError, ValueError, RuntimeError):
+        return {"success": False, "error": "File path is not available in this workspace."}
 
     if not path.exists():
         return {

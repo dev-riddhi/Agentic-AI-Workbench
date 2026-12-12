@@ -1,5 +1,4 @@
 import mimetypes
-import os
 from pathlib import Path
 from typing import Sequence
 from uuid import UUID
@@ -10,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.features.agent_outputs import model
 from app.features.agent_outputs.schemas import AgentOutputPreviewResponse
-from app.tools.file.file_security import get_upload_dir, resolve_safe_path
+from app.tools.file.file_security import resolve_output_path
 from database.models.agent_output import AgentOutput
 
 
@@ -18,29 +17,11 @@ def _resolve_output_file_path(file_path: str | None) -> Path | None:
     if not file_path:
         return None
 
-    raw_path = Path(file_path)
-    if raw_path.is_absolute() and raw_path.exists():
-        return raw_path
-
-    # Try resolving via uploads directory
     try:
-        safe = resolve_safe_path(file_path)
-        if safe.exists():
-            return safe
-    except Exception:
-        pass
-
-    # Check relative to backend root and backend/outputs
-    backend_root = Path(__file__).resolve().parents[3]
-    candidate = (backend_root / file_path).resolve()
-    if candidate.exists():
-        return candidate
-
-    outputs_candidate = (backend_root / "outputs" / Path(file_path).name).resolve()
-    if outputs_candidate.exists():
-        return outputs_candidate
-
-    return raw_path if raw_path.exists() else None
+        path = resolve_output_path(file_path)
+    except (OSError, ValueError, RuntimeError):
+        return None
+    return path if path.is_file() else None
 
 
 def list_outputs_controller(

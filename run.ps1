@@ -129,7 +129,7 @@ if ($SeparateWindows) {
         Write-Host '  Production Backend Server (FastAPI + Uvicorn)      ' -ForegroundColor Cyan;
         Write-Host '  URL: http://localhost:$BackendPort                 ' -ForegroundColor Green;
         Write-Host '=====================================================' -ForegroundColor Cyan;
-        uv run uvicorn main:app --host 0.0.0.0 --port $BackendPort
+        uv run uvicorn main:app --host 127.0.0.1 --port $BackendPort
     "
 
     Write-Host "[+] Launching Frontend production server in a dedicated window..." -ForegroundColor Cyan
@@ -140,7 +140,7 @@ if ($SeparateWindows) {
         Write-Host '  Production Frontend Server (Next.js)               ' -ForegroundColor Cyan;
         Write-Host '  URL: http://localhost:$FrontendPort                ' -ForegroundColor Green;
         Write-Host '=====================================================' -ForegroundColor Cyan;
-        npx next start -p $FrontendPort
+        npx next start -H 127.0.0.1 -p $FrontendPort
     "
 
     Write-Host ""
@@ -162,13 +162,13 @@ $backendJob = Start-Job -ScriptBlock {
     param($dir, $port)
     Set-Location $dir
     $env:PYTHONIOENCODING = "utf-8"
-    uv run uvicorn main:app --host 0.0.0.0 --port $port
+    uv run uvicorn main:app --host 127.0.0.1 --port $port
 } -ArgumentList $BackendDir, $BackendPort
 
 $frontendJob = Start-Job -ScriptBlock {
     param($dir, $port)
     Set-Location $dir
-    npx next start -p $port
+    npx next start -H 127.0.0.1 -p $port
 } -ArgumentList $FrontendDir, $FrontendPort
 
 try {

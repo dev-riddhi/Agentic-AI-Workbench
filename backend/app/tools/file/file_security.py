@@ -133,42 +133,18 @@ def resolve_safe_path(
     while raw.startswith("./"):
         raw = raw[2:]
 
-    # Check if explicitly targeting outputs
-    if raw.startswith("outputs/"):
-        rel_out = raw[len("outputs/") :]
-        return (outputs_dir / rel_out).resolve()
-    if raw.startswith("uploads/outputs/"):
-        rel_out = raw[len("uploads/outputs/") :]
-        return (outputs_dir / rel_out).resolve()
+    if raw.startswith(("outputs/", "uploads/outputs/")):
+        return resolve_output_path(raw)
 
     if raw == "uploads":
         return upload_dir
-    if raw.startswith("uploads/"):
-        raw = raw[len("uploads/") :]
+    relative = Path(raw.removeprefix("uploads/"))
+    path = (upload_dir / relative).resolve()
+    if not (path.is_relative_to(upload_dir) or path.is_relative_to(outputs_dir)):
+        raise PermissionError("File is outside the workspace.")
 
-    p = Path(raw)
-    if p.is_absolute():
-        resolved = p.resolve()
-    else:
-        resolved = (upload_dir / p).resolve()
-
-    norm_resolved = Path(os.path.normcase(str(resolved)))
-    norm_upload = Path(os.path.normcase(str(upload_dir)))
-    norm_outputs = Path(os.path.normcase(str(outputs_dir)))
-
-    # Containment check in upload_dir or outputs_dir
-    in_upload = norm_resolved == norm_upload or norm_resolved.is_relative_to(norm_upload)
-    in_outputs = norm_resolved == norm_outputs or norm_resolved.is_relative_to(norm_outputs)
-
-    if not (in_upload or in_outputs):
-        raise PermissionError(
-            f"Access denied: Path '{user_path}' is outside permitted directories."
-        )
-
-    # Fallback: if not found in upload_dir, check outputs_dir
-    if not resolved.exists():
-        candidate_outputs = (outputs_dir / p).resolve()
-        if candidate_outputs.exists():
-            return candidate_outputs
-
-    return resolved
+    if not relative.is_absolute() and not path.exists():
+        candidate = (outputs_dir / relative).resolve()
+        if candidate.is_relative_to(outputs_dir) and candidate.exists():
+            return candidate
+    return path

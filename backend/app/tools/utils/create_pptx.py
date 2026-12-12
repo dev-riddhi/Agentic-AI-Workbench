@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 from typing import Any
 
+from app.tools.file.file_security import resolve_output_path
+
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN
@@ -63,27 +65,10 @@ def create_pptx(
     **kwargs: Any,
 ) -> dict[str, Any]:
     """Creates a formatted PowerPoint (.pptx) presentation inside backend/outputs."""
-    backend_dir = Path(__file__).resolve().parents[3]
-    outputs_dir = (backend_dir / "outputs").resolve()
-    outputs_dir.mkdir(parents=True, exist_ok=True)
-
-    raw_path = str(file_path).strip().replace("\\", "/")
-    while raw_path.startswith("./"):
-        raw_path = raw_path[2:]
-    if raw_path.startswith("outputs/"):
-        raw_path = raw_path[len("outputs/") :]
-    elif raw_path.startswith("uploads/outputs/"):
-        raw_path = raw_path[len("uploads/outputs/") :]
-    elif raw_path.startswith("uploads/"):
-        raw_path = raw_path[len("uploads/") :]
-
-    p = Path(raw_path)
-    dest_path = (outputs_dir / p).resolve()
-    if not (dest_path == outputs_dir or dest_path.is_relative_to(outputs_dir)):
-        dest_path = (outputs_dir / p.name).resolve()
-
-    if not dest_path.name.lower().endswith(".pptx"):
-        dest_path = dest_path.with_suffix(".pptx")
+    try:
+        dest_path = resolve_output_path(Path(file_path).with_suffix(".pptx"))
+    except (OSError, ValueError, RuntimeError) as exc:
+        return {"success": False, "error": str(exc), "file_path": str(file_path)}
 
     if not overwrite and dest_path.exists():
         return {

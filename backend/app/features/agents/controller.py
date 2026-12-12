@@ -22,8 +22,7 @@ from app.features.agents.schemas import (
     AgentUpdate,
 )
 from app.runtime.agent_runtime import agent_runtime
-from database.database import SessionLocal
-from database.models import AgentTrigger, Agent, Document
+from database.models import Agent, Document
 
 logger = logging.getLogger(__name__)
 
@@ -33,10 +32,7 @@ def get_agents_controller(
     skip: int = 0,
     limit: int = 100,
 ) -> list[Agent]:
-    agents = model.get_agents(db=db, owner_id=owner_id, skip=skip, limit=limit)
-    if not agents and owner_id is not None:
-        return model.get_agents(db=db, owner_id=None, skip=skip, limit=limit)
-    return agents
+    return model.get_agents(db=db, owner_id=owner_id, skip=skip, limit=limit)
 
 
 def get_agent_controller(db: Session, agent_id: UUID) -> Agent:
@@ -46,11 +42,6 @@ def get_agent_controller(db: Session, agent_id: UUID) -> Agent:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Agent not found",
         )
-    # When visiting the specific agent, use its RuntimeThread to get accurate live status
-    is_alive = agent_runtime.is_agent_executing(agent.id)
-    if agent.is_running != is_alive:
-        # agent.is_running = is_alive
-        model.set_agent_running(db=db, agent_id=agent.id, is_running=is_alive)
     return agent
 
 
@@ -178,22 +169,18 @@ def run_agent_controller(
             detail="Agent not found",
         )
 
-    # Mark agent as running
-    model.set_agent_running(
-        db=db,
-        agent_id=agent.id,
-        is_running=True,
+    # execute_agent owns runtime registration and cleanup.
+    exec_result = agent_runtime.execute_agent(
+        agent_id=agent.id, initial_prompt=run_in.prompt, print_to_terminal=False
     )
-
-    
-    exec_result = agent_runtime.execute_agent(agent_id=agent.id, initial_prompt=run_in.prompt)
-    model.set_agent_running(db=db, agent_id=agent.id, is_running=False)
+    if "execution_id" not in exec_result:
+        raise HTTPException(status_code=404, detail="Agent not found")
 
     return AgentRunResponse(
-        execution_id=uuid4(),
+        execution_id=exec_result["execution_id"],
         agent_id=agent.id,
-        status="completed" if exec_result.get("success", True) else "failed",
-        response=exec_result.get("response") or f"Agent '{agent.name}' completed execution.",
+        status=exec_result["status"],
+        response=exec_result["response"],
         tool_calls=exec_result.get("tool_calls", []),
         completed_at=datetime.now(timezone.utc),
     )
@@ -224,10 +211,6 @@ def run_agent_stream_controller(
         yield "data: [DONE]\n\n"
         return
 
-
-    # Mark agent as running in DB
-    model.set_agent_running(db=db, agent_id=agent.id, is_running=True)
-
     event_queue: queue.Queue = queue.Queue()
     execution_done = threading.Event()
     cancel_event = threading.Event()
@@ -237,21 +220,19 @@ def run_agent_stream_controller(
 
     def worker():
         try:
-            agent_runtime.execute_agent(
-                agent_id=agent.id,
+            result = agent_runtime.execute_agent(
+                agent_id=agent_id,
                 initial_prompt=run_in.prompt,
-                print_to_terminal=True,
+                print_to_terminal=False,
                 event_callback=on_event,
+                cancel_event=cancel_event,
             )
-        except Exception as exc:
-            logger.error("Error in streaming agent worker for %s: %s", agent.id, exc)
-            event_queue.put({"type": "error", "error": str(exc), "timestamp": datetime.now().isoformat()})
+            if "execution_id" not in result:
+                on_event({"type": "error", "error": "Agent not found"})
+        except Exception:
+            logger.exception("Error in streaming agent worker for %s", agent_id)
+            on_event({"type": "error", "error": "Agent execution failed."})
         finally:
-            with SessionLocal() as worker_db:
-                try:
-                    model.set_agent_running(db=worker_db, agent_id=agent.id, is_running=False)
-                except Exception:
-                    pass
             execution_done.set()
 
     worker_thread = threading.Thread(
@@ -287,13 +268,7 @@ def run_agent_stream_controller(
 
     except GeneratorExit:
         logger.info("Client disconnected from SSE stream for agent %s. Cancelling RuntimeThread.", agent.id)
-        agent_runtime.stop_agent_execution(agent.id)
-        with SessionLocal() as stop_db:
-            try:
-                model.set_agent_running(db=stop_db, agent_id=agent.id, is_running=False)
-                model.stop_runtime_instance(db=stop_db, agent_id=agent.id)
-            except Exception:
-                pass
+        cancel_event.set()
 
 
 def stop_agent_controller(
