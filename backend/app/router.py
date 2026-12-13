@@ -2,6 +2,7 @@ from fastapi.routing import APIRouter
 
 from app.features.agents.routes import router as agent_router
 from app.features.ai_model.routes import router as ai_model_router
+from app.features.connections.gmail_routes import router as gmail_router
 from app.features.connections.routes import router as connections_router
 from app.features.chat.routes import router as chat_router
 from app.features.documents.routes import router as document_router
@@ -15,6 +16,7 @@ router = APIRouter(prefix="/api/v1")
 
 router.include_router(user_router, tags=["user"])
 router.include_router(agent_router, tags=["agent"])
+router.include_router(gmail_router, tags=["gmail"])
 router.include_router(connections_router, tags=["connections"])
 router.include_router(chat_router, tags=["chat"])
 router.include_router(document_router, tags=["document"])

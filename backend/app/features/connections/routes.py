@@ -135,13 +135,25 @@ def grant(item: Current, agent_id: UUID, body: Permission, db: Database):
             files[key].content()
     except (KeyError, notes.Unavailable):
         raise unavailable() from None
+    actions = ["notes_search", "notes_read"] if body.read else ["notes_search"]
+    save_grant(db, item, agent_id, resources, actions)
+
+
+def save_grant(db: Session, item: Connection, agent_id: UUID, resources: list[str], actions: list[str]):
+    # Provider checks can take several seconds. Recheck membership before writing.
+    if not db.scalar(select(Connection.id).filter_by(id=item.id, owner_id=item.owner_id)):
+        raise HTTPException(409, "Connection changed. Refresh and try again.")
+    if not db.scalar(select(Agent.id).where(
+        Agent.id == agent_id, Agent.owner_id == item.owner_id, ~Agent.agent_tools.any()
+    )) or get_is_testing(db):
+        raise HTTPException(409, "Agent or inference mode changed. Refresh and try again.")
     permission = db.get(AgentGrant, agent_id)
     if permission and permission.connection_id != item.id:
-        raise HTTPException(409, "Revoke the previous folder first.")
+        raise HTTPException(409, "Revoke the previous connection first.")
     if not permission:
         permission = AgentGrant(agent_id=agent_id, connection_id=item.id)
         db.add(permission)
-    permission.actions = ["notes_search", "notes_read"] if body.read else ["notes_search"]
+    permission.actions = actions
     permission.resources = resources
     permission.version = uuid4()
     try:
@@ -153,6 +165,10 @@ def grant(item: Current, agent_id: UUID, body: Permission, db: Database):
 
 @router.delete("/{connection_id}/grants/{agent_id}", status_code=204)
 def revoke(item: Current, agent_id: UUID, db: Database):
+    remove_grant(db, item, agent_id)
+
+
+def remove_grant(db: Session, item: Connection, agent_id: UUID):
     permission = db.get(AgentGrant, agent_id)
     if not permission or permission.connection_id != item.id:
         raise HTTPException(404, "Grant not found")

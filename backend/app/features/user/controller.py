@@ -144,6 +144,7 @@ def get_current_user(
         )
     if user is None:
         raise _unauthorized()
+    user._session_id = session_id  # Transient binding for provider consent.
     return user
 
 
@@ -220,4 +221,19 @@ def delete_user_controller(db: Session, user_id: UUID) -> None:
         )
     if user.is_admin:
         raise HTTPException(status_code=409, detail="Cannot remove an administrator here")
+    from app.connectors import gmail, google_oauth as oauth
+
+    refresh = None
+    for item in user.connections:
+        if item.provider == gmail.PROVIDER:
+            try:
+                refresh = oauth.credentials(item)["refresh"]
+            except oauth.Unavailable:
+                pass
     model.delete_user(db=db, user=user)
+    if refresh:
+        try:
+            oauth.revoke(refresh)
+        except oauth.Unavailable:
+            # Local deletion must still work when Google is unreachable.
+            pass

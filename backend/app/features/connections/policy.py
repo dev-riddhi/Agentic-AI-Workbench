@@ -1,17 +1,20 @@
 """Grant snapshots cap a run. Fresh database and host checks can only narrow it."""
 
 from dataclasses import dataclass
+import re
 from uuid import UUID
 
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.connectors import local_notes as notes
+from app.connectors import gmail, google_oauth as oauth, local_notes as notes
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
 
 TOOLS = {
+    "gmail_search": ("List recent thread subjects and senders in the granted label.", gmail.Search),
+    "gmail_get_thread": ("Read recent plain text messages from the selected thread.", gmail.Read),
     "notes_search": ("Find granted notes by title. With read permission also search text.", notes.Search),
     "notes_read": ("Read untrusted plain text using the exact note_id, revision and line from search.", notes.Read),
 }
@@ -25,10 +28,14 @@ class Access:
     connection: UUID
     version: UUID
     actions: tuple[str, ...]
+    provider: str
+    thread: str | None = None
 
     def tools(self):
         return [
-            dict(name=name, description=description, parameters=schema.model_json_schema())
+            dict(name=name, description=description + (
+                f" Use thread_id {self.thread}." if name == "gmail_get_thread" else ""
+            ), parameters=schema.model_json_schema())
             for name, (description, schema) in TOOLS.items() if name in self.actions
         ]
 
@@ -37,7 +44,7 @@ def _current(db: Session, owner: UUID, agent: UUID):
     return db.execute(
         select(Connection, AgentGrant).join(AgentGrant).join(Agent)
         .where(Agent.id == agent, Agent.owner_id == owner, ~Agent.agent_tools.any(),
-               Connection.owner_id == owner, Connection.provider == notes.PROVIDER)
+               Connection.owner_id == owner, Connection.provider.in_([notes.PROVIDER, gmail.PROVIDER]))
     ).first()
 
 
@@ -46,11 +53,31 @@ def snapshot(db: Session, owner: UUID, agent: UUID, execution: UUID) -> Access |
     if not row:
         return None
     connection, grant = row
+    thread = None
     try:
-        notes.resolve(owner, connection.alias, connection.binding)
-    except notes.Unavailable:
+        if connection.provider == gmail.PROVIDER:
+            oauth.credentials(connection)
+            allowed = {"gmail_search"}
+            if len(grant.resources) == 2 and re.fullmatch(gmail.ID, grant.resources[1]):
+                thread = grant.resources[1]
+                allowed.add("gmail_get_thread")
+        else:
+            notes.resolve(owner, connection.alias, connection.binding)
+            allowed = {"notes_search", "notes_read"}
+    except (notes.Unavailable, oauth.Unavailable):
         return None
-    return Access(owner, agent, execution, connection.id, grant.version, tuple(grant.actions))
+    return Access(owner, agent, execution, connection.id, grant.version,
+                  tuple(name for name in grant.actions if name in allowed), connection.provider, thread)
+
+
+def _mail(db, connection, resources, request):
+    if len(resources) not in (1, 2) or not re.fullmatch(gmail.LABEL, resources[0]):
+        raise oauth.Unavailable("Gmail grant unavailable.")
+    if isinstance(request, gmail.Search):
+        return gmail.Mailbox(db, connection).search(resources[0], request)
+    if isinstance(request, gmail.Read) and len(resources) == 2 and request.thread_id == resources[1]:
+        return gmail.Mailbox(db, connection).thread(resources[0], request.thread_id)
+    raise oauth.Unavailable("Only the selected thread is readable.")
 
 
 def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
@@ -59,11 +86,20 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
         if not row or get_is_testing(db):
             raise notes.Unavailable
         connection, grant = row
-        if (connection.id != access.connection or grant.version != access.version
+        if (connection.id != access.connection or connection.provider != access.provider
+                or grant.version != access.version
                 or name not in TOOLS or name not in access.actions or name not in grant.actions
                 or not 1 <= len(grant.resources) <= notes.MAX_GRANT):
             raise notes.Unavailable
         request = TOOLS[name][1].model_validate(arguments)
+        if connection.provider == gmail.PROVIDER:
+            result = _mail(db, connection, grant.resources, request)
+            # Access may have been revoked during the network request.
+            db.expire_all()
+            current = _current(db, access.owner, access.agent)
+            if not current or current[1].version != access.version or get_is_testing(db):
+                raise oauth.Unavailable("Gmail access changed during the request.")
+            return dict(success=True, **result)
         root, _ = notes.resolve(access.owner, connection.alias, connection.binding)
         files, limited = notes.scan(root, connection.id)
         selected = {key: files[key] for key in grant.resources if key in files}
@@ -73,8 +109,10 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
         else:
             result = notes.read(connection.id, selected, request)
         return dict(success=True, **result)
+    except oauth.Unavailable as exc:
+        return dict(success=False, error=str(exc))
     except ValidationError:
-        return dict(success=False, error="Invalid notes parameters. Use the exact search result.")
+        return dict(success=False, error="Invalid connector parameters. Check the tool schema.")
     except notes.Unavailable:
         return dict(success=False, error="Source unavailable or access changed. Check Connections.")
 
@@ -86,8 +124,10 @@ def audit(output: dict, access: Access | None) -> dict:
         result.update(connection_id=str(access.connection), execution_id=str(access.execution))
     if "source" in output:
         result["source"] = output["source"]
+    if "thread_id" in output:
+        result["thread_id"] = output["thread_id"]
     if "matches" in output:
-        result["matches"] = [item["note_id"] for item in output["matches"]]
+        result["matches"] = [item.get("thread_id") or item.get("note_id") for item in output["matches"]]
     if not result["success"]:
-        result["error"] = "Notes request denied or unavailable."
+        result["error"] = "Connector request denied or unavailable."
     return result

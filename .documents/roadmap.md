@@ -2,7 +2,7 @@
 
 [Review and release criteria](review.md) · [Backend](backend.md) · [Frontend](frontend.md)
 
-See [access and scheduling](access-and-scheduling.md), the [workspace redesign](workspace-redesign.md) and [local notes](connections.md) for implementation status. External account connections remain planned.
+See [access and scheduling](access-and-scheduling.md), the [workspace redesign](workspace-redesign.md), [local notes](connections.md) and the [Gmail pilot](gmail.md) for implementation status.
 
 ## Product direction
 
@@ -51,7 +51,7 @@ Runs                    Selected run · 09:02                       Sources (3)
 
 ### 3. Extend the Connections workspace
 
-[Local notes](connections.md) implements the first provider. It supports host-approved folders, explicit file selection, title or text access, on-demand health checks and revision-checked sources. The following requirements also cover future hosted providers.
+[Local notes](connections.md) implements the first provider. It supports host-approved folders, explicit file selection, title or text access, on-demand health checks and revision-checked sources. The [Gmail pilot](gmail.md) adds Google consent and single-thread reads. The following requirements also cover future hosted providers.
 
 List provider, account, owner, granted operations, permitted collections, last successful sync, health and dependent agents. Include test connection, reconnect, narrow access and disconnect. Before revocation show affected schedules, then disable access immediately. Make cached-data deletion a visible operation with completion status. Keep credentials out of the browser, prompts, exports and logs.
 
@@ -109,7 +109,7 @@ sequenceDiagram
 | Planning and engineering | Read Calendar events, GitHub issues and PRs, Jira tasks, Slack or Teams discussions. Add read-only SQL views for internal data | Bound queries, row counts and date ranges. Restrict channels, projects, views and columns. Validate timezone and private-resource behavior |
 | Controlled actions | Prepare a local reply, then optionally create a remote draft, task, comment or calendar event | Require explicit grants and a reviewed preview. Test duplicate events, expired approval, edited recipients and lost provider responses. Separate sending, publishing and deleting from drafting |
 
-**Gmail feasibility matters early.** Google classifies `gmail.readonly` and `gmail.metadata` as restricted scopes. Metadata omits bodies. Label selection in this UI would narrow application behavior within a broader grant. Google also groups draft management and sending under `gmail.compose`. Review applicable verification and assessment requirements before storing or transmitting restricted data. See [Google's Gmail scope definitions](https://developers.google.com/workspace/gmail/api/auth/scopes). Start with synthetic data and local drafts.
+**Gmail feasibility matters early.** Google classifies `gmail.readonly` and `gmail.metadata` as restricted scopes. Metadata omits bodies. Label selection in this UI narrows application behavior within a broader grant. Google also groups draft management and sending under `gmail.compose`. Review applicable verification and assessment requirements before storing or transmitting restricted data. See [Google's Gmail scope definitions](https://developers.google.com/workspace/gmail/api/auth/scopes). Start with synthetic data and local drafts.
 
 ## Additional product opportunities
 
@@ -123,5 +123,6 @@ sequenceDiagram
 1. [Initial review and runtime fixes](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/1) merged. This covered loopback launch defaults, scheduler lifecycle, run outcomes and output handling.
 2. [Access and scheduling](access-and-scheduling.md) merged in [PR #2](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/2). It covers role and ownership checks, session rotation, migrations, UTC dispatch claims, cancellation and model selection tests.
 3. [Workspace redesign](workspace-redesign.md) merged in [PR #3](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/3). It adds the responsive shell, scoped dashboard, run links, provider visibility, measured document state and lint cleanup. Follow-ups include interrupted claims, global execution limits and browser automation for cancellation.
-4. [Connections and local notes](connections.md) adds per-agent grants, file selection, source previews and revocation. Offline tests use a scripted model. Check citation quality on representative local GGUF models before broader rollout.
-5. Pilot Gmail reads after provider review and explicit consent. Expand one provider or write action per reviewable PR.
+4. [Connections and local notes](connections.md) merged in [PR #4](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/4). It adds per-agent grants, file selection, source previews and revocation. Offline tests use a scripted model. Check citation quality on representative local GGUF models before broader rollout.
+5. [Gmail pilot](gmail.md) adds optional read-only OAuth, header searches and selected thread summaries. Validate live consent using a dedicated test account before wider use.
+6. Next, add Google Drive and Docs reads for explicitly selected files. Review the scope, read limits, citations and removal behavior separately before implementation.
