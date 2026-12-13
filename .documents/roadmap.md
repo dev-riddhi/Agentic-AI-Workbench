@@ -1,8 +1,8 @@
 # Product design and connector roadmap
 
-[Review and release criteria](review.md) · [Backend](backend.md) · [Frontend](frontend.md)
+[Remaining work](remaining-work.md) · [Initial review](review.md) · [Backend](backend.md) · [Frontend](frontend.md)
 
-See [access and scheduling](access-and-scheduling.md), the [workspace redesign](workspace-redesign.md), [local notes](connections.md), the [Gmail pilot](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [connector health](connector-health.md), [Google Calendar](calendar.md), [GitHub](github.md), [combined briefings](combined-briefing.md), [briefing previews](briefing-preview.md) and [document search](document-search.md) for implementation status.
+See [access and scheduling](access-and-scheduling.md), the [workspace redesign](workspace-redesign.md), [local notes](connections.md), the [Gmail pilot](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [connector health](connector-health.md), [Google Calendar](calendar.md), [GitHub](github.md), [combined briefings](combined-briefing.md), [briefing previews](briefing-preview.md), [document search](document-search.md) and [PDF citations](pdf-search.md) for implementation status.
 
 ## Product direction
 
@@ -132,5 +132,6 @@ sequenceDiagram
 10. [GitHub](github.md) merged in [PR #10](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/10). It adds read-only issue and PR digests, review request counts, optional description excerpts, repository health checks and citations. Verify app consent, installation visibility and revocation against dedicated test repositories.
 11. [Combined morning briefing](combined-briefing.md) merged in [PR #11](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/11). It lets one local agent use Calendar and GitHub with independent grants. Owners review both sources before saving. Completed answers show what the model checked, including missing and partial results. Verify live consent and citation quality before adding more pairs.
 12. [Briefing preview](briefing-preview.md) merged in [PR #12](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/12). It compares a full morning, a GitHub outage and an empty day before account setup. The local model evaluation checks source coverage, references, status phrases and tool use on simulated data. Review factual accuracy separately.
-13. [Document search](document-search.md) adds owner-scoped literal search, explicit agent grants for selected upload versions, line citations and insufficient-evidence responses. Check citation quality with a local model before scheduling runs.
-14. Next, extend local retrieval to text-based PDFs. Bound extraction time and memory, identify scanned or unsupported documents, preserve page references and validate them against file revisions. Keep OCR and external processing opt-in.
+13. [Document search](document-search.md) merged in [PR #13](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/13). It adds owner-scoped literal search, explicit agent grants for selected upload versions, line citations and insufficient-evidence responses. Check citation quality with a local model before scheduling runs.
+14. [PDF search](pdf-search.md) adds bounded text extraction, warnings for pages without searchable text and revision-checked page and line citations. OCR remains a separate option for future work.
+15. Next, record the actual provider, model and trigger on each run and report failures to save results. See [remaining work](remaining-work.md) for the proposed order and release requirements.

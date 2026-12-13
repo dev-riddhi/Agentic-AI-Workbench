@@ -13,7 +13,7 @@ from database.models import Agent, AgentAction, AgentGrant, AgentTrigger, Connec
 from test.test_access_and_schedule import WorkspaceFixture
 
 
-class DocumentSearch(WorkspaceFixture):
+class DocumentFixture(WorkspaceFixture):
     def setUp(self):
         super().setUp()
         self.login("owner")
@@ -51,6 +51,8 @@ class DocumentSearch(WorkspaceFixture):
         return self.client.get(f"documents/{source['document_id']}/excerpt",
                                params={key: source[key] for key in ("line", "revision", "start")})
 
+
+class DocumentSearch(DocumentFixture):
     def test_body_search_pagination_duplicate_names_and_long_lines(self):
         other = self.upload("Guide.md", b"x" * 800 + b"launch" + b"y" * 700 + b"\nlaunch" * 9)
         ids = [self.id, other["id"]]

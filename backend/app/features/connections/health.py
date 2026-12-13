@@ -35,7 +35,7 @@ def _verify(db: Session, item: Connection, refs: list[str]) -> tuple[Status, int
         missing = 0
         for ref in refs:
             try:
-                uploads.selected(db, item.owner_id, [ref])
+                uploads.verify(db, item.owner_id, [ref])
             except notes.Unavailable:
                 missing += 1
     elif item.provider == notes.PROVIDER:

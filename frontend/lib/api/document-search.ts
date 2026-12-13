@@ -5,6 +5,7 @@ export interface DocumentSource {
   title: string;
   revision: string;
   slot: number;
+  page?: number | null;
   line: number;
   start: number;
 }
@@ -19,6 +20,7 @@ export interface SearchResults {
   hits: (Excerpt & { title: string; citation: string })[];
   resources: string[];
   next_offset: number | null;
+  skipped_pages: Record<string, number[]>;
 }
 
 export async function searchDocuments(document_ids: string[], query: string, signal: AbortSignal,
@@ -32,9 +34,9 @@ export const saveAccess = (agent: string, resources: string[], version?: string)
 export const revokeAccess = (agent: string) => apiClient.delete(`/documents/grants/${agent}`);
 
 export async function excerpt(source: DocumentSource, signal: AbortSignal) {
-  const { document_id, revision, line, start } = source;
+  const { document_id, revision, page, line, start } = source;
   return (await apiClient.get<Excerpt>(`/documents/${document_id}/excerpt`, {
-    signal, params: { revision, line, start },
+    signal, params: { revision, page, line, start },
   })).data;
 }
 
