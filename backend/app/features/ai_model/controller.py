@@ -470,7 +470,7 @@ def check_llama_server_and_get_models(
             "installed": False,
             "message": "llama.cpp is not installed",
             "server_path": None,
-            "models": [],
+            "models": model.get_ai_models(db=db, skip=skip, limit=limit),
         }
 
     # If binary found in build/bin but primary bin/Release path missing, ensure directory link

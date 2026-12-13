@@ -1,10 +1,11 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.features.agents import controller
+from app.features.agents.dashboard import Dashboard, RunDetail, dashboard, run_detail
 from app.features.agents.schemas import (
     AgentCreate,
     AgentResponse,
@@ -85,6 +86,23 @@ def get_latest_agent_actions(
 ):
     """Retrieves the latest executed agent actions and final output records for the signed-in operator."""
     return controller.get_latest_agent_actions_controller(db=db, limit=limit, owner_id=current_user.id)
+
+
+@router.get("/dashboard", response_model=Dashboard)
+def get_dashboard(
+    search: str = Query("", max_length=100),
+    group: str = Query("all", pattern="^(all|running|scheduled|manual)$"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(12, ge=1, le=50),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return dashboard(db, user.id, search, group, skip, limit)
+
+
+@router.get("/{id}/actions/{action_id}", response_model=RunDetail)
+def get_run(action_id: UUID, id: UUID = Depends(owned_agent), db: Session = Depends(get_db)):
+    return run_detail(db, id, action_id)
 
 
 @router.get("/{id}", response_model=AgentResponse, status_code=status.HTTP_200_OK)

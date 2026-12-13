@@ -2,7 +2,7 @@
 
 13 December 2026 · Baseline `3bddbd7` · [Backend map](backend.md) · [Console map](frontend.md) · [Design and connector plan](roadmap.md)
 
-**Historical baseline.** This report describes the original review. See [access and scheduling](access-and-scheduling.md) for changes since that review, upgrade instructions and outstanding limitations.
+**Historical baseline.** This report describes the original review. See [access and scheduling](access-and-scheduling.md) and [workspace redesign](workspace-redesign.md) for changes since that review, upgrade instructions and outstanding limitations.
 
 ## Decision
 

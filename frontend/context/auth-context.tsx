@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useSyncExternalStore } from 'react';
+import { isAxiosError } from 'axios';
 import { User } from '@/lib/api/types';
 import { authApi } from '@/lib/api/auth';
 import { useRouter } from 'next/navigation';
@@ -24,6 +25,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [checking, setChecking] = useState(() =>
     typeof window !== 'undefined' && !!localStorage.getItem('access_token')
   );
+  const [unreachable, setUnreachable] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
 
@@ -44,9 +46,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setUser(currentUser);
           }
         })
-        .catch(() => {
-          // Token is invalid/expired
-          if (active) {
+        .catch((error: unknown) => {
+          if (!active) return;
+          if (!isAxiosError(error) || error.response?.status !== 401) {
+            setUnreachable(true);
+          } else {
             localStorage.removeItem('access_token');
             localStorage.removeItem('refresh_token');
             localStorage.removeItem('user_profile');
@@ -97,6 +101,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       router.push('/auth/login');
     }
   };
+
+  if (isClient && unreachable) {
+    return <main className="m-auto p-6 text-center space-y-4">
+      <h1 className="wb-title">Workspace unavailable</h1>
+      <p role="alert">Could not verify your session. Check the API connection and try again.</p>
+      <button className="wb-button wb-primary" onClick={() => window.location.reload()}>Try again</button>
+      <button className="wb-button ml-2" onClick={() => {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+        localStorage.removeItem("workbench_account");
+        window.location.replace("/auth/login");
+      }}>Forget session on this device</button>
+    </main>;
+  }
 
   return (
     <AuthContext.Provider

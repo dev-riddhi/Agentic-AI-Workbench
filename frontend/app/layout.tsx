@@ -18,9 +18,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Sovereign On-Premise Agentic AI Workbench",
+  title: "Agentic AI Workbench",
   description:
-    "Enterprise-grade air-gapped agent orchestration with local GGUF models, pgvector RAG pipelines, and deterministic tool runtimes.",
+    "Configure agents, inspect runs, and manage documents and outputs.",
 };
 
 export default function RootLayout({

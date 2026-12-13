@@ -2,7 +2,7 @@
 
 [Review and release criteria](review.md) · [Backend](backend.md) · [Frontend](frontend.md)
 
-This roadmap separates the [access and scheduling changes](access-and-scheduling.md) from proposed product work. External account connections remain planned.
+See [access and scheduling](access-and-scheduling.md) and the [workspace redesign](workspace-redesign.md) for implementation status. External account connections remain planned.
 
 ## Product direction
 
@@ -23,9 +23,9 @@ Apply policy at the API and worker boundary. Back local-only deployments with ne
 
 ### 1. Make status trustworthy
 
-- Replace static network and index badges in chat, the remaining console views and Documents. Show model name, provider, scheduler state and last update. Only show transferred bytes when measured. Keep a neutral unknown state when the API fails.
-- In Documents, use `Stored`, `Extracting`, `Searchable` and `Failed` only as corresponding operations become real. Initially show filename, measured size, upload time, linked agents and a preview. Remove simulated chunk totals. Explain whether a file can be read automatically.
-- In the builder, load supported capabilities from the server. Group by read, write and external action. Mark account requirements and unavailable tools. Show a preview of the next three occurrences with the explicit timezone. Disable unsupported limits or mark them as planned.
+- The workspace now reports the configured provider and runtime health. Next, persist the actual provider and model on every action so history remains accurate after settings change.
+- In Documents, use `Stored`, `Extracting`, `Searchable` and `Failed` only as corresponding operations become real. Filename, measured size and upload time are visible. Next add linked agents and a preview. Explain whether a file can be read automatically.
+- The builder filters known tools by the server registry. Group by read, write and external action. Mark account requirements and unavailable tools. Show a preview of the next three occurrences with the explicit timezone. Concurrency and retries are disabled and marked as planned.
 - Use the existing zinc surfaces and Geist typography. Reserve cyan for primary actions, emerald for confirmed success, amber for attention and red for destructive actions or failure. Give each state a text label and icon. Remove persistent animation from idle states.
 
 ### 2. Center the workflow on runs
@@ -119,7 +119,7 @@ sequenceDiagram
 ## Suggested PR sequence
 
 1. [Initial review and runtime fixes](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/1) merged. This covered loopback launch defaults, scheduler lifecycle, run outcomes and output handling.
-2. [Access and scheduling](access-and-scheduling.md) is ready for review. It covers role and ownership checks, session rotation, migrations, UTC dispatch claims, cancellation and model selection tests.
-3. Next, surface the actual provider and run state in the console. Cover role changes, disconnected streams and cancellation in browser tests. Remove remaining static assurances and lint failures. Reconcile interrupted claims with history and enforce global execution budgets before enabling unattended integrations.
+2. [Access and scheduling](access-and-scheduling.md) merged in [PR #2](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/2). It covers role and ownership checks, session rotation, migrations, UTC dispatch claims, cancellation and model selection tests.
+3. [Workspace redesign](workspace-redesign.md) adds the responsive shell, scoped dashboard, run links, provider visibility, measured document state and lint cleanup. Follow-ups include interrupted claims, global execution limits and browser automation for cancellation.
 4. Add Connections and local notes. Validate the handover workflow offline, including per-agent grants, file selection, citations and revocation.
 5. Pilot Gmail reads after provider review and explicit consent. Expand one provider or write action per reviewable PR.

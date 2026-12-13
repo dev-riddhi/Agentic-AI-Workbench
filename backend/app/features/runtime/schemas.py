@@ -72,6 +72,7 @@ class AgentRuntimeStatusResponse(BaseModel):
 
 
 class RuntimeStatusResponse(BaseModel):
+    provider: str
     model_runtime: ModelRuntimeStatusResponse
     agent_runtime: AgentRuntimeStatusResponse
 

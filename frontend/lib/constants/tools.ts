@@ -5,7 +5,6 @@ import {
   Trash2,
   Search,
   FileSearch,
-  BookOpen,
   Globe,
   ExternalLink,
   FileCode2,
@@ -13,9 +12,6 @@ import {
   Newspaper,
   Image as ImageIcon,
   Webhook,
-  Database,
-  Mail,
-  FolderClosed,
   BellRing,
   FileDown,
   LucideIcon,
@@ -53,8 +49,8 @@ export const WORKBENCH_TOOLS: ToolDefinition[] = [
     icon: FileText,
   },
   {
-    id: 'write_create_file',
-    name: 'write_create_file',
+    id: 'create_file',
+    name: 'create_file',
     displayName: 'Write / Create File',
     category: 'files',
     description: 'Creates or overwrites files inside the outputs folder and registers them in agent outputs.',
@@ -189,36 +185,6 @@ export const WORKBENCH_TOOLS: ToolDefinition[] = [
 
   // --- Category: Legacy / Convenience Aliases ---
   {
-    id: 'Database',
-    name: 'Database',
-    displayName: 'Relational Database',
-    category: 'legacy',
-    description: 'Query relational tables and execute structured analytics queries.',
-    riskLevel: 'medium',
-    parametersHint: 'query, table, limit',
-    icon: Database,
-  },
-  {
-    id: 'Documents',
-    name: 'Documents',
-    displayName: 'Knowledge Vault RAG',
-    category: 'legacy',
-    description: 'Perform semantic vector retrieval and read uploaded files.',
-    riskLevel: 'safe',
-    parametersHint: 'query, collection_id, top_k',
-    icon: FolderClosed,
-  },
-  {
-    id: 'Email',
-    name: 'Email',
-    displayName: 'Email Dispatch',
-    category: 'legacy',
-    description: 'Draft and dispatch email summaries to operational team members.',
-    riskLevel: 'medium',
-    parametersHint: 'to, subject, body',
-    icon: Mail,
-  },
-  {
     id: 'system_notification',
     name: 'system_notification',
     displayName: 'System Notification',
@@ -246,19 +212,19 @@ export const TOOL_CATEGORIES: ToolCategoryGroup[] = [
   {
     id: 'web',
     title: 'Web & Network Access',
-    description: 'Air-gapped proxy web search, link scraping, news, and image discovery',
+    description: 'External web search, news and image discovery',
     tools: WORKBENCH_TOOLS.filter((t) => t.category === 'web'),
   },
   {
     id: 'code',
     title: 'API Execution',
-    description: 'Loopback REST API dispatchers and HTTP operations',
+    description: 'Send HTTP requests to an API',
     tools: WORKBENCH_TOOLS.filter((t) => t.category === 'code'),
   },
   {
     id: 'legacy',
-    title: 'Standard Capabilities',
-    description: 'Built-in RAG documents, SQLite query interface, and notification dispatch',
+    title: 'Notifications',
+    description: 'Send a notification to your account',
     tools: WORKBENCH_TOOLS.filter((t) => t.category === 'legacy'),
   },
 ];
@@ -268,12 +234,12 @@ export const PROMPT_STARTERS = [
     id: 'diagnostic',
     title: 'Industrial Diagnostics',
     description: 'Identify machine telemetry anomalies and parse hydraulic/electrical manuals.',
-    prompt: `You are an Autonomous Industrial Diagnostics Specialist operating in an air-gapped sovereign environment.
+    prompt: `You are an Autonomous Industrial Diagnostics Specialist.
 Your mission is to:
 1. Ingest telemetry logs, sensor values, and maintenance PDF manuals.
 2. Cross-reference operating pressure, temperature, and vibration with normal tolerances.
 3. Diagnose root cause failures and output step-by-step mechanical remediation procedures with ISO compliance references.`,
-    recommendedTools: ['read_file', 'write_create_file', 'create_pdf_from_markdown', 'search_files'],
+    recommendedTools: ['read_file', 'create_file', 'create_pdf_from_markdown', 'search_files'],
   },
   {
     id: 'document-auditor',
@@ -284,18 +250,18 @@ Your responsibility:
 1. Deep-scan uploaded technical specifications, blueprints, and PDF regulatory documents.
 2. Extract tabular figures, safety constraints, and chemical thresholds.
 3. Flag discrepancies, deviations from standards, and generate structured executive audit reports.`,
-    recommendedTools: ['read_file', 'create_pdf_from_markdown', 'search_files', 'write_create_file'],
+    recommendedTools: ['read_file', 'create_pdf_from_markdown', 'search_files', 'create_file'],
   },
   {
     id: 'code-analyst',
-    title: 'Air-Gapped Data Analyst',
+    title: 'Workspace Data Analyst',
     description: 'Analyze tabular datasets, verify metrics, and produce publication-ready PDF reports.',
-    prompt: `You are an Air-Gapped Data Automation & Reporting Agent.
+    prompt: `You are an Workspace Data Automation & Reporting Agent.
 Your tasks:
 1. Read tabular data, spreadsheets, and configuration files from the local workspace.
 2. Synthesize key trends, anomalies, and statistical conclusions.
 3. Compile a styled, executive PDF report deliverable using create_pdf_from_markdown.`,
-    recommendedTools: ['read_file', 'write_create_file', 'create_pdf_from_markdown', 'search_files'],
+    recommendedTools: ['read_file', 'create_file', 'create_pdf_from_markdown', 'search_files'],
   },
   {
     id: 'intranet-researcher',

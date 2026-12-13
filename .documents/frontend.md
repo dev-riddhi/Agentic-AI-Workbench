@@ -15,29 +15,30 @@ RootLayout
       ToastProvider (feedback)
         NotificationProvider (recent items and live events)
           NavigationShell (pathname and session)
-            login, standalone page, or Sidebar + Header + workspace
+            login, standalone page, or RuntimeProvider + Sidebar + Header + workspace
 ```
 
-[NavigationShell](../frontend/components/layout/navigation-shell.tsx) recognizes protected path prefixes and renders the login component when signed out. The shell keeps a separate scroll container for chat. The [sidebar](../frontend/components/layout/sidebar.tsx) stores its collapsed preference locally. The [header](../frontend/components/layout/header.tsx) supplies workspace context, notifications and a running-agent check. The client gate controls rendering. The API must authorize each operation separately.
+[NavigationShell](../frontend/components/layout/navigation-shell.tsx) recognizes protected path prefixes and renders the login component when signed out. The shell uses a desktop sidebar at 1024 CSS pixels and above. Smaller screens use a native modal drawer. Chat keeps its own scroll container. The [sidebar](../frontend/components/layout/sidebar.tsx) stores its collapsed preference locally. The [header](../frontend/components/layout/header.tsx) supplies workspace context, notifications, theme selection and the [runtime snapshot](../frontend/context/runtime-context.tsx). The client gate controls rendering. The API must authorize each operation separately.
 
 | Route | Main task | Implementation notes |
 | --- | --- | --- |
 | `/`, `/login`, `/auth/login` | Start a session | The root sends authenticated users to Agents. The other paths share the login UI |
-| [Agents](../frontend/app/agents/page.tsx) | Find, create or open an agent | Loads agents and a separate running list. Rechecks running IDs every six seconds |
-| [New agent](../frontend/app/agents/new/page.tsx) | Compose instructions, select model, schedule, tools and documents | Fetches models and documents independently with `Promise.allSettled`. Serializes trigger text in the client. Tool groups come from [local constants](../frontend/lib/constants/tools.ts) |
+| [Agents](../frontend/app/agents/page.tsx) | Find, create or open an agent | Requests an owner-scoped [dashboard](../frontend/lib/api/dashboard.ts) with search, pagination, last outcomes, five recent runs and activity for seven UTC dates. Reloads every 20 seconds |
+| [New agent](../frontend/app/agents/new/page.tsx) | Compose instructions, select model, schedule, tools and documents | Fetches models and documents independently with `Promise.allSettled`. Serializes trigger text in the client. [Tool choices](../frontend/lib/use-tools.ts) match the API registry against local descriptions and icons |
 | [Agent console](../frontend/app/agents/%5Bid%5D/page.tsx) | Edit configuration, submit a task, inspect activity and outputs | Maintains transient messages, step detail, tool calls and a stream abort controller. Historical actions come from the API |
+| [Run detail](../frontend/app/agents/%5Bid%5D/runs/%5BactionId%5D/page.tsx) | Inspect one saved action | Links from Agents and agent history use the action ID. Shows the request, outcome, duration, tool names and linked files |
 | [Outputs](../frontend/app/outputs/page.tsx) | Search generated work and inspect, download or remove files | Table and grid views. Preview text may be truncated. An output ID identifies a record, an execution ID groups the work |
-| [Documents](../frontend/app/documents/page.tsx) | Upload, inspect and manage source files | Multipart upload with progress. The backend stores file metadata. The displayed chunk estimates and index labels do not establish retrievability |
+| [Documents](../frontend/app/documents/page.tsx) | Upload, inspect and manage source files | Multipart upload, measured sizes, storage availability, download and deletion. Attachments still require a compatible read tool |
 | [Model Hub](../frontend/app/models/page.tsx) | Register a local GGUF file or request a Hugging Face download | Downloaded, Upload and Hugging Face tabs. Distinguish transfer completion from runtime readiness |
 | [Model Chat](../frontend/app/chat/page.tsx) | Converse with a selected model | Lists and loads persisted conversations. Uses incremental token rendering and a final conversation snapshot |
-| [Runtime](../frontend/app/runtime/page.tsx), [Operations](../frontend/app/operations/page.tsx) | Inspect workers and local model process, tune startup, test inference | Operations renders the same runtime page. Status polling runs every five seconds. The header also polls every eight seconds |
+| [Runtime](../frontend/app/runtime/page.tsx), [Operations](../frontend/app/operations/page.tsx) | Inspect workers and local model process, tune startup, test inference | Operations renders the same runtime page. The header and console share a 15-second runtime check, paused when hidden. A failed check clears the displayed runtime state |
 | [Settings](../frontend/app/settings/page.tsx) | Manage system preferences, profile and users | Testing mode selects an external inference provider. Saved limits require corresponding runtime enforcement |
 
 ## Browser to API contract
 
 [client.ts](../frontend/lib/api/client.ts) uses `NEXT_PUBLIC_API_URL` or `http://localhost:8000/api/v1`. Include the API prefix. A public frontend variable is visible to the browser. Keep provider credentials on the server.
 
-1. [Auth context](../frontend/context/auth-context.tsx) initializes from browser storage, checks the current profile and manages login and logout. Tokens remain in local storage. Protected pages wait for a verified profile. Model Hub, Runtime, Operations, system settings and the directory require an administrator. Operators see their own profile in Settings.
+1. [Auth context](../frontend/context/auth-context.tsx) initializes from browser storage, checks the current profile and manages login and logout. Tokens remain in local storage. Protected pages wait for a verified profile. A connection failure offers retry or local sign-out without showing protected data. Model Hub, Runtime, Operations, system settings and the directory require an administrator. Operators see their own profile in Settings.
 2. Axios attaches the bearer token, clears JSON content headers for multipart bodies and has a 30-second default timeout. Concurrent 401 responses can wait on one token refresh. Login, logout and refresh calls skip that interceptor. The shell listens for refresh activity.
 3. [Agent streaming](../frontend/lib/api/agents.ts) and [chat streaming](../frontend/lib/api/chat.ts) use native fetch. They have separate authentication, reconnect and cancellation behavior. Axios refresh logic does not run for these streams.
 4. The API modules under [lib/api](../frontend/lib/api) use handwritten [TypeScript types](../frontend/lib/api/types.ts). Compare each changed response against FastAPI OpenAPI and actual stream frames. The stream payloads need explicit tests beyond OpenAPI.
@@ -60,4 +61,4 @@ npm.cmd run lint
 npm.cmd run build
 ```
 
-For future UI reviews, exercise initial loading, absent model, stopped scheduler, stale network, successful run, cancellation, provider error, expired session and missing output. Check keyboard-only operation and both themes at phone and desktop widths. The [review](review.md) distinguishes executed checks from these proposed tests.
+See the [workspace verification notes](workspace-redesign.md) for this change. For future UI reviews, exercise initial loading, absent model, stopped scheduler, stale network, successful run, cancellation, provider error, expired session and missing output. Check keyboard-only operation and both themes at phone and desktop widths. The [review](review.md) distinguishes executed checks from these proposed tests.

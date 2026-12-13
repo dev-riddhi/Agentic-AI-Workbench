@@ -1,0 +1,53 @@
+import { apiClient } from "./client";
+import type { AgentTrigger } from "./types";
+
+export interface Run {
+  id: string;
+  agent_id: string;
+  name: string;
+  status: string;
+  created_at: string;
+  execution_time_seconds: number | null;
+}
+
+export interface RunDetail extends Run {
+  execution_id: string | null;
+  prompt: string | null;
+  final_output: string;
+  tool_calls_count: number;
+  tools: string[];
+  outputs: { id: string; title: string; output_type: string }[];
+}
+
+export interface Dashboard {
+  total: number;
+  running: number;
+  scheduled: number;
+  matched: number;
+  days: { day: string; runs: number; completed: number }[];
+  agents: {
+    id: string;
+    name: string;
+    model: string | null;
+    trigger: AgentTrigger;
+    next_run_at: string | null;
+    running: boolean;
+    last_run: Run | null;
+  }[];
+  recent: Run[];
+}
+
+export const pageSize = 10;
+
+export async function getDashboard(search: string, group: string, page: number, signal: AbortSignal) {
+  const response = await apiClient.get<Dashboard>("/agents/dashboard", {
+    params: { search, group, skip: page * pageSize, limit: pageSize },
+    signal, timeout: 10000,
+  });
+  return response.data;
+}
+
+export async function getRun(id: string, actionId: string, signal: AbortSignal) {
+  const response = await apiClient.get<RunDetail>(`/agents/${id}/actions/${actionId}`, { signal });
+  return response.data;
+}

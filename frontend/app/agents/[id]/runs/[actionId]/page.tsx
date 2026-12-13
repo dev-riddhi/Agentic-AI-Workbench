@@ -1,0 +1,54 @@
+"use client";
+
+import { use, useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft, Download, FileText, Wrench } from "lucide-react";
+import { getRun, type RunDetail } from "@/lib/api/dashboard";
+import { RunStatus } from "@/components/run-status";
+import { outputsApi } from "@/lib/api/outputs";
+import { useToast } from "@/context/toast-context";
+
+export default function RunPage({ params }: { params: Promise<{ id: string; actionId: string }> }) {
+  const { id, actionId } = use(params);
+  const [run, setRun] = useState<RunDetail | null>();
+  const { toast } = useToast();
+  useEffect(() => {
+    const request = new AbortController();
+    getRun(id, actionId, request.signal)
+      .then(data => { if (!request.signal.aborted) setRun(data); })
+      .catch(() => { if (!request.signal.aborted) setRun(null); });
+    return () => request.abort();
+  }, [id, actionId]);
+
+  return <div className="space-y-6 text-sm wrap-anywhere">
+    <Link href="/agents" className="wb-link inline-flex items-center gap-2"><ArrowLeft size={16}/>All agents</Link>
+    {!run ? <p role="status">{run === null ? "Run unavailable. Check your connection or account access." : "Loading run…"}</p> : <>
+      <div className="flex flex-wrap gap-4 items-center justify-between">
+        <div><h1 className="wb-title">{run.name}</h1><p className="wb-muted mt-2">Saved run · {new Date(run.created_at).toLocaleString()}</p></div>
+        <Link className="wb-button" href={`/agents/${id}`}>Open agent</Link>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)]">
+        <article className="wb-panel p-5 sm:p-7 space-y-6">
+          <div className="flex gap-3 items-center"><RunStatus status={run.status}/>
+            {run.execution_time_seconds != null && <span className="wb-muted">{run.execution_time_seconds.toFixed(1)} seconds</span>}</div>
+          {run.prompt && <div><h2 className="font-semibold mb-2">Request</h2><p className="whitespace-pre-wrap leading-6">{run.prompt}</p></div>}
+          <div><h2 className="font-semibold mb-2">{run.status === "completed" ? "Result" : "Outcome"}</h2>
+            <p className="whitespace-pre-wrap leading-6">{run.final_output || "No response recorded."}</p></div>
+          {run.status !== "completed" && <p className="wb-muted">Check the provider, model and tool settings before retrying. Review any files already created.</p>}
+        </article>
+        <aside className="space-y-4">
+          <section className="wb-panel p-5 space-y-3"><h2 className="font-semibold flex items-center gap-2"><FileText size={16}/>Outputs ({run.outputs.length})</h2>
+            {!run.outputs.length && <p className="wb-muted">No linked files.</p>}
+            {run.outputs.map(file => <button className="wb-link flex gap-2 items-center text-left" key={file.id}
+              onClick={() => outputsApi.downloadOutput(file.id, file.title, file.output_type).catch(() => toast.error("Unable to download file."))}>
+              <Download className="shrink-0" size={15}/>{file.title}</button>)}
+          </section>
+          <section className="wb-panel p-5 space-y-3"><h2 className="font-semibold flex items-center gap-2"><Wrench size={16}/>Tool calls ({run.tool_calls_count})</h2>
+            {run.tools.map((tool, index) => <p className="font-mono text-xs" key={index}>{index + 1}. {tool}</p>)}
+            <p className="wb-muted text-xs">Execution ID</p><code className="text-xs">{run.execution_id || "Unavailable"}</code>
+          </section>
+        </aside>
+      </div>
+    </>}
+  </div>;
+}

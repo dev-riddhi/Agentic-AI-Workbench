@@ -102,7 +102,7 @@ apiClient.interceptors.response.use(
       try {
         const response = await axios.post(`${API_BASE_URL}/users/refresh`, {
           refresh_token: refreshToken,
-        });
+        }, { timeout: 15000 });
 
         if (localStorage.getItem('refresh_token') !== refreshToken) {
           throw new Error('Session changed during refresh');
@@ -121,7 +121,8 @@ apiClient.interceptors.response.use(
         return apiClient(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError as AxiosError, null);
-        if (localStorage.getItem('refresh_token') !== refreshToken) return Promise.reject(refreshError);
+        if (!axios.isAxiosError(refreshError) || refreshError.response?.status !== 401 ||
+            localStorage.getItem('refresh_token') !== refreshToken) return Promise.reject(refreshError);
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
         if (window.location.pathname !== '/auth/login') {

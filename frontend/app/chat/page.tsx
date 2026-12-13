@@ -24,9 +24,9 @@ import {
 } from 'lucide-react';
 import { chatApi, ConversationResponse, ConversationSummary, ChatMessage } from '@/lib/api/chat';
 import { parseUTCDate } from '@/lib/utils/date';
+import { useRuntime } from '@/context/runtime-context';
 import { modelsApi } from '@/lib/api/models';
-import { runtimeApi } from '@/lib/api/runtime';
-import { AIModelResponse, ModelRuntimeStatus } from '@/lib/api/types';
+import { AIModelResponse } from '@/lib/api/types';
 import { useToast } from '@/context/toast-context';
 import { ThemeToggle } from '@/components/theme-toggle';
 
@@ -60,9 +60,10 @@ function ChatContent() {
   const [currentConv, setCurrentConv] = useState<ConversationResponse | null>(null);
   const [models, setModels] = useState<AIModelResponse[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string>('');
-  const [runtimeStatus, setRuntimeStatus] = useState<ModelRuntimeStatus | null>(null);
+
 
   // Layout states (closed by default)
+  const { status: runtime } = useRuntime();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Loading states
@@ -144,13 +145,6 @@ function ChatContent() {
       .catch((err) => {
         console.error('Failed to load models:', err);
       });
-
-    // Check runtime daemon
-    runtimeApi.getModelStatus()
-      .then((st) => {
-        if (active) setRuntimeStatus(st);
-      })
-      .catch(() => { });
 
     // Load conversations
     chatApi.listConversations()
@@ -390,11 +384,11 @@ function ChatContent() {
   const selectedModel = models.find((m) => m.id === selectedModelId);
 
   return (
-    <div className="flex-1 flex min-h-0 w-full h-full overflow-hidden bg-zinc-50 dark:bg-zinc-950 select-none">
+    <div className="relative flex-1 flex min-h-0 w-full h-full overflow-hidden bg-zinc-50 dark:bg-zinc-950 select-none">
       {/* LEFT SIDEBAR: THREAD HISTORY (COLLAPSIBLE) */}
       <aside
         className={`h-full bg-white dark:bg-zinc-950 flex flex-col shrink-0 min-h-0 transition-all duration-200 ease-in-out ${
-          isSidebarOpen ? 'w-80 border-r border-zinc-200/80 dark:border-zinc-800/80' : 'w-0 border-r-0 overflow-hidden'
+          isSidebarOpen ? 'max-md:absolute max-md:z-20 w-[min(20rem,100%)] border-r border-zinc-200/80 dark:border-zinc-800/80' : 'w-0 border-r-0 overflow-hidden'
         }`}
       >
         {isSidebarOpen && (
@@ -567,26 +561,6 @@ function ChatContent() {
               </div>
             </div>
 
-            {/* Model Server Readiness Badge */}
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[11px] shrink-0 shadow-sm">
-              {runtimeStatus?.ready ? (
-                <>
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-emerald-700 dark:text-emerald-300 font-medium">Server Ready</span>
-                </>
-              ) : runtimeStatus?.running ? (
-                <>
-                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                  <span className="text-amber-700 dark:text-amber-300 font-medium">Loading Weights...</span>
-                </>
-              ) : (
-                <>
-                  <span className="w-2 h-2 rounded-full bg-zinc-400 dark:bg-zinc-500" />
-                  <span className="text-zinc-500 dark:text-zinc-400">Standby</span>
-                </>
-              )}
-            </div>
-
             {/* Live Streaming Indicator Chip */}
             {isSending && (
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-50 dark:bg-cyan-950/70 border border-cyan-300 dark:border-cyan-500/40 text-[11px] text-cyan-700 dark:text-cyan-300 font-medium shrink-0 animate-pulse shadow-sm shadow-cyan-500/20">
@@ -693,10 +667,10 @@ function ChatContent() {
 
               <div className="space-y-2">
                 <h2 className="text-base md:text-lg font-bold text-zinc-900 dark:text-zinc-100">
-                  {currentConv?.title || (selectedModel ? `Chat with ${selectedModel.name}` : 'Local AI Model Chat')}
+                  {currentConv?.title || (selectedModel ? `Chat with ${selectedModel.name}` : 'Model chat')}
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
-                  Direct reasoning session with local weights. Fully air-gapped, zero external network calls.
+                  {!runtime ? 'Provider status unavailable' : runtime.provider === 'gemini' ? 'Testing mode sends your messages to Google Gemini.' : 'Inference uses the configured llama.cpp server.'}
                 </p>
               </div>
 

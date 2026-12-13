@@ -503,21 +503,12 @@ class AgentRuntime:
         """Checks if the runtime is marked running and its thread is currently alive."""
         return self.running and self.runtime_thread is not None and self.runtime_thread.is_alive()
 
-    def get_status(self, db=None) -> dict[str, Any]:
-        """Returns current runtime status and active agent count."""
+    def get_status(self) -> dict[str, Any]:
+        """Read process state without querying every account's runtime rows."""
         scheduler_alive = self.runtime_thread is not None and self.runtime_thread.is_alive()
         is_active = self.running and scheduler_alive
-
-        active_count = 0
-        try:
-            if db is not None:
-                active_count = len(model.get_active_runtimes(db))
-            else:
-                with SessionLocal() as session:
-                    active_count = len(model.get_active_runtimes(session))
-        except Exception as exc:
-            logger.error("Error retrieving active runtimes count: %s", exc)
-
+        with self._thread_lock:
+            active_count = len(self._active_runs)
         return {
             "running": is_active,
             "scheduler_alive": scheduler_alive,
