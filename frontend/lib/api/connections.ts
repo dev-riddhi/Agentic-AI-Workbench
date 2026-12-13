@@ -7,7 +7,16 @@ export interface Connection {
   provider: "local_notes";
 }
 
+export interface AccessCheck {
+  status: "ok" | "missing" | "limited" | "folder" | "setup" | "reauthorize" | "retry" |
+    "testing" | "tools" | "denied";
+  missing: number;
+  checked_at: string;
+  next_run_at: string | null;
+}
+
 export interface Grant {
+  version: string;
   agent_id: string;
   connection_id: string;
   resources: string[];
@@ -40,6 +49,10 @@ export interface Source {
 export const connections = {
   async list(signal: AbortSignal) {
     return (await apiClient.get<Catalog>("/connections", { signal })).data;
+  },
+  async check(grant: Grant, signal: AbortSignal) {
+    const path = `/connections/${grant.connection_id}/grants/${grant.agent_id}/check`;
+    return (await apiClient.post<AccessCheck>(path, { version: grant.version }, { signal })).data;
   },
   async connect(alias: string) {
     return (await apiClient.post<{ id: string }>("/connections", { provider: "local_notes", alias })).data;

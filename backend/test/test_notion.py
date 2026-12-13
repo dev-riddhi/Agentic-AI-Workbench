@@ -178,6 +178,43 @@ class NotionTests(WorkspaceFixture):
         revoked = [args["json"]["token"] for _, path, args in self.fake.calls if path == "/oauth/revoke"]
         self.assertEqual(revoked, ["fake-access", "new-access"])
 
+    def test_check_row_membership_without_block_reads(self):
+        self.connect()
+        access = self.grant([PAGE, SOURCE + "/" + ROW])
+        self.fake.calls.clear()
+        self.assertEqual(self.health(access.version)["status"], "ok")
+        self.fake.pages[ROW]["parent"]["data_source_id"] = "c" * 32
+        self.assertEqual(self.health(access.version)["missing"], 1)
+        self.assertFalse(any("/blocks/" in path for _, path, _ in self.fake.calls))
+
+    def test_check_discards_result_on_mode_change(self):
+        self.connect()
+        access = self.grant()
+
+        def switch_mode(*args, **kwargs):
+            with self.sessions.begin() as db:
+                db.add(Setting(key="general", data={"is_testing": True}))
+            raise consent.Missing("Unshared")
+
+        with patch.object(oauth, "request", switch_mode):
+            result = self.health(access.version)
+            self.assertEqual((result["status"], result["missing"]), ("testing", 0))
+
+    def test_check_discards_result_after_revocation(self):
+        self.connect()
+        access = self.grant()
+
+        def revoke(*args, **kwargs):
+            result = self.fake(*args, **kwargs)
+            self.client.delete(self.grants)
+            return result
+
+        with patch.object(oauth, "request", revoke):
+            path = f"connections/{access.connection}/grants/{self.agent}/check"
+            response = self.client.post(path, json={"version": str(access.version)})
+            self.assertEqual(response.status_code, 404)
+            self.assertNotIn("Launch brief", response.text)
+
     def test_browse_and_select_database_rows(self):
         self.connect()
         entries = self.client.post(self.url + "/browse", json={}).json()["entries"]

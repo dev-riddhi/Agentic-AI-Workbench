@@ -5,11 +5,10 @@ import { useToast } from "@/context/toast-context";
 import type { Catalog, Grant } from "@/lib/api/connections";
 import { gmail, type Label, type ThreadPage } from "@/lib/api/gmail";
 import { accountError, type AccountStatus } from "@/lib/api/account";
-import { formatDateTime } from "@/lib/utils/date";
+import { AgentAccess, schedule } from "./agent-access";
 
 type Props = { data: Catalog; reload: () => void };
 type Agent = Catalog["agents"][number];
-const schedule = (a: Agent) => a.next_run_at ? "Next run " + formatDateTime(a.next_run_at) : "No upcoming run";
 
 export function GmailPanel({ data, reload }: Props) {
   const [account, setAccount] = useState<AccountStatus>();
@@ -101,17 +100,12 @@ export function GmailPanel({ data, reload }: Props) {
       {!!agents.length && <div className="p-5 sm:px-6 space-y-4 border-t border-[var(--line)]">
         <h3 className="wb-kicker">Agent access</h3>
         {agents.map(a => {
-          const [label, thread] = grants.find(g => g.agent_id === a.id)!.resources;
-          return <div key={a.id} className="flex flex-wrap gap-3 items-center">
-            <div className="flex-1 min-w-40">
-              <Link className="wb-link" href={`/agents/${a.id}`}>{a.name}</Link>
-              <p className="wb-muted text-xs leading-5">{a.has_tools || data.testing ? "Paused · " : ""}
-                {labels?.find(l => l.id === label)?.name ?? label} · {thread ? "Read thread " + thread : "Search headers only"}</p>
-              <p className="wb-muted text-xs">{schedule(a)}</p>
-            </div>
-            <button className="wb-button" disabled={busy || !labels} onClick={() => setSelected(a.id)}>Edit</button>
-            <button className="wb-icon" disabled={busy} onClick={() => remove(a)}>Revoke</button>
-          </div>;
+          const grant = grants.find(g => g.agent_id === a.id)!;
+          const [label, thread] = grant.resources;
+          return <AgentAccess key={grant.version} agent={a} grant={grant} busy={busy}
+            paused={a.has_tools || data.testing} canEdit={!!labels}
+            summary={`${labels?.find(l => l.id === label)?.name ?? label} · ${thread ? "Read thread " + thread : "Search headers only"}`}
+            edit={() => setSelected(a.id)} revoke={() => remove(a)}/>;
         })}
       </div>}
       {id && !data.testing && account?.configured && !error && !labels && <p role="status" className="px-6 pb-5">Checking labels with Google…</p>}

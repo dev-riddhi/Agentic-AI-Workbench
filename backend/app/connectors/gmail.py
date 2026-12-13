@@ -116,7 +116,7 @@ class Mailbox:
         allowed = [m["id"] for m in data.get("messages", [])
                    if m.get("threadId") == key and re.fullmatch(ID, m.get("id", "")) and _allowed(m, label)]
         if data.get("id") != key or not allowed:
-            raise Unavailable("Thread unavailable in this label. Refresh the selection.")
+            raise oauth.Missing("Thread unavailable in this label. Refresh the selection.")
         if verify_only:
             return {}
         messages = []

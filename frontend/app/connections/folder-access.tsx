@@ -1,16 +1,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Bot, Check, FileText, Search, Unplug } from "lucide-react";
-import { formatDateTime } from "@/lib/utils/date";
+import { Check, FileText, Search, Unplug } from "lucide-react";
+import { AgentAccess, schedule } from "./agent-access";
 import { useToast } from "@/context/toast-context";
 import { connections, type Catalog, type Connection, type Grant, type Inventory } from "@/lib/api/connections";
 
 type Props = { item: Connection; data: Catalog; limit: number; reload: () => void };
 type Agent = Catalog["agents"][number];
-
-function schedule(agent: Agent) {
-  return agent.next_run_at ? "Next run " + formatDateTime(agent.next_run_at) : "No upcoming run";
-}
 
 export function FolderAccess({ item, data, limit, reload }: Props) {
   const { toast, confirm } = useToast();
@@ -60,17 +56,11 @@ export function FolderAccess({ item, data, limit, reload }: Props) {
     {!!assigned.length && <div className="border-t border-[var(--line)] p-5 sm:px-6 space-y-3">
       <h3 className="wb-kicker">Agent access</h3>
       {assigned.map(a => {
-        const permission = grants.find(g => g.agent_id === a.id)!;
-        return <div key={a.id} className="flex flex-wrap items-center gap-3">
-          <span className="rounded-lg p-2 bg-[var(--canvas)]"><Bot size={18}/></span>
-          <div className="flex-1 min-w-32"><Link className="wb-link" href={`/agents/${a.id}`}>{a.name}</Link>
-            <p className="wb-muted text-xs leading-5">{a.has_tools || data.testing || !inventory ? "Paused · " : ""}
-              {permission.actions.includes("notes_read") ? "Search & read" : "Titles only"} · {permission.resources.length} selected</p>
-            <p className="wb-muted text-xs">{schedule(a)}</p>
-          </div>
-          <button className="wb-button" disabled={!inventory || busy} onClick={() => setAgentId(a.id)}>Edit</button>
-          <button className="wb-icon text-xs" disabled={busy} onClick={() => remove(a)}>Revoke</button>
-        </div>;
+        const grant = grants.find(g => g.agent_id === a.id)!;
+        return <AgentAccess key={grant.version} agent={a} grant={grant} busy={busy}
+          paused={a.has_tools || data.testing || !inventory} canEdit={!!inventory}
+          summary={`${grant.actions.includes("notes_read") ? "Search & read" : "Titles only"} · ${grant.resources.length} selected`}
+          edit={() => setAgentId(a.id)} revoke={() => remove(a)}/>;
       })}
     </div>}
     {inventory && <div className="space-y-4 p-5 sm:p-6 border-t border-[var(--line)]">
