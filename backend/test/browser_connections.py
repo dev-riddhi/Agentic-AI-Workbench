@@ -15,9 +15,10 @@ from cryptography.fernet import Fernet
 import uvicorn
 
 from app.connectors import consent, google_oauth, notion_oauth
-from database.models import Agent, AgentGrant, AgentTrigger, Connection
+from database.models import Agent, AgentAction, AgentGrant, AgentTrigger, Connection
 from main import app
 from test.test_access_and_schedule import WorkspaceFixture
+from test.test_calendar import FakeCalendar
 from test.test_drive import FakeDrive
 from test.test_gmail import FakeGoogle
 from test.test_notion import FakeNotion, PAGE
@@ -35,21 +36,31 @@ class BrowserConnections(WorkspaceFixture):
         self.enterContext(patch.dict(os.environ, WORKBENCH_NOTES_CONFIG=str(config)))
         self.client.post("connections", json=dict(provider="local_notes", alias="Project")).raise_for_status()
         self.notion = FakeNotion()
-        mail, drive = FakeGoogle(), FakeDrive()
+        mail, drive, calendar = FakeGoogle(), FakeDrive(), FakeCalendar()
 
         def google(method, url, **kwargs):
             refresh = kwargs.get("data", {}).get("refresh_token")
+            if refresh == "calendar-refresh" or url.startswith(google_oauth.CALENDAR_API):
+                return calendar(method, url, **kwargs)
             adapter = drive if refresh == "private-refresh" or url.startswith(google_oauth.DRIVE_API) else mail
             return adapter(method, url, **kwargs)
 
         self.enterContext(patch.object(google_oauth, "request", google))
         self.enterContext(patch.object(notion_oauth, "request", self.notion))
         with self.sessions.begin() as db:
-            db.add(Agent(owner_id=self.owner, model_id=self.model_id, name="Release notes",
+            agent_id, action_id = uuid4(), uuid4()
+            self.run_path = f"/agents/{agent_id}/runs/{action_id}"
+            db.add(Agent(id=agent_id, owner_id=self.owner, model_id=self.model_id, name="Release notes",
                          trigger=AgentTrigger.SCHEDULE, schedule="Every 1 day at 11:15",
                          next_run_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=1),
                          instructions="Summarize"))
-            for provider in ("notion", "drive", "gmail"):
+            db.flush()
+            source = dict(citation="2026-03-08 C1.1", eid="TOKEN")
+            call = dict(name="calendar_agenda", result=dict(success=True, calendar_sources=[source]))
+            db.add(AgentAction(id=action_id, agent_id=agent_id, agent_name="Release notes",
+                               execution_id=str(uuid4()), status="completed", final_output="See 2026-03-08 C1.1",
+                               tool_calls_count=1, tool_calls=json.dumps([call])))
+            for provider in ("notion", "drive", "gmail", "calendar"):
                 prefix = provider.upper()
                 self.enterContext(patch.dict(os.environ, {
                     prefix + "_CLIENT_ID": provider, prefix + "_CLIENT_SECRET": "fixture",
@@ -60,7 +71,8 @@ class BrowserConnections(WorkspaceFixture):
                 if provider == "notion":
                     notion_oauth._store(item, self.notion("POST", "/oauth/token", json={"grant_type": "fixture"}))
                 else:
-                    token = "private-refresh" if provider == "drive" else "fake-refresh"
+                    token = {"drive": "private-refresh", "gmail": "fake-refresh",
+                             "calendar": "calendar-refresh"}[provider]
                     item.encrypted_credentials = google_oauth.seal(item, "team@example.com", token)
                 db.add(item)
 
@@ -107,7 +119,7 @@ class BrowserConnections(WorkspaceFixture):
         run("open", "about:blank")
         self.addCleanup(run, "close")
         for phase in ("permissions", "retry", "reauthorize", "unshared"):
-            code = script.replace("__PORT__", str(port)).replace("__PHASE__", phase)
+            code = script.replace("__PORT__", str(port)).replace("__PHASE__", phase).replace("__RUN__", self.run_path)
             code = code.replace("__API__", str(api.getsockname()[1])).replace("__PASSWORD__", self.password)
             (self.root / "check.js").write_text(code, encoding="utf-8")
             if phase == "unshared":
