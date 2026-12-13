@@ -119,6 +119,7 @@ class Agent(Base):
         nullable=False,
     )
 
+    grants = relationship("AgentGrant", cascade="all, delete-orphan")
     owner = relationship("User", back_populates="agents")
     conversations = relationship("Conversation", back_populates="agent")
     agent_tools = relationship(

@@ -1,4 +1,5 @@
 import { apiClient } from "./client";
+import type { Source } from "./connections";
 import type { AgentTrigger } from "./types";
 
 export interface Run {
@@ -16,6 +17,7 @@ export interface RunDetail extends Run {
   final_output: string;
   tool_calls_count: number;
   tools: string[];
+  sources: Source[];
   outputs: { id: string; title: string; output_type: string }[];
 }
 

@@ -38,6 +38,7 @@ desktop.ini
 *.db-journal
 *.sqlite
 *.sqlite3
+backend/database/notes-folders.json
 backend/database/*.db
 backend/database/*.sqlite
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Bot, Cpu, Files, FolderOpen, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
+import { Activity, Bot, Cable, Cpu, Files, FolderOpen, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { Brand } from "./brand";
 
@@ -11,6 +11,7 @@ export const navigation = [
   { label: "Chat", href: "/chat", icon: MessageSquare },
   { label: "Documents", href: "/documents", icon: Files },
   { label: "Outputs", href: "/outputs", icon: FolderOpen },
+  { label: "Connections", href: "/connections", icon: Cable },
   { label: "Model hub", href: "/models", icon: Cpu, admin: true },
   { label: "Runtime", href: "/runtime", icon: Activity, admin: true },
   { label: "Settings", href: "/settings", icon: Settings },
@@ -31,7 +32,7 @@ export function Sidebar({ compact = false, toggle, close }: {
     <nav aria-label="Workspace" className="min-h-0 flex-1 overflow-y-auto px-3">
       {["Workspace", "Manage"].map((label, index) => <div key={label} className="mt-7 space-y-1">
         {!compact && <p className="wb-kicker px-3 mb-3">{label}</p>}
-        {navigation.slice(index ? 4 : 0, index ? undefined : 4).filter(item => !item.admin || user?.is_admin).map(item => {
+        {navigation.slice(index ? 5 : 0, index ? undefined : 5).filter(item => !item.admin || user?.is_admin).map(item => {
           const current = path === item.href || path.startsWith(item.href + "/") || (item.href === "/runtime" && path === "/operations");
           return <Link key={item.href} href={item.href} onClick={close} title={item.label} aria-label={item.label}
             aria-current={current ? "page" : undefined}

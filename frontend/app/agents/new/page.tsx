@@ -149,11 +149,10 @@ export default function NewAgentPage() {
       hasName: name.trim().length >= 3,
       hasInstructions: instructions.trim().length >= 15,
       hasModel: Boolean(modelId),
-      hasTools: selectedTools.length > 0,
     };
-  }, [name, instructions, modelId, selectedTools]);
+  }, [name, instructions, modelId]);
 
-  const isFormValid = validation.hasName && validation.hasInstructions && validation.hasModel && validation.hasTools;
+  const isFormValid = validation.hasName && validation.hasInstructions && validation.hasModel;
 
   // Tool Selection Handlers
   const handleToolToggle = (toolName: string) => {
@@ -202,11 +201,6 @@ export default function NewAgentPage() {
       setError('A target local GGUF model must be assigned.');
       return;
     }
-    if (selectedTools.length === 0) {
-      setError('At least one autonomous capability tool must be enabled.');
-      return;
-    }
-
     setIsSubmitting(true);
     setError(null);
 
@@ -611,7 +605,7 @@ export default function NewAgentPage() {
                 <div>
                   <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Tool permissions</h2>
                   <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                    Choose the tools this agent may use. Web and API tools can send data outside your workspace.
+                    Optional. For local notes, leave all tools off and grant access in Connections after saving. Web and API tools can send data outside your workspace.
                   </p>
                 </div>
               </div>
@@ -1002,16 +996,6 @@ export default function NewAgentPage() {
                   />
                   <span className={validation.hasModel ? 'text-zinc-800 dark:text-zinc-300 font-medium' : 'text-zinc-400 dark:text-zinc-600'}>
                     Local GGUF model assigned
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <CheckCircle2
-                    className={`w-3.5 h-3.5 ${
-                      validation.hasTools ? 'text-emerald-500 dark:text-emerald-400' : 'text-zinc-400 dark:text-zinc-600'
-                    }`}
-                  />
-                  <span className={validation.hasTools ? 'text-zinc-800 dark:text-zinc-300 font-medium' : 'text-zinc-400 dark:text-zinc-600'}>
-                    At least one tool authorized
                   </span>
                 </div>
               </div>

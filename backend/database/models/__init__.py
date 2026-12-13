@@ -1,4 +1,5 @@
 from database.models.base import Base
+from database.models.connection import AgentGrant, Connection
 from database.models.agent import Agent, AgentTrigger
 from database.models.user import User
 from database.models.document import Document
@@ -14,7 +15,7 @@ from database.models.agent_action import AgentAction
 from database.models.agent_output import AgentOutput
 
 __all__ = [
-    "Base",
+    "Base", "Connection", "AgentGrant",
     "Agent",
     "AgentTrigger",
     "User",
