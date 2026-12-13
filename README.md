@@ -24,7 +24,7 @@ uv run python -c "from database.database import init_db; init_db()"
 uv run python -m database.seed
 ```
 
-Seeding prompts for the `admin@example.com` password or uses `ADMIN_PASSWORD`. Rerunning the seed resets that account's password. Set a private installation-specific `JWT_SECRET_KEY` in the API process environment before launching. Never commit it. The current schema bootstrap creates missing tables. There is no complete migration history in Git.
+**Before upgrading**, stop the API and back up the database, uploads and outputs together. Follow the [upgrade and recovery guide](.documents/access-and-scheduling.md). Startup and seeding apply tracked SQLite migrations. Seeding sets or resets the password for `admin@example.com` and grants administrator access. Use at least 12 characters at the prompt or set `ADMIN_PASSWORD` for the seed process only. Set a private, randomly generated `JWT_SECRET_KEY` of at least 32 bytes for stable signing across restarts. An unset key is generated per process. Keep secrets out of Git.
 
 Local inference also needs a compatible `llama-server.exe` and GGUF weights. The optional [Windows build script](backend/build_llama.ps1) uses Git, CMake, MSVC with the C++ workload and optionally CUDA or Vulkan. Review it first. It can install tools, fetch source and remove source files from its build checkout. From `backend/` run `.\build_llama.ps1 -DeviceBackend auto` to build.
 
@@ -52,7 +52,7 @@ From the repository root run the following checks. Other scripts in `backend/tes
 
 ```powershell
 Set-Location backend
-uv run python -m unittest test.test_run_outcomes test.test_model_runtime_cli
+uv run python -m unittest test.test_access_and_schedule test.test_run_outcomes test.test_model_runtime_cli
 uv run python -m test.test_all_new_tools
 Set-Location ../frontend
 npx.cmd tsc --noEmit --incremental false

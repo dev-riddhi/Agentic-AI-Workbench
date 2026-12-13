@@ -1,4 +1,5 @@
 export interface User {
+  is_admin: boolean;
   id: string;
   name: string;
   email: string;
@@ -148,6 +149,7 @@ export interface Agent {
   ai_model?: AIModelResponse | null;
   trigger: AgentTrigger;
   schedule?: string | null;
+  next_run_at?: string | null;
   max_execution_time: number;
   max_tool_calls: number;
   concurrency: number;

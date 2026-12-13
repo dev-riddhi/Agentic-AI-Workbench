@@ -6,7 +6,7 @@ import queue
 import threading
 import time
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -57,17 +57,10 @@ def create_agent_controller(
 ) -> Agent:
     ai_model = ai_model_model.get_ai_model_by_id(db=db, model_id=agent_in.model_id)
     if not ai_model:
-        first_model = db.query(ai_model_model.AIModel).first()
-        if first_model:
-            ai_model = first_model
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"AI Model with id '{agent_in.model_id}' not found",
-            )
+        raise HTTPException(status_code=404, detail="Model not found")
 
     tools = model.resolve_tools(db=db, identifiers=agent_in.tools)
-    documents = model.resolve_documents(db=db, doc_ids=agent_in.document_ids)
+    documents = model.resolve_documents(db=db, doc_ids=agent_in.document_ids, owner_id=owner_id)
 
     return model.create_agent(
         db=db,
@@ -104,15 +97,9 @@ def update_agent_controller(
     target_model_id = agent_in.model_id
     if target_model_id is not None:
         ai_model = ai_model_model.get_ai_model_by_id(db=db, model_id=target_model_id)
-        if ai_model:
-            model_name = ai_model.name
-        else:
-            first_model = db.query(ai_model_model.AIModel).first()
-            if first_model:
-                target_model_id = first_model.id
-                model_name = first_model.name
-            else:
-                model_name = agent.model or "Local Model"
+        if not ai_model:
+            raise HTTPException(status_code=404, detail="Model not found")
+        model_name = ai_model.name
 
     tools = (
         model.resolve_tools(db=db, identifiers=agent_in.tools)
@@ -120,7 +107,7 @@ def update_agent_controller(
         else None
     )
     documents = (
-        model.resolve_documents(db=db, doc_ids=agent_in.document_ids)
+        model.resolve_documents(db=db, doc_ids=agent_in.document_ids, owner_id=agent.owner_id)
         if agent_in.document_ids is not None
         else None
     )
@@ -153,6 +140,8 @@ def delete_agent_controller(db: Session, agent_id: UUID) -> None:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Agent not found",
         )
+    if agent_runtime.is_agent_executing(agent_id):
+        raise HTTPException(status_code=409, detail="Stop the agent before deleting it")
     model.set_agent_stopped(db=db, agent_id=agent_id)
     model.delete_agent(db=db, agent=agent)
 
@@ -169,10 +158,14 @@ def run_agent_controller(
             detail="Agent not found",
         )
 
+    db.expunge(agent)
+    db.close()
     # execute_agent owns runtime registration and cleanup.
     exec_result = agent_runtime.execute_agent(
         agent_id=agent.id, initial_prompt=run_in.prompt, print_to_terminal=False
     )
+    if exec_result.get("status") == "busy":
+        raise HTTPException(status_code=409, detail="Agent already running")
     if "execution_id" not in exec_result:
         raise HTTPException(status_code=404, detail="Agent not found")
 
@@ -198,19 +191,8 @@ def run_agent_stream_controller(
             detail="Agent not found",
         )
 
-    # Check if a RuntimeThread is already alive for this agent
-    active_thread = agent_runtime.get_runtime_thread(agent.id)
-    if active_thread and active_thread.is_alive:
-        logger.warning(
-            "Agent %s already has active RuntimeThread '%s' (thread_id: %s)",
-            agent.id,
-            active_thread.thread.name,
-            active_thread.thread.ident,
-        )
-        yield f"data: {json.dumps({'type': 'error', 'error': f'Agent {agent.name} is already executing a task on worker thread {active_thread.thread.name}. Please wait or stop the active worker.'})}\n\n"
-        yield "data: [DONE]\n\n"
-        return
-
+    db.expunge(agent)
+    db.close()
     event_queue: queue.Queue = queue.Queue()
     execution_done = threading.Event()
     cancel_event = threading.Event()
@@ -228,7 +210,7 @@ def run_agent_stream_controller(
                 cancel_event=cancel_event,
             )
             if "execution_id" not in result:
-                on_event({"type": "error", "error": "Agent not found"})
+                on_event({"type": "error", "error": result.get("error", "Agent not found")})
         except Exception:
             logger.exception("Error in streaming agent worker for %s", agent_id)
             on_event({"type": "error", "error": "Agent execution failed."})
@@ -239,13 +221,6 @@ def run_agent_stream_controller(
         target=worker,
         daemon=True,
         name=f"AgentStream-{agent.id}",
-    )
-    # Register RuntimeThread so visiting or checking the agent inspects this exact thread
-    agent_runtime.register_runtime_thread(
-        agent_id=agent.id,
-        thread=worker_thread,
-        cancel_event=cancel_event,
-        task_prompt=run_in.prompt,
     )
     worker_thread.start()
 
@@ -283,28 +258,24 @@ def stop_agent_controller(
             detail="Agent not found",
         )
 
-    # Halt the RuntimeThread
-    agent_runtime.stop_agent_execution(agent.id)
-
-    # Mark agent as stopped
-    model.set_agent_stopped(db=db, agent_id=agent.id)
-
-    exec_id = stop_in.execution_id if stop_in and stop_in.execution_id else uuid4()
+    exec_id = agent_runtime.stop_agent_execution(agent.id, stop_in.execution_id if stop_in else None)
+    if not exec_id:
+        raise HTTPException(status_code=409, detail="No matching execution is running")
 
     return AgentStopResponse(
         execution_id=exec_id,
         agent_id=agent.id,
-        status="stopped",
-        message=f"Execution for agent '{agent.name}' stopped successfully",
+        status="stopping",
+        message=f"Stop requested for agent '{agent.name}'",
         stopped_at=datetime.now(timezone.utc),
     )
 
 
 
 def get_running_agents_controller(
-    db: Session,
+    db: Session, owner_id: UUID,
 ) -> list[Agent]:
-    return model.get_running_agents(db=db)
+    return model.get_running_agents(db=db, owner_id=owner_id)
 
 
 def get_agent_documents_controller(db: Session, agent_id: UUID) -> list[Document]:
@@ -314,7 +285,7 @@ def get_agent_documents_controller(db: Session, agent_id: UUID) -> list[Document
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Agent not found",
         )
-    return list(agent.documents)
+    return agent.owned_documents
 
 
 def get_available_tools_controller() -> list[dict[str, Any]]:
@@ -369,9 +340,10 @@ def get_agent_actions_controller(
 
 def get_latest_agent_actions_controller(
     db: Session,
+    owner_id: UUID,
     limit: int = 50,
 ) -> list[dict[str, Any]]:
-    actions = model.get_latest_agent_actions(db=db, limit=limit)
+    actions = model.get_latest_agent_actions(db=db, owner_id=owner_id, limit=limit)
     res = []
     for a in actions:
         t_calls = None

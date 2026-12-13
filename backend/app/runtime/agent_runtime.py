@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import contextvars
 import json
 import logging
+from pathlib import Path
 import re
 import sys
 import threading
@@ -115,10 +116,9 @@ if callable(reconfigure_err):
         pass
 
 from app.features.agents import model
-from app.runtime.schedule_parser import is_agent_due
+from app.runtime.schedule_dispatch import Occurrence, claim, due_occurrences
 from app.tools import TOOLS, TOOLS_MAP, run_tool
 from database.database import SessionLocal
-from database.models.agent import AgentTrigger
 
 
 def build_accessible_tools(assigned_tool_names: list[str]) -> list[dict[str, Any]]:
@@ -405,7 +405,6 @@ class RuntimeThread:
         self.cancel_event: threading.Event = cancel_event or threading.Event()
         self.started_at: datetime = started_at or datetime.now()
         self.task_prompt: str | None = task_prompt
-        self.stopped_at: datetime | None = None
 
     @property
     def is_alive(self) -> bool:
@@ -420,9 +419,6 @@ class RuntimeThread:
     def cancel(self) -> None:
         self.cancel_event.set()
 
-    def mark_stopped(self) -> None:
-        self.stopped_at = datetime.now()
-
     def to_dict(self) -> dict[str, Any]:
         return {
             "agent_id": self.agent_id,
@@ -431,7 +427,7 @@ class RuntimeThread:
             "is_alive": self.thread.is_alive(),
             "status": self.status,
             "started_at": self.started_at.isoformat(),
-            "stopped_at": self.stopped_at.isoformat() if self.stopped_at else None,
+            "stopped_at": None,
             "task_prompt": self.task_prompt,
         }
 
@@ -443,85 +439,39 @@ class AgentRuntime:
         self.runtime_thread: threading.Thread | None = None
         self._scheduler_lock = threading.Lock()
         self._scheduler_stop = threading.Event()
-        # List of RuntimeThread instances to track worker threads by agent id
-        self.runtime_threads: list[RuntimeThread] = []
         self._thread_lock = threading.Lock()
-
-    def register_runtime_thread(
-        self,
-        agent_id: UUID | str,
-        thread: threading.Thread,
-        cancel_event: threading.Event | None = None,
-        task_prompt: str | None = None,
-    ) -> RuntimeThread:
-        """Stores a new RuntimeThread mapped to agent_id in the runtime_threads list."""
-        rt_thread = RuntimeThread(
-            agent_id=agent_id,
-            thread=thread,
-            cancel_event=cancel_event,
-            task_prompt=task_prompt,
-        )
-        with self._thread_lock:
-            self.runtime_threads.append(rt_thread)
-            # Prune old completed threads if list grows large
-            if len(self.runtime_threads) > 100:
-                self.runtime_threads = [
-                    rt for rt in self.runtime_threads if rt.is_alive
-                ] + self.runtime_threads[-20:]
-        logger.info(
-            "Registered RuntimeThread '%s' for agent %s (thread_id: %s)",
-            thread.name,
-            agent_id,
-            thread.ident,
-        )
-        return rt_thread
-
-    def get_runtime_thread(self, agent_id: UUID | str) -> RuntimeThread | None:
-        """Finds the active or most recent RuntimeThread for a specific agent id."""
-        key = str(agent_id)
-        with self._thread_lock:
-            # First search for any currently alive thread for this agent
-            for rt in reversed(self.runtime_threads):
-                if rt.agent_id == key and rt.is_alive:
-                    return rt
-            # Fallback to the most recent thread record for this agent
-            for rt in reversed(self.runtime_threads):
-                if rt.agent_id == key:
-                    return rt
-        return None
+        self._active_runs: dict[str, tuple[UUID, RuntimeThread]] = {}
+        self._scheduled_slots = threading.BoundedSemaphore(4)
 
     def get_agent_thread_status(self, agent_id: UUID | str) -> dict[str, Any]:
-        """Gets runtime status of an agent using its tracked thread."""
-        rt = self.get_runtime_thread(agent_id)
-        if rt is None:
-            return {
-                "agent_id": str(agent_id),
-                "is_running": False,
-                "is_alive": False,
-                "status": "idle",
-                "thread_name": None,
-                "started_at": None,
-                "task_prompt": None,
-            }
-        return rt.to_dict()
+        """Report only active work, including synchronous and scheduled runs."""
+        with self._thread_lock:
+            active = self._active_runs.get(str(agent_id))
+            if active:
+                execution_id, worker = active
+                return {**worker.to_dict(), "execution_id": str(execution_id), "is_running": True}
+        return {
+            "agent_id": str(agent_id),
+            "is_running": False,
+            "is_alive": False,
+            "status": "idle",
+            "thread_name": None,
+            "started_at": None,
+            "task_prompt": None,
+        }
 
     def is_agent_executing(self, agent_id: UUID | str) -> bool:
-        """Returns True if the agent's thread is actively alive and executing."""
-        rt = self.get_runtime_thread(agent_id)
-        return bool(rt and rt.is_alive)
-
-    def stop_agent_execution(self, agent_id: UUID | str) -> bool:
-        """Signals active thread for the given agent to halt immediately."""
-        key = str(agent_id)
         with self._thread_lock:
-            stopped = False
-            for rt in self.runtime_threads:
-                if rt.agent_id == key and rt.is_alive:
-                    rt.cancel()
-                    stopped = True
-            return stopped
+            return str(agent_id) in self._active_runs
 
-
+    def stop_agent_execution(self, agent_id: UUID | str, execution_id: UUID | None = None) -> UUID | None:
+        """Signal only the intended run. Cleanup stays with the execution worker."""
+        with self._thread_lock:
+            active = self._active_runs.get(str(agent_id))
+            if not active or (execution_id and active[0] != execution_id):
+                return None
+            active[1].cancel()
+            return active[0]
 
     def start(self) -> bool:
         """Starts the Agent Runtime scheduler thread if not already running."""
@@ -589,25 +539,30 @@ class AgentRuntime:
         logger.info("Agent Runtime loop exited cleanly.")
 
     def check_triggers(self):
-        agents = self.get_due_agents()
-
-        for agent in agents:
-            if self._scheduler_stop.is_set():
+        with SessionLocal() as db:
+            items = due_occurrences(db, datetime.now(timezone.utc).replace(tzinfo=None))
+        for item in items:
+            if self._scheduler_stop.is_set() or not self._scheduled_slots.acquire(blocking=False):
                 break
-            logger.info("Triggering scheduled agent: %s (%s)", agent.name, agent.id)
+            try:
+                threading.Thread(
+                    target=self._run_scheduled, args=(item,), name=f"agent-{item.agent_id}", daemon=True
+                ).start()
+            except Exception:
+                self._scheduled_slots.release()
+                raise
 
-            thread = threading.Thread(
-                target=self.execute_agent,
-                args=(agent.id,),
-                name=f"agent-{agent.id}",
-                daemon=True,
-            )
-            thread.start()
+    def _run_scheduled(self, item: Occurrence) -> None:
+        try:
+            self.execute_agent(item.agent_id, occurrence=item, print_to_terminal=False)
+        except Exception:
+            logger.exception("Schedule dispatch failed for agent %s", item.agent_id)
+        finally:
+            self._scheduled_slots.release()
 
     def _get_llama_request_model(self):
         """Loads request_model from llama.cpp.py dynamically."""
         import importlib.util
-        from pathlib import Path
 
         llama_file = Path(__file__).resolve().parent.parent / "llm" / "llama.cpp.py"
         if llama_file.exists():
@@ -624,6 +579,7 @@ class AgentRuntime:
         system_prompt: str,
         model_name: str | None,
         is_testing: bool,
+        model_filename: str | None = None,
     ) -> str:
         """Keep the provider selected at run start for every turn."""
         if is_testing:
@@ -642,18 +598,14 @@ class AgentRuntime:
         else:
             from app.llm import llama_cpp
 
-            chosen_model = model_name
-            try:
-                running_models = llama_cpp.get_running_models()
-            except Exception as exc:
-                running_models = []
-                logger.warning("Could not query running models from llama.cpp.py: %s", exc)
-
-            if not chosen_model or chosen_model == "default" or (running_models and chosen_model not in running_models):
-                if running_models:
-                    chosen_model = running_models[0]
-                else:
-                    chosen_model = chosen_model or "default"
+            # The server can advertise the GGUF filename instead of the catalog label.
+            identifiers = {model_name, model_filename}
+            if model_filename:
+                identifiers.add(Path(model_filename).stem)
+            matches = [name for name in llama_cpp.get_running_models() if name in identifiers]
+            if len(matches) != 1:
+                raise RuntimeError("Selected model is unavailable or ambiguous")
+            chosen_model = matches[0]
 
             logger.info("is_testing is False: calling llama.cpp.py model '%s' for agent invocation", chosen_model)
 
@@ -690,6 +642,42 @@ class AgentRuntime:
         custom_model_caller: Any = None,
         event_callback: Any = None,
         cancel_event: threading.Event | None = None,
+        occurrence: Occurrence | None = None,
+    ) -> dict[str, Any]:
+        key = str(agent_id)
+        execution_id = uuid4()
+        cancel_event = cancel_event or threading.Event()
+        with self._thread_lock:
+            if key in self._active_runs:
+                return {"success": False, "status": "busy", "error": "Agent already running"}
+            worker = RuntimeThread(
+                agent_id, threading.current_thread(), cancel_event,
+                started_at=datetime.now(timezone.utc), task_prompt=initial_prompt,
+            )
+            self._active_runs[key] = (execution_id, worker)
+        try:
+            if occurrence:
+                with SessionLocal.begin() as db:
+                    now = datetime.now(timezone.utc).replace(tzinfo=None)
+                    if occurrence.agent_id != agent_id or not claim(db, occurrence, now, execution_id):
+                        return {"success": False, "status": "skipped"}
+            return self._execute_agent(
+                execution_id, agent_id, initial_prompt, print_to_terminal,
+                custom_model_caller, event_callback, cancel_event,
+            )
+        finally:
+            with self._thread_lock:
+                self._active_runs.pop(key, None)
+
+    def _execute_agent(
+        self,
+        execution_id: UUID,
+        agent_id: UUID | str,
+        initial_prompt: str | None = None,
+        print_to_terminal: bool = True,
+        custom_model_caller: Any = None,
+        event_callback: Any = None,
+        cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
         """Executes an agent run lifecycle:
 
@@ -716,6 +704,7 @@ class AgentRuntime:
                 logger.error("Agent %s not found in database. Aborting execution.", agent_id)
                 return {"success": False, "error": f"Agent {agent_id} not found in database"}
 
+            owner_id = agent.owner_id
             agent_name = agent.name
             instructions = agent.instructions or ""
             max_tool_calls = agent.max_tool_calls if (agent.max_tool_calls and agent.max_tool_calls > 0) else 50
@@ -726,6 +715,7 @@ class AgentRuntime:
             from app.features.settings.model import get_is_testing
             is_testing = get_is_testing(db=db)
 
+            model_filename = agent.ai_model.filename if agent.ai_model else None
             if is_testing:
                 from app.llm import gemini
                 target_model_name = getattr(gemini, "HARDCODED_MODEL", "gemini-2.5-flash")
@@ -736,22 +726,13 @@ class AgentRuntime:
                     target_model_name,
                 )
             else:
-                from app.llm import llama_cpp
-                try:
-                    running_models = llama_cpp.get_running_models()
-                except Exception:
-                    running_models = []
-
-                if running_models and (not agent.model or agent.model not in running_models):
-                    target_model_name = running_models[0]
-                else:
-                    target_model_name = agent.model or (agent.ai_model.name if agent.ai_model else None)
+                target_model_name = agent.ai_model.name if agent.ai_model else agent.model
 
             # Assigned tools and attached documents
             assigned_tool_names = list(agent.tools or [])
             document_snippets = []
-            if agent.documents:
-                for doc in agent.documents:
+            if agent.owned_documents:
+                for doc in agent.owned_documents:
                     doc_title = doc.name or "Untitled"
                     doc_content = getattr(doc, "content", None) or getattr(doc, "summary", None) or ""
                     if doc_content:
@@ -807,7 +788,7 @@ class AgentRuntime:
                 except Exception as _cb_err:
                     logger.warning("Event callback error: %s", _cb_err)
 
-        execution_id_str = str(uuid4())
+        execution_id_str = str(execution_id)
         _emit_event({
             "type": "agent_started",
             "execution_id": execution_id_str,
@@ -842,6 +823,7 @@ class AgentRuntime:
         action_id = uuid4()
         agent_id_uuid = agent_id if isinstance(agent_id, UUID) else UUID(str(agent_id))
         ctx_token = current_execution_context.set({
+            "owner_id": owner_id,
             "agent_id": agent_id_uuid,
             "agent_name": agent_name,
             "execution_id": execution_id_str,
@@ -895,6 +877,7 @@ class AgentRuntime:
                     else:
                         model_response_text = self._call_model(
                             is_testing=is_testing,
+                            model_filename=model_filename,
                             messages=history,
                             system_prompt=system_prompt,
                             model_name=target_model_name,
@@ -1036,13 +1019,6 @@ class AgentRuntime:
             logger.exception("Agent execution failed for %s", agent_id)
             final_answer = "Agent execution failed."
         finally:
-            try:
-                rt = self.get_runtime_thread(agent_id)
-                if rt and rt.thread is threading.current_thread():
-                    rt.mark_stopped()
-            except Exception:
-                pass
-
             # Deregister or update status in runtime table upon completion
             with SessionLocal() as db:
                 try:
@@ -1061,7 +1037,6 @@ class AgentRuntime:
                     from database.models.agent_action import AgentAction
                     from database.models.agent_output import AgentOutput
                     from app.tools.file.file_security import get_outputs_dir, resolve_output_path
-                    from pathlib import Path
                     import mimetypes
 
                     action_record = AgentAction(
@@ -1243,24 +1218,6 @@ class AgentRuntime:
             "tool_call_count": tool_call_count,
             "elapsed_seconds": round(time.time() - start_time, 2),
         }
-
-    def get_due_agents(self):
-        due_agents = []
-        with SessionLocal() as db:
-            all_agents = model.get_agents(db=db)
-            now = datetime.now()
-
-            for agent in all_agents:
-                # Only check scheduled or one-time agents that are not already active
-                if agent.is_running:
-                    continue
-
-                if agent.trigger in (AgentTrigger.SCHEDULE, AgentTrigger.ONETIME):
-                    if is_agent_due(agent.schedule, now=now):
-                        due_agents.append(agent)
-
-        return due_agents
-
 
 # FastAPI starts the scheduler after the database is ready.
 agent_runtime = AgentRuntime()

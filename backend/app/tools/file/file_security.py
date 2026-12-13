@@ -6,6 +6,7 @@ Restricts file operations performed by agent tools:
 """
 
 import os
+from uuid import UUID
 from pathlib import Path
 
 
@@ -18,7 +19,19 @@ def _get_backend_dir() -> Path:
     return Path(__file__).resolve().parents[3]
 
 
-def get_upload_dir() -> Path:
+def _owner_directory(root: Path, owner_id: UUID | None = None) -> Path:
+    from app.runtime.agent_runtime import current_execution_context
+
+    owner_id = owner_id or (current_execution_context.get() or {}).get("owner_id")
+    if owner_id is None:
+        return root
+    path = root / str(UUID(str(owner_id)))
+    if path.resolve() != path:
+        raise PermissionError("Workspace directory must not be redirected")
+    return path
+
+
+def get_upload_dir(owner_id: UUID | None = None) -> Path:
     """Retrieves and creates the canonical uploads directory path."""
     env_dir = os.getenv("UPLOAD_DIR")
     if env_dir:
@@ -32,6 +45,7 @@ def get_upload_dir() -> Path:
         backend_dir = _get_backend_dir()
         upload_dir = (backend_dir / "uploads").resolve()
 
+    upload_dir = _owner_directory(upload_dir, owner_id)
     upload_dir.mkdir(parents=True, exist_ok=True)
     return upload_dir
 
@@ -40,6 +54,7 @@ def get_outputs_dir() -> Path:
     """Retrieves and creates the canonical backend/outputs directory path."""
     backend_dir = _get_backend_dir()
     outputs_dir = (backend_dir / "outputs").resolve()
+    outputs_dir = _owner_directory(outputs_dir)
     outputs_dir.mkdir(parents=True, exist_ok=True)
     return outputs_dir
 

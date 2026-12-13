@@ -148,7 +148,7 @@ def test_agent_actions_controllers():
     print("\n[STEP 4] Testing Agent Actions Controllers & Endpoints...")
     from app.features.agents import controller
     with SessionLocal() as db:
-        latest = controller.get_latest_agent_actions_controller(db=db, limit=5)
+        latest = controller.get_latest_agent_actions_controller(db=db, owner_id=db.query(User).first().id, limit=5)
         assert len(latest) > 0, "Expected at least 1 latest agent action"
         first = latest[0]
         assert "final_output" in first

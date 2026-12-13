@@ -9,8 +9,8 @@ from database.models.document import Document
 def seed_workbench():
     with SessionLocal() as db:
         admin = db.query(User).filter(User.email == "admin@example.com").first()
-        if not admin:
-            print("Admin user not found. Run seed.py first.")
+        if not admin or not admin.is_admin:
+            print("Admin user not found. Run python -m database.seed first.")
             return
 
         # 1. Seed or get AI Model
@@ -35,9 +35,10 @@ def seed_workbench():
             print(f"Seeded Model: {model.name} ({model.id})")
 
         # 2. Seed Document
-        doc = db.query(Document).filter(Document.name == "hydraulic_pump_manual.pdf").first()
+        doc = db.query(Document).filter(Document.owner_id == admin.id, Document.name == "hydraulic_pump_manual.pdf").first()
         if not doc:
             doc = Document(
+                owner_id=admin.id,
                 id=uuid4(),
                 name="hydraulic_pump_manual.pdf",
                 file_path="uploads/hydraulic_pump_manual.pdf",
@@ -53,7 +54,7 @@ def seed_workbench():
         tools = ["read_file", "search_files", "parse_pdf"]
 
         # 4. Seed Agent
-        agent = db.query(Agent).filter(Agent.name == "Industrial Diagnostic Agent").first()
+        agent = db.query(Agent).filter(Agent.owner_id == admin.id, Agent.name == "Industrial Diagnostic Agent").first()
         if not agent:
             agent = Agent(
                 id=uuid4(),

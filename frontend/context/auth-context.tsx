@@ -7,14 +7,11 @@ import { useRouter } from 'next/navigation';
 
 interface AuthContextType {
   user: User | null;
-  token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   isReady: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  demoLogin: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -23,32 +20,21 @@ const emptySubscribe = () => () => {};
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
-  const [user, setUser] = useState<User | null>(() => {
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('user_profile');
-      if (stored) {
-        try {
-          return JSON.parse(stored);
-        } catch {
-          return null;
-        }
-      }
-    }
-    return null;
-  });
-
-  const [token, setToken] = useState<string | null>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('access_token');
-    }
-    return null;
-  });
-
+  const [user, setUser] = useState<User | null>(null);
+  const [checking, setChecking] = useState(() =>
+    typeof window !== 'undefined' && !!localStorage.getItem('access_token')
+  );
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
     let active = true;
+    localStorage.removeItem('user_profile');
+    localStorage.removeItem('workbench_system_notifications');
+    const onSessionChange = (event: StorageEvent) => {
+      if (event.key === 'workbench_account' || event.key === null) window.location.reload();
+    };
+    window.addEventListener('storage', onSessionChange);
     const storedToken = localStorage.getItem('access_token');
 
     if (storedToken) {
@@ -56,7 +42,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .then((currentUser) => {
           if (active) {
             setUser(currentUser);
-            localStorage.setItem('user_profile', JSON.stringify(currentUser));
           }
         })
         .catch(() => {
@@ -66,13 +51,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             localStorage.removeItem('refresh_token');
             localStorage.removeItem('user_profile');
             setUser(null);
-            setToken(null);
           }
-        });
+        })
+        .finally(() => { if (active) setChecking(false); });
     }
 
     return () => {
       active = false;
+      window.removeEventListener('storage', onSessionChange);
     };
   }, []);
 
@@ -82,22 +68,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const tokenData = await authApi.login(email, password);
       localStorage.setItem('access_token', tokenData.access_token);
       localStorage.setItem('refresh_token', tokenData.refresh_token);
-      setToken(tokenData.access_token);
 
       const currentUser = await authApi.getCurrentUser();
       setUser(currentUser);
-      localStorage.setItem('user_profile', JSON.stringify(currentUser));
+      localStorage.setItem('workbench_account', currentUser.id);
       router.push('/agents');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const register = async (name: string, email: string, password: string) => {
-    setIsLoading(true);
-    try {
-      await authApi.register(name, email, password);
-      await login(email, password);
     } finally {
       setIsLoading(false);
     }
@@ -117,23 +92,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem('refresh_token');
       localStorage.removeItem('user_profile');
       setUser(null);
-      setToken(null);
       setIsLoading(false);
+      localStorage.removeItem('workbench_account');
       router.push('/auth/login');
-    }
-  };
-
-  const demoLogin = async () => {
-    // Perform real authentication against the backend using seeded administrator credentials
-    try {
-      await login('admin@example.com', 'Password123!');
-    } catch {
-      // If Password123! fails, fallback to admin or redirect
-      try {
-        await login('admin@example.com', 'admin');
-      } catch {
-        router.push('/agents');
-      }
     }
   };
 
@@ -141,14 +102,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         user: isClient ? user : null,
-        token: isClient ? token : null,
         isAuthenticated: isClient && !!user,
         isLoading,
-        isReady: isClient,
+        isReady: isClient && !checking,
         login,
-        register,
         logout,
-        demoLogin,
       }}
     >
       {children}

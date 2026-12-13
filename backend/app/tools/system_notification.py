@@ -40,7 +40,11 @@ def system_notification(
     effective_type = level if (level and str(level).strip()) else type
 
     try:
+        from app.runtime.agent_runtime import current_execution_context
+
+        owner_id = (current_execution_context.get() or {}).get("owner_id")
         notification = notification_manager.publish(
+            owner_id=owner_id,
             message=str(message).strip(),
             title=str(title).strip() or "Agent Notification",
             type=str(effective_type).strip(),

@@ -12,7 +12,6 @@ from app.features.ai_model import controller as ai_model_controller
 from app.features.runtime.schemas import (
     ActiveAgentRuntimeItem,
     AgentRuntimeStatusResponse,
-    AgentStartRequest,
     ModelRuntimeStatusResponse,
     ModelStartRequest,
     ModelTestRequest,
@@ -144,8 +143,8 @@ def test_model(req: ModelTestRequest):
         )
 
 
-def get_active_agents(db: Session) -> list[ActiveAgentRuntimeItem]:
-    runtimes = agent_model.get_active_runtimes(db)
+def get_active_agents(db: Session, owner_id: UUID) -> list[ActiveAgentRuntimeItem]:
+    runtimes = agent_model.get_active_runtimes(db, owner_id=owner_id)
     items = []
     for r in runtimes:
         agent = r.agent
@@ -170,11 +169,11 @@ def get_active_agents(db: Session) -> list[ActiveAgentRuntimeItem]:
     return items
 
 
-def get_agent_runtime_status(db: Session) -> AgentRuntimeStatusResponse:
+def get_agent_runtime_status(db: Session, owner_id: UUID) -> AgentRuntimeStatusResponse:
     from app.runtime.agent_runtime import agent_runtime
 
     st = agent_runtime.get_status(db=db)
-    active_agents = get_active_agents(db)
+    active_agents = get_active_agents(db, owner_id)
     return AgentRuntimeStatusResponse(
         running=st["running"],
         scheduler_alive=st["scheduler_alive"],
@@ -184,68 +183,35 @@ def get_agent_runtime_status(db: Session) -> AgentRuntimeStatusResponse:
     )
 
 
-def start_agent_scheduler(db: Session) -> AgentRuntimeStatusResponse:
+def start_agent_scheduler(db: Session, owner_id: UUID) -> AgentRuntimeStatusResponse:
     from app.runtime.agent_runtime import agent_runtime
 
     agent_runtime.start()
-    return get_agent_runtime_status(db)
+    return get_agent_runtime_status(db, owner_id)
 
 
-def stop_agent_scheduler(db: Session) -> AgentRuntimeStatusResponse:
+def stop_agent_scheduler(db: Session, owner_id: UUID) -> AgentRuntimeStatusResponse:
     from app.runtime.agent_runtime import agent_runtime
 
     agent_runtime.stop()
-    return get_agent_runtime_status(db)
+    return get_agent_runtime_status(db, owner_id)
 
 
-def get_runtime_status(db: Session) -> RuntimeStatusResponse:
+def get_runtime_status(db: Session, owner_id: UUID) -> RuntimeStatusResponse:
     return RuntimeStatusResponse(
         model_runtime=ModelRuntimeStatusResponse(**get_model_status()),
-        agent_runtime=get_agent_runtime_status(db),
+        agent_runtime=get_agent_runtime_status(db, owner_id),
     )
 
 
-def start_agent(db: Session, agent_id: UUID, req: AgentStartRequest | None = None):
-    agent = agent_model.get_agent(db=db, agent_id=agent_id)
-    if not agent:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Agent not found",
-        )
-
-    agent_model.set_agent_running(db, agent_id, is_running=True)
-    active_rts = get_active_agents(db)
-    matched = next((item for item in active_rts if item.agent_id == agent_id), None)
-    return {
-        "success": True,
-        "message": f"Agent '{agent.name}' started in runtime",
-        "agent": matched,
-    }
-
-
-def stop_agent(db: Session, agent_id: UUID):
-    agent = agent_model.get_agent(db=db, agent_id=agent_id)
-    if not agent:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Agent not found",
-        )
-
-    agent_model.set_agent_stopped(db, agent_id)
-    return {
-        "success": True,
-        "message": f"Agent '{agent.name}' stopped in runtime",
-    }
-
-
-def get_runtime_overview(db: Session) -> RuntimeOverviewResponse:
+def get_runtime_overview(db: Session, owner_id: UUID) -> RuntimeOverviewResponse:
     # Check llama installation
     llama_check = ai_model_controller.check_llama_server_and_get_models(db, limit=1)
     installed = llama_check.get("installed", False)
     server_path = llama_check.get("server_path")
 
     model_st = model_runtime.get_status()
-    agent_st = get_agent_runtime_status(db)
+    agent_st = get_agent_runtime_status(db, owner_id)
 
     return RuntimeOverviewResponse(
         llama_installed=installed,

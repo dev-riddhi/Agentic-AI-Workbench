@@ -7,6 +7,7 @@ from uuid import UUID
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.features.user import model
@@ -16,10 +17,12 @@ from app.features.user.schemas import (
     UserCreate,
     UserUpdate,
 )
-from database.database import get_db
-from database.models.user import User
+from database import database
+from database.models import RefreshToken, User
 
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "agentic-workbench-secret-key-change-in-production")
+JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY") or secrets.token_urlsafe(48)
+if len(JWT_SECRET_KEY.encode()) < 32:
+    raise RuntimeError("JWT_SECRET_KEY must contain at least 32 bytes")
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 REFRESH_TOKEN_EXPIRE_DAYS = 7
@@ -62,127 +65,92 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> t
     return encoded_jwt, int(expire_delta.total_seconds())
 
 
-def create_refresh_token_string() -> str:
-    return secrets.token_urlsafe(64)
+def _digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _issue_session(db: Session, user_id: UUID) -> TokenResponse:
+    raw = secrets.token_urlsafe(64)
+    session = RefreshToken(
+        user_id=user_id, token=_digest(raw),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
+    )
+    db.add(session)
+    db.flush()
+    access, lifetime = create_access_token({"sub": str(user_id), "sid": str(session.id)})
+    db.commit()
+    return TokenResponse(access_token=access, refresh_token=raw, expires_in=lifetime)
+
+
+def _unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=401, detail="Invalid or expired session", headers={"WWW-Authenticate": "Bearer"}
+    )
 
 
 def login_controller(db: Session, login_data: LoginRequest) -> TokenResponse:
     user = model.get_user_by_email(db, login_data.email)
     if not user or not verify_password(login_data.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    access_token, expires_in = create_access_token(
-        data={"sub": str(user.id), "email": user.email}
-    )
-    refresh_token_str = create_refresh_token_string()
-    expires_at = datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
-
-    model.create_refresh_token(
-        db=db,
-        user_id=user.id,
-        token=refresh_token_str,
-        expires_at=expires_at,
-    )
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token_str,
-        token_type="bearer",
-        expires_in=expires_in,
-    )
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    return _issue_session(db, user.id)
 
 
 def refresh_token_controller(db: Session, refresh_token_str: str) -> TokenResponse:
-    token_record = model.get_refresh_token(db, refresh_token_str)
-    if not token_record or token_record.revoked or token_record.expires_at < datetime.utcnow():
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid, expired, or revoked refresh token",
-            headers={"WWW-Authenticate": "Bearer"},
+    # Claim the token and issue its replacement in one transaction.
+    user_id = db.scalar(
+        update(RefreshToken)
+        .where(
+            RefreshToken.token == _digest(refresh_token_str),
+            RefreshToken.revoked.is_(False),
+            RefreshToken.expires_at > datetime.now(timezone.utc),
         )
-
-    user = model.get_user_by_id(db, token_record.user_id)
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    # Rotate refresh token
-    model.revoke_refresh_token(db, refresh_token_str)
-    new_refresh_token_str = create_refresh_token_string()
-    new_expires_at = datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
-    model.create_refresh_token(
-        db=db,
-        user_id=user.id,
-        token=new_refresh_token_str,
-        expires_at=new_expires_at,
+        .values(revoked=True)
+        .returning(RefreshToken.user_id)
+        .execution_options(synchronize_session=False)
     )
-
-    access_token, expires_in = create_access_token(
-        data={"sub": str(user.id), "email": user.email}
-    )
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=new_refresh_token_str,
-        token_type="bearer",
-        expires_in=expires_in,
-    )
+    if not user_id or not db.get(User, user_id):
+        db.rollback()
+        raise _unauthorized()
+    return _issue_session(db, user_id)
 
 
 def logout_controller(db: Session, refresh_token_str: str) -> None:
-    model.revoke_refresh_token(db, refresh_token_str)
+    db.execute(update(RefreshToken).where(RefreshToken.token == _digest(refresh_token_str)).values(revoked=True))
+    db.commit()
 
 
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(http_bearer),
-    db: Session = Depends(get_db),
 ) -> User:
-    token = credentials.credentials
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
     try:
-        payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
-        user_id_str: str | None = payload.get("sub")
-        if user_id_str is None:
-            raise credentials_exception
-        user_id = UUID(user_id_str)
+        payload = jwt.decode(
+            credentials.credentials, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM],
+            options={"require": ["exp", "sub", "sid"]},
+        )
+        user_id = UUID(str(payload["sub"]))
+        session_id = UUID(str(payload["sid"]))
     except (jwt.PyJWTError, ValueError):
-        raise credentials_exception
+        raise _unauthorized() from None
 
-    user = model.get_user_by_id(db, user_id=user_id)
+    # Return the connection before starting a long-lived stream or model call.
+    with database.SessionLocal() as db:
+        user = db.scalar(
+            select(User).join(RefreshToken).where(
+                User.id == user_id,
+                RefreshToken.id == session_id,
+                RefreshToken.revoked.is_(False),
+                RefreshToken.expires_at > datetime.now(timezone.utc),
+            )
+        )
     if user is None:
-        raise credentials_exception
+        raise _unauthorized()
     return user
 
 
-http_bearer_optional = HTTPBearer(auto_error=False)
-
-
-def get_optional_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(http_bearer_optional),
-    db: Session = Depends(get_db),
-) -> User | None:
-    if not credentials or not credentials.credentials:
-        return None
-    try:
-        payload = jwt.decode(credentials.credentials, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
-        user_id_str: str | None = payload.get("sub")
-        if not user_id_str:
-            return None
-        return model.get_user_by_id(db, user_id=UUID(user_id_str))
-    except Exception:
-        return None
-
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    if not user.is_admin:
+        raise HTTPException(status_code=403, detail="Administrator access required")
+    return user
 
 
 def create_user_controller(db: Session, user_in: UserCreate) -> User:
@@ -250,4 +218,6 @@ def delete_user_controller(db: Session, user_id: UUID) -> None:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
         )
+    if user.is_admin:
+        raise HTTPException(status_code=409, detail="Cannot remove an administrator here")
     model.delete_user(db=db, user=user)

@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 
 class SettingsData(BaseModel):
@@ -25,7 +25,7 @@ class SettingsUpdate(BaseModel):
     environment: str | None = None
     default_timeout_seconds: int | None = Field(default=None, ge=1)
     maintenance_mode: bool | None = None
-    is_testing: bool | None = None
+    is_testing: StrictBool | None = None
     extra_values: dict[str, Any] | None = None
 
     model_config = ConfigDict(extra="allow")

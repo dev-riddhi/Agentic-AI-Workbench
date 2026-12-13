@@ -10,12 +10,12 @@ from app.features.ai_model.schemas import (
     LlamaServerStatusResponse,
     ModelRuntimeStartRequest,
 )
-from app.features.user.controller import get_current_user, get_optional_current_user
+from app.features.user.controller import get_current_user, require_admin
 from app.runtime.model_runtime import model_runtime
 from database.database import get_db
 from database.models.user import User
 
-router = APIRouter(prefix="/models")
+router = APIRouter(prefix="/models", dependencies=[Depends(get_current_user)])
 
 
 @router.post("/upload", response_model=AIModelResponse, status_code=status.HTTP_201_CREATED)
@@ -25,7 +25,7 @@ def upload_model(
     name: str | None = Form(None),
     quantization: str | None = Form(None),
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(require_admin),
 ):
     return controller.upload_ai_model_controller(
         db=db,
@@ -42,7 +42,7 @@ def download_model(
     background_tasks: BackgroundTasks,
     background: bool = True,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(require_admin),
 ):
     return controller.download_ai_model_controller(
         db=db,
@@ -58,7 +58,7 @@ def get_models(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(get_current_user),
 ):
     return controller.get_ai_models_controller(db=db, skip=skip, limit=limit)
 
@@ -76,7 +76,7 @@ def check_llama_status(
 @router.post("/runtime/start", status_code=status.HTTP_200_OK)
 def start_runtime(
     req: ModelRuntimeStartRequest,
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(require_admin),
 ):
     try:
         return model_runtime.start(
@@ -102,19 +102,19 @@ def start_runtime(
 
 
 @router.post("/runtime/stop", status_code=status.HTTP_200_OK)
-def stop_runtime(current_user: User | None = Depends(get_optional_current_user)):
+def stop_runtime(current_user: User = Depends(require_admin)):
     return model_runtime.stop()
 
 
 @router.get("/runtime/status", status_code=status.HTTP_200_OK)
-def get_runtime_status(current_user: User | None = Depends(get_optional_current_user)):
+def get_runtime_status(current_user: User = Depends(get_current_user)):
     return model_runtime.get_status()
 
 
 @router.get("/runtime/logs", status_code=status.HTTP_200_OK)
 def get_runtime_logs(
     lines: int = 100,
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(require_admin),
 ):
     return {"logs": model_runtime.get_logs(lines=lines)}
 
@@ -132,7 +132,7 @@ def get_download_progress(
 def get_model(
     id: UUID,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(get_current_user),
 ):
     return controller.get_ai_model_by_id_controller(db=db, model_id=id)
 
@@ -141,6 +141,6 @@ def get_model(
 def delete_model(
     id: UUID,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(require_admin),
 ):
     controller.delete_ai_model_controller(db=db, model_id=id)

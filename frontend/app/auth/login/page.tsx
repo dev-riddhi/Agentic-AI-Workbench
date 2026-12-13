@@ -7,19 +7,15 @@ import {
   Bot,
   ShieldCheck,
   ArrowRight,
-  Lock,
   Mail,
   KeyRound,
   Eye,
   EyeOff,
-  Sparkles,
-  Server,
-  Activity,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function LoginPage() {
-  const { login, demoLogin, isLoading } = useAuth();
+  const { login, isLoading } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -41,12 +37,6 @@ export default function LoginPage() {
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const fillAdminHint = () => {
-    setEmail("admin@example.com");
-    setPassword("Password123!");
-    setError(null);
   };
 
   return (
@@ -85,33 +75,12 @@ export default function LoginPage() {
             Sovereign AI Workbench
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            Air-gapped on-premise operator authentication
+            Sign in with the account your administrator created.
           </p>
 
           <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-mono shadow-sm">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Air-Gapped Node Verified // 0.0 KB Egress</span>
-          </div>
-        </div>
-
-        {/* Credential Hint Banner */}
-        <div className="mb-5 p-3.5 rounded-xl bg-white/80 dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800/90 text-xs space-y-1.5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-cyan-700 dark:text-cyan-400 font-semibold font-mono text-[11px]">
-              <Sparkles className="w-3.5 h-3.5" />
-              DEFAULT OPERATOR CREDENTIALS
-            </span>
-            <button
-              type="button"
-              onClick={fillAdminHint}
-              className="inline-flex items-center gap-1 text-[11px] text-cyan-700 dark:text-cyan-400 hover:text-cyan-800 dark:hover:text-cyan-300 font-medium cursor-pointer transition-colors bg-cyan-500/10 dark:bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-300 dark:border-cyan-500/30 hover:border-cyan-400"
-            >
-              <span>Auto-Fill</span>
-            </button>
-          </div>
-          <div className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed font-mono flex items-center justify-between pt-1">
-            <span>Email: <code className="text-zinc-900 dark:text-zinc-200 font-semibold">admin@example.com</code></span>
-            <span>Password: <code className="text-zinc-900 dark:text-zinc-200 font-semibold">Password123!</code></span>
+            <span>Workspace sign-in</span>
           </div>
         </div>
 
@@ -136,7 +105,7 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@example.com"
+                placeholder="you@example.com"
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-zinc-950/80 border border-zinc-300 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-colors font-mono"
               />
             </div>
@@ -178,30 +147,6 @@ export default function LoginPage() {
           </Button>
         </form>
 
-        {/* Quick Admin Access */}
-        <div className="mt-6 pt-5 border-t border-zinc-200 dark:border-zinc-800/80 text-center space-y-3">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={demoLogin}
-            leftIcon={<Lock className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />}
-            className="w-full"
-          >
-            Quick Sign-In as Seeded Administrator
-          </Button>
-
-          <div className="flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400 font-mono px-1">
-            <span className="flex items-center gap-1">
-              <Server className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-              Gateway: 127.0.0.1:8000
-            </span>
-            <span className="flex items-center gap-1">
-              <Activity className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
-              Auth: JWT Bearer (30m + Rotation)
-            </span>
-          </div>
-        </div>
       </motion.div>
     </div>
   );

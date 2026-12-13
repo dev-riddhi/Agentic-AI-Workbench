@@ -7,7 +7,6 @@ import {
   Plus,
   ChevronRight,
   Activity,
-  ShieldCheck,
   Zap,
   Bell,
   CheckCircle2,
@@ -160,7 +159,7 @@ export function Header() {
       <div className="flex items-center gap-3 shrink-0">
         {/* Active Worker Heartbeat Badge */}
         {runningCount > 0 ? (
-          <Link href="/runtime" title="View Active Worker Threads">
+          <Link href="/agents" title="View agents">
             <Badge variant="active" pulse size="md" className="cursor-pointer font-mono">
               <Zap className="w-3 h-3 text-emerald-500 dark:text-emerald-400" />
               <span>{runningCount} Active {runningCount === 1 ? "Worker" : "Workers"}</span>
@@ -172,12 +171,6 @@ export function Header() {
             <span>Workers Idle</span>
           </div>
         )}
-
-        {/* Air-gapped health beacon */}
-        <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-mono">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-          <span>Loopback: 8000</span>
-        </div>
 
         {/* Create Agent Action */}
         {pathname !== "/agents/new" && !pathname.includes("/agents/") && (

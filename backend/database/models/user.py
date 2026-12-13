@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, String
+from sqlalchemy import Boolean, DateTime, String, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
@@ -18,6 +18,8 @@ class User(Base):
         primary_key=True,
         default=uuid4,
     )
+
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     name: Mapped[str] = mapped_column(
         String(100),

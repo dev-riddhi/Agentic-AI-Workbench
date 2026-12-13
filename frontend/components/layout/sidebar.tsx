@@ -122,34 +122,13 @@ export function Sidebar() {
           </button>
         </div>
 
-        {/* Persistent Air-Gapped Environment Badge */}
-        {!isCollapsed ? (
-          <div className="px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900/80 border border-emerald-500/30 flex flex-col gap-1 shadow-inner backdrop-blur-md">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                </span>
-                <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 font-mono">
-                  Air-Gapped Node
-                </span>
-              </div>
-              <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400/80" />
-            </div>
-            <div className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono flex items-center justify-between">
-              <span>Egress: 0.0 KB</span>
-              <span className="text-zinc-400 dark:text-zinc-500">127.0.0.1</span>
-            </div>
-          </div>
-        ) : (
-          <div className="flex justify-center" title="Air-Gapped Node // 0.0 KB Egress">
-            <span className="relative flex h-3 w-3">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
-            </span>
-          </div>
-        )}
+        <div
+          title={user?.is_admin ? "Administrator" : "Operator"}
+          className="flex items-center justify-center gap-2 rounded-xl bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300"
+        >
+          <Shield className="h-4 w-4" />
+          {!isCollapsed && (user?.is_admin ? "Administrator" : "Operator")}
+        </div>
       </div>
 
       {/* Navigation Links */}
@@ -159,7 +138,7 @@ export function Sidebar() {
             Workspaces
           </div>
         )}
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter(item => user?.is_admin || !["/runtime", "/models", "/operations"].includes(item.href)).map((item) => {
           const Icon = item.icon;
           const isActive =
             pathname === item.href ||
@@ -232,7 +211,7 @@ export function Sidebar() {
               {user?.id ? `ID: ${user.id.slice(0, 16)}...` : "Local Operator"}
             </div>
             <div className="text-zinc-600 dark:text-zinc-400 text-[11px] truncate font-mono">
-              {user?.email || "admin@example.com"}
+              {user?.email}
             </div>
             <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <Link
@@ -269,10 +248,10 @@ export function Sidebar() {
             {!isCollapsed && (
               <div className="min-w-0 flex-1 text-left">
                 <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-                  {user?.name || "Administrator"}
+                  {user?.name || "Operator"}
                 </div>
                 <div className="text-[10px] text-zinc-500 truncate font-mono">
-                  {user?.email || "admin@example.com"}
+                  {user?.email}
                 </div>
               </div>
             )}

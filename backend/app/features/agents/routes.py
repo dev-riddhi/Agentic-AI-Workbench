@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -17,11 +17,19 @@ from app.features.agents.schemas import (
     DocumentResponse,
     AgentActionResponse,
 )
-from app.features.user.controller import get_optional_current_user
+from app.features.user.controller import get_current_user
 from database.database import get_db
-from database.models.user import User
+from database.models import Agent, User
 
-router = APIRouter(prefix="/agents")
+router = APIRouter(prefix="/agents", dependencies=[Depends(get_current_user)])
+
+
+def owned_agent(
+    id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user),
+) -> UUID:
+    if not db.query(Agent.id).filter_by(id=id, owner_id=user.id).first():
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return id
 
 
 @router.get("", response_model=list[AgentResponse], status_code=status.HTTP_200_OK)
@@ -30,12 +38,11 @@ def get_agents(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(get_current_user),
 ):
-    owner_id = current_user.id if current_user else None
     return controller.get_agents_controller(
         db=db,
-        owner_id=owner_id,
+        owner_id=current_user.id,
         skip=skip,
         limit=limit,
     )
@@ -46,20 +53,11 @@ def get_agents(
 def create_agent(
     agent_in: AgentCreate,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(get_current_user),
 ):
-    owner_id = current_user.id if current_user else None
-    if owner_id is None:
-        first_user = db.query(User).first()
-        if first_user:
-            owner_id = first_user.id
-        else:
-            from app.features.user import model as user_model
-            owner_id = user_model.create_user(db, name="Workbench Operator", email="operator@local", password_hash="").id
-
     return controller.create_agent_controller(
         db=db,
-        owner_id=owner_id,
+        owner_id=current_user.id,
         agent_in=agent_in,
     )
 
@@ -67,16 +65,14 @@ def create_agent(
 @router.get("/running", response_model=list[AgentResponse], status_code=status.HTTP_200_OK)
 def get_running_agents(
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(get_current_user),
 ):
-    return controller.get_running_agents_controller(
-        db=db,
-    )
+    return controller.get_running_agents_controller(db=db, owner_id=current_user.id)
 
 
 @router.get("/tools", response_model=list[AvailableToolResponse], status_code=status.HTTP_200_OK)
 def get_available_tools(
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(get_current_user),
 ):
     return controller.get_available_tools_controller()
 
@@ -85,17 +81,16 @@ def get_available_tools(
 def get_latest_agent_actions(
     limit: int = 50,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    current_user: User = Depends(get_current_user),
 ):
-    """Retrieves the latest executed agent actions and final output records across all agents."""
-    return controller.get_latest_agent_actions_controller(db=db, limit=limit)
+    """Retrieves the latest executed agent actions and final output records for the signed-in operator."""
+    return controller.get_latest_agent_actions_controller(db=db, limit=limit, owner_id=current_user.id)
 
 
 @router.get("/{id}", response_model=AgentResponse, status_code=status.HTTP_200_OK)
 def get_agent(
-    id: UUID,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    id: UUID = Depends(owned_agent),
 ):
     return controller.get_agent_controller(db=db, agent_id=id)
 
@@ -103,10 +98,9 @@ def get_agent(
 @router.put("/{id}", response_model=AgentResponse, status_code=status.HTTP_200_OK)
 @router.patch("/{id}", response_model=AgentResponse, status_code=status.HTTP_200_OK)
 def update_agent(
-    id: UUID,
     agent_in: AgentUpdate,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    id: UUID = Depends(owned_agent),
 ):
     return controller.update_agent_controller(
         db=db,
@@ -117,19 +111,17 @@ def update_agent(
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_agent(
-    id: UUID,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    id: UUID = Depends(owned_agent),
 ):
     controller.delete_agent_controller(db=db, agent_id=id)
 
 
 @router.post("/{id}/run", response_model=AgentRunResponse, status_code=status.HTTP_200_OK)
 def run_agent(
-    id: UUID,
     run_in: AgentRunRequest,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    id: UUID = Depends(owned_agent),
 ):
     return controller.run_agent_controller(
         db=db,
@@ -140,10 +132,9 @@ def run_agent(
 
 @router.post("/{id}/run/stream")
 def run_agent_stream(
-    id: UUID,
     run_in: AgentRunRequest,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    id: UUID = Depends(owned_agent),
 ):
     """Executes the agent and streams lifecycle events and keep-alive heartbeats in real-time via SSE."""
     return StreamingResponse(
@@ -163,10 +154,9 @@ def run_agent_stream(
 
 @router.post("/{id}/stop", response_model=AgentStopResponse, status_code=status.HTTP_200_OK)
 def stop_agent(
-    id: UUID,
     stop_in: AgentStopRequest | None = None,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    id: UUID = Depends(owned_agent),
 ):
     return controller.stop_agent_controller(
         db=db,
@@ -177,17 +167,15 @@ def stop_agent(
 
 @router.get("/{id}/documents", response_model=list[DocumentResponse], status_code=status.HTTP_200_OK)
 def get_agent_documents(
-    id: UUID,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    id: UUID = Depends(owned_agent),
 ):
     return controller.get_agent_documents_controller(db=db, agent_id=id)
 
 
 @router.get("/{id}/thread-status", status_code=status.HTTP_200_OK)
 def get_agent_thread_status(
-    id: UUID,
-    current_user: User | None = Depends(get_optional_current_user),
+    id: UUID = Depends(owned_agent),
 ):
     """Retrieves the live RuntimeThread status for the agent."""
     return controller.get_agent_thread_status_controller(agent_id=id)
@@ -195,10 +183,9 @@ def get_agent_thread_status(
 
 @router.get("/{id}/actions", response_model=list[AgentActionResponse], status_code=status.HTTP_200_OK)
 def get_agent_actions(
-    id: UUID,
     limit: int = 50,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    id: UUID = Depends(owned_agent),
 ):
     """Retrieves executed agent actions and final output records for a specific agent."""
     return controller.get_agent_actions_controller(db=db, agent_id=id, limit=limit)

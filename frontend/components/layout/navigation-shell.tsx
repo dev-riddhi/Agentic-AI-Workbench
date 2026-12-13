@@ -20,7 +20,7 @@ const KNOWN_PROTECTED_PREFIXES = [
 
 export function NavigationShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { isAuthenticated, isReady } = useAuth();
+  const { user, isAuthenticated, isReady } = useAuth();
   const [isTokenRefreshing, setIsTokenRefreshing] = useState(false);
 
   // Listen for transparent refresh token rotation events
@@ -89,6 +89,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const restricted = !user?.is_admin && ["/models", "/runtime", "/operations"].includes(pathname);
   const isChatPage = pathname === "/chat";
 
   // Authenticated user on protected workspace
@@ -105,7 +106,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
               : "flex-1 p-6 md:p-8 bg-zinc-100/60 dark:bg-zinc-950/60 max-w-7xl w-full mx-auto"
           }
         >
-          {children}
+          {restricted ? <p>Ask an administrator to manage models and runtime settings.</p> : children}
         </main>
       </div>
     </div>

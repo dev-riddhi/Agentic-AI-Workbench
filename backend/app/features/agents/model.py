@@ -1,9 +1,11 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.runtime.schedule_parser import first_run
 from database.models import Agent, AgentTrigger, Document, AgentTool, Runtime
 
 
@@ -19,7 +21,7 @@ def get_agents(
             selectinload(Agent.agent_tools),
             selectinload(Agent.documents),
             selectinload(Agent.ai_model),
-            # selectinload(Agent.runtime_instances),
+            selectinload(Agent.runtime_instances),
         )
         .offset(skip)
         .limit(limit)
@@ -37,7 +39,7 @@ def get_agent(db: Session, agent_id: UUID) -> Agent | None:
             selectinload(Agent.agent_tools),
             selectinload(Agent.documents),
             selectinload(Agent.ai_model),
-            # selectinload(Agent.runtime_instances),
+            selectinload(Agent.runtime_instances),
         )
         .where(Agent.id == agent_id)
     )
@@ -51,11 +53,25 @@ def resolve_tools(db: Session | None = None, identifiers: list[str] | None = Non
     return [ident.strip() for ident in identifiers if ident and ident.strip()]
 
 
-def resolve_documents(db: Session, doc_ids: list[UUID]) -> list[Document]:
+def resolve_documents(db: Session, doc_ids: list[UUID], owner_id: UUID) -> list[Document]:
     if not doc_ids:
         return []
-    statement = select(Document).where(Document.id.in_(doc_ids))
-    return list(db.scalars(statement).all())
+    statement = select(Document).where(Document.owner_id == owner_id, Document.id.in_(doc_ids))
+    documents = list(db.scalars(statement))
+    if len(documents) != len(set(doc_ids)):
+        raise HTTPException(status_code=404, detail="Document not found")
+    return documents
+
+
+def _set_next_run(agent: Agent) -> None:
+    if agent.trigger == AgentTrigger.MANUAL:
+        agent.schedule = None
+    try:
+        agent.next_run_at = first_run(
+            agent.trigger.value, agent.schedule, datetime.now(timezone.utc).replace(tzinfo=None)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def create_agent(
@@ -89,6 +105,7 @@ def create_agent(
         concurrency=concurrency,
         retries=retries,
     )
+    _set_next_run(agent)
     if tools:
         agent.tools = tools
     if documents:
@@ -118,6 +135,7 @@ def update_agent(
     documents: list[Document] | None = None,
     fields_set: set[str] | None = None,
 ) -> Agent:
+    previous = (agent.trigger, agent.schedule)
     if fields_set is not None:
         if "name" in fields_set and name is not None:
             agent.name = name
@@ -200,7 +218,11 @@ def update_agent(
         if documents is not None:
             agent.documents = documents
 
-    agent.updated_at = datetime.now()
+    if previous != (agent.trigger, agent.schedule) or (
+        agent.next_run_at is None and schedule is not None
+    ):
+        _set_next_run(agent)
+    agent.updated_at = datetime.now(timezone.utc)
 
     db.add(agent)
     db.commit()
@@ -243,17 +265,18 @@ def set_agent_stopped(db: Session, agent_id: UUID) -> bool:
 
 
 def get_running_agents(
-    db: Session,
+    db: Session, owner_id: UUID,
 ) -> list[Agent]:
     statement = (
         select(Agent)
         .join(Runtime, Runtime.agent_id == Agent.id)
+        .where(Agent.owner_id == owner_id)
         .where(Runtime.status == "running")
         .options(
             selectinload(Agent.agent_tools),
             selectinload(Agent.documents),
             selectinload(Agent.ai_model),
-            # selectinload(Agent.runtime_instances),
+            selectinload(Agent.runtime_instances),
         )
         .distinct()
     )
@@ -305,7 +328,7 @@ def stop_runtime_instance(
 
 
 def get_active_runtimes(
-    db: Session,
+    db: Session, owner_id: UUID | None = None,
 ) -> list[Runtime]:
     statement = (
         select(Runtime)
@@ -313,6 +336,8 @@ def get_active_runtimes(
         .where(Runtime.status == "running")
         .order_by(Runtime.started_at.desc())
     )
+    if owner_id is not None:
+        statement = statement.join(Agent).where(Agent.owner_id == owner_id)
     return list(db.scalars(statement).all())
 
 
@@ -332,12 +357,14 @@ def get_agent_actions(
 
 
 def get_latest_agent_actions(
-    db: Session,
+    db: Session, owner_id: UUID,
     limit: int = 50,
 ) -> list:
     from database.models.agent_action import AgentAction
     statement = (
         select(AgentAction)
+        .join(Agent, AgentAction.agent_id == Agent.id)
+        .where(Agent.owner_id == owner_id)
         .order_by(AgentAction.created_at.desc())
         .limit(limit)
     )

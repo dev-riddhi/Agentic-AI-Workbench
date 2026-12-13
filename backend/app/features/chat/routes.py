@@ -82,6 +82,7 @@ def send_chat_message(
         user_id=current_user.id,
         conversation_id=conversation_id,
         req=req,
+        is_admin=current_user.is_admin,
     )
 
 
@@ -95,6 +96,7 @@ def stream_chat_message(
         user_id=current_user.id,
         conversation_id=conversation_id,
         req=req,
+        is_admin=current_user.is_admin,
     )
     return StreamingResponse(
         event_gen,

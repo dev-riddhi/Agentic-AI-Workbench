@@ -7,11 +7,6 @@ export const authApi = {
     return response.data;
   },
 
-  register: async (name: string, email: string, password: string): Promise<User> => {
-    const response = await apiClient.post<User>('/users/', { name, email, password });
-    return response.data;
-  },
-
   getCurrentUser: async (): Promise<User> => {
     const response = await apiClient.get<User>('/users/me');
     return response.data;

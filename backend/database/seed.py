@@ -1,58 +1,36 @@
-import hashlib
+"""Local-only administrator bootstrap and password reset."""
+
 import getpass
 import os
-import secrets
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from database.database import SessionLocal
-from database.models.agent import Agent
-from database.models.conversation import Conversation
-from database.models.document import Document
-from database.models.user import User
+from app.features.user.controller import hash_password
+from database.database import SessionLocal, init_db
+from database.models import RefreshToken, User
 
 
-ADMIN_NAME = "Administrator"
 ADMIN_EMAIL = "admin@example.com"
 
 
-def hash_password(password: str) -> str:
-	salt = secrets.token_bytes(16)
-	password_hash = hashlib.pbkdf2_hmac(
-		"sha256",
-		password.encode("utf-8"),
-		salt,
-		600_000,
-	)
-	return f"pbkdf2_sha256$600000${salt.hex()}${password_hash.hex()}"
-
-
 def seed_admin() -> None:
-	password = os.getenv("ADMIN_PASSWORD") or getpass.getpass(
-		"Admin password: "
-	)
-	if not password:
-		raise RuntimeError("An admin password is required")
+    password = os.getenv("ADMIN_PASSWORD") or getpass.getpass("Admin password: ")
+    if len(password.strip()) < 12:
+        raise RuntimeError("Use an administrator password of at least 12 characters")
 
-	with SessionLocal() as db:
-		admin = db.scalar(select(User).where(User.email == ADMIN_EMAIL))
-
-		if admin is None:
-			admin = User(
-				name=ADMIN_NAME,
-				email=ADMIN_EMAIL,
-				password_hash=hash_password(password),
-			)
-			db.add(admin)
-			action = "Created"
-		else:
-			admin.name = ADMIN_NAME
-			admin.password_hash = hash_password(password)
-			action = "Updated"
-
-		db.commit()
-		print(f"{action} admin user: {ADMIN_EMAIL}")
+    init_db()
+    with SessionLocal.begin() as db:
+        admin = db.scalar(select(User).where(User.email == ADMIN_EMAIL))
+        if admin is None:
+            admin = User(email=ADMIN_EMAIL)
+            db.add(admin)
+        else:
+            db.execute(update(RefreshToken).where(RefreshToken.user_id == admin.id).values(revoked=True))
+        admin.name = "Administrator"
+        admin.password_hash = hash_password(password)
+        admin.is_admin = True
+    print(f"Configured administrator {ADMIN_EMAIL}")
 
 
 if __name__ == "__main__":
-	seed_admin()
+    seed_admin()

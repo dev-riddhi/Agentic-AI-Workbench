@@ -25,8 +25,9 @@ type SettingsTab = 'system' | 'profile' | 'users';
 
 export default function SettingsPage() {
   const { user } = useAuth();
+  const isAdmin = user?.is_admin === true;
   const { toast, confirm } = useToast();
-  const [activeTab, setActiveTab] = useState<SettingsTab>('system');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(isAdmin ? 'system' : 'profile');
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -53,6 +54,7 @@ export default function SettingsPage() {
   const [settingsSaved, setSettingsSaved] = useState(false);
 
   useEffect(() => {
+    if (!isAdmin) return;
     let active = true;
 
     // Load users
@@ -99,7 +101,7 @@ export default function SettingsPage() {
     return () => {
       active = false;
     };
-  }, [toast]);
+  }, [isAdmin, toast]);
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,7 +113,7 @@ export default function SettingsPage() {
       const created = await usersApi.createUser(
         newUserName.trim(),
         newUserEmail.trim(),
-        newUserPass.trim() || 'operatorpass123'
+        newUserPass
       );
       setUsers((prev) => [...prev, created]);
       setNewUserName('');
@@ -219,11 +221,11 @@ export default function SettingsPage() {
               Control Plane
             </Badge>
             <Badge variant="active" size="sm" className="font-mono">
-              Air-Gapped
+              {isAdmin ? 'Administrator' : 'Operator'}
             </Badge>
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            Manage system-wide runtime parameters, operator credentials, and access directory
+            {isAdmin ? 'Manage shared settings and operator accounts.' : 'View your signed-in account and role.'}
           </p>
         </div>
 
@@ -237,7 +239,7 @@ export default function SettingsPage() {
       {/* Filter Tabs (Agent Page Style) */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-2 rounded-2xl bg-white/80 dark:bg-zinc-900/60 border border-zinc-200/90 dark:border-zinc-800/80 backdrop-blur-md shadow-sm">
         <div className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0">
-          <button
+          {isAdmin && (<button
             type="button"
             onClick={() => setActiveTab('system')}
             className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
@@ -248,7 +250,7 @@ export default function SettingsPage() {
           >
             <Building2 className="w-3.5 h-3.5" />
             <span>System &amp; Config</span>
-          </button>
+          </button>)}
 
           <button
             type="button"
@@ -263,7 +265,7 @@ export default function SettingsPage() {
             <span>Operator Identity</span>
           </button>
 
-          <button
+          {isAdmin && (<button
             type="button"
             onClick={() => setActiveTab('users')}
             className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
@@ -277,18 +279,18 @@ export default function SettingsPage() {
             <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-mono">
               {users.length}
             </span>
-          </button>
+          </button>)}
         </div>
 
         <div className="flex items-center gap-3 px-3 py-1 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
           <span>Env: <strong className="text-cyan-600 dark:text-cyan-400 uppercase">{environment}</strong></span>
           <span>·</span>
-          <span>Security: <strong className="text-emerald-600 dark:text-emerald-400">Strict Air-Gapped</strong></span>
+          <span>Role: <strong className="text-emerald-600 dark:text-emerald-400">{isAdmin ? 'Administrator' : 'Operator'}</strong></span>
         </div>
       </div>
 
       {/* SECTION 1: SYSTEM & ORGANIZATION SETTINGS (BSON/JSON Structure) */}
-      {activeTab === 'system' && (
+      {isAdmin && activeTab === 'system' && (
         <form onSubmit={handleSaveSettings} className="p-6 rounded-2xl bg-white/80 dark:bg-zinc-900/70 border border-zinc-200/90 dark:border-zinc-800 space-y-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200/90 dark:border-zinc-800/80 pb-4">
           <div className="flex items-center gap-3">
@@ -303,7 +305,7 @@ export default function SettingsPage() {
                 </span>
               </h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Configuration stored in PostgreSQL/SQLite <code className="text-zinc-800 dark:text-zinc-300 font-mono">settings</code> table
+                Configuration stored in SQLite <code className="text-zinc-800 dark:text-zinc-300 font-mono">settings</code> table
               </p>
             </div>
           </div>
@@ -458,7 +460,7 @@ export default function SettingsPage() {
                 <p className="text-[11px] text-zinc-400">
                   {isTesting
                     ? 'When is_testing is True, all agent actions, chat streaming, and completions are routed to Google Gemini across the backend.'
-                    : 'When is_testing is False, queries local llama.cpp server models (llama.cpp.py) and executes offline.'}
+                    : 'When is_testing is False, queries local llama.cpp server models (llama.cpp.py) for inference.'}
                 </p>
               </div>
               <div
@@ -559,17 +561,17 @@ export default function SettingsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
             <div className="p-4 rounded-xl bg-white dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 text-xs font-mono space-y-1 shadow-sm">
               <span className="text-zinc-500 dark:text-zinc-400 uppercase text-[10px]">Active Name</span>
-              <div className="text-zinc-900 dark:text-zinc-200 font-bold">{user?.name || 'Administrator'}</div>
+              <div className="text-zinc-900 dark:text-zinc-200 font-bold">{user?.name}</div>
             </div>
 
             <div className="p-4 rounded-xl bg-white dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 text-xs font-mono space-y-1 shadow-sm">
               <span className="text-zinc-500 dark:text-zinc-400 uppercase text-[10px]">Email Address</span>
-              <div className="text-zinc-900 dark:text-zinc-200 font-bold">{user?.email || 'admin@example.com'}</div>
+              <div className="text-zinc-900 dark:text-zinc-200 font-bold">{user?.email}</div>
             </div>
 
             <div className="p-4 rounded-xl bg-white dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 text-xs font-mono space-y-1 shadow-sm">
               <span className="text-zinc-500 dark:text-zinc-400 uppercase text-[10px]">Identity UUID</span>
-              <div className="text-cyan-700 dark:text-cyan-300 font-semibold truncate">{user?.id || '263a3d73-a189-4a72-92d2-408a5b4c33b1'}</div>
+              <div className="text-cyan-700 dark:text-cyan-300 font-semibold truncate">{user?.id}</div>
             </div>
 
             <div className="p-4 rounded-xl bg-white dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 text-xs font-mono space-y-1 shadow-sm">
@@ -584,7 +586,7 @@ export default function SettingsPage() {
       )}
 
       {/* SECTION 3: ADMIN USER MANAGEMENT TABLE */}
-      {activeTab === 'users' && (
+      {isAdmin && activeTab === 'users' && (
         <div className="p-6 rounded-2xl glass-card space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -594,7 +596,7 @@ export default function SettingsPage() {
               <div>
                 <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Authorized Personnel Directory</h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Manage accounts stored directly in the PostgreSQL <code className="text-zinc-700 dark:text-zinc-300 font-mono">users</code> table
+                  Manage accounts stored directly in the SQLite <code className="text-zinc-700 dark:text-zinc-300 font-mono">users</code> table
                 </p>
               </div>
             </div>
@@ -632,7 +634,7 @@ export default function SettingsPage() {
                         {parseUTCDate(u.created_at).toLocaleDateString()}
                       </td>
                       <td className="py-2.5 px-3 text-right">
-                        {u.email !== 'admin@example.com' && (
+                        {!u.is_admin && (
                           <button
                             type="button"
                             onClick={() => handleDeleteUser(u.id, u.name)}
@@ -690,7 +692,9 @@ export default function SettingsPage() {
                 type="password"
                 value={newUserPass}
                 onChange={(e) => setNewUserPass(e.target.value)}
-                placeholder="Passphrase"
+                placeholder="At least 12 characters"
+                minLength={12}
+                required
                 className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-cyan-500 font-mono"
               />
               <button

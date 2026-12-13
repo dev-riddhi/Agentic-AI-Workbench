@@ -2,6 +2,7 @@ from collections.abc import Generator
 from datetime import datetime, timezone
 import json
 import logging
+from pathlib import Path
 import time
 import urllib.error
 import urllib.request
@@ -14,6 +15,7 @@ from openai.types.chat import ChatCompletionMessageParam
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.features.settings.model import get_is_testing
 from app.features.chat.schemas import (
     ChatCreateRequest,
     ConversationResponse,
@@ -28,22 +30,21 @@ from database.models.conversation import Conversation
 logger = logging.getLogger(__name__)
 
 
-def _ensure_model_running(model: AIModel) -> None:
+def _ensure_model_running(model: AIModel, *, is_testing: bool, is_admin: bool) -> None:
     """Ensures that the model server is actively running and ready to accept inference requests."""
-    from app.features.settings.model import get_is_testing
-
-    if get_is_testing():
+    if is_testing:
         return  # Bypass llama-server check when is_testing is True in settings table
 
     runtime_status = model_runtime.get_status()
-    is_matching_model = False
-    if runtime_status.get("running"):
-        curr_name = runtime_status.get("model_name")
-        curr_path = str(runtime_status.get("model_path") or "")
-        if (curr_name and curr_name == model.name) or (model.filename and model.filename in curr_path):
-            is_matching_model = True
+    expected = (Path(__file__).resolve().parents[3] / model.file_path).resolve()
 
-    if not runtime_status.get("running") or not is_matching_model:
+    def matches() -> bool:
+        path = runtime_status.get("model_path")
+        return bool(runtime_status.get("running") and path and Path(path).resolve() == expected)
+
+    if not matches():
+        if not is_admin:
+            raise HTTPException(status_code=409, detail="Ask an administrator to start the selected model.")
         try:
             logger.info("Attempting auto-start for model %s (%s)", model.name, model.id)
             model_runtime.start(model_identifier=model.id, wait_ready=True, timeout=25.0)
@@ -58,7 +59,7 @@ def _ensure_model_running(model: AIModel) -> None:
                 ),
             )
 
-    if not runtime_status.get("ready"):
+    if not matches() or not runtime_status.get("ready"):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="llama-server is still loading weights into memory. Please retry in a few seconds.",
@@ -211,6 +212,7 @@ def send_message_controller(
     user_id: UUID,
     conversation_id: UUID,
     req: SendMessageRequest,
+    is_admin: bool = False,
 ) -> ConversationResponse:
     conv = db.get(Conversation, conversation_id)
     if not conv or conv.user_id != user_id:
@@ -232,7 +234,8 @@ def send_message_controller(
             detail="The configured AI Model is no longer available.",
         )
 
-    _ensure_model_running(model)
+    is_testing = get_is_testing(db)
+    _ensure_model_running(model, is_testing=is_testing, is_admin=is_admin)
 
     user_text = req.message.strip()
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -249,8 +252,6 @@ def send_message_controller(
         conv.updated_at = datetime.now(timezone.utc)
         db.commit()
 
-    from app.features.settings.model import get_is_testing
-    is_testing = get_is_testing(db)
 
     start_t = time.time()
     if is_testing:
@@ -352,6 +353,7 @@ def stream_message_controller(
     user_id: UUID,
     conversation_id: UUID,
     req: SendMessageRequest,
+    is_admin: bool = False,
 ) -> Generator[str, None, None]:
     """Streams chat tokens using Server-Sent Events (SSE).
     
@@ -381,7 +383,8 @@ def stream_message_controller(
                 detail="The configured AI Model is no longer available.",
             )
 
-        _ensure_model_running(model)
+        is_testing = get_is_testing(db)
+        _ensure_model_running(model, is_testing=is_testing, is_admin=is_admin)
 
         user_text = req.message.strip()
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -406,8 +409,6 @@ def stream_message_controller(
         base_url = f"http://{model_runtime.host}:{model_runtime.port}/v1"
 
     def event_generator() -> Generator[str, None, None]:
-        from app.features.settings.model import get_is_testing
-        is_testing = get_is_testing()
         accumulated_text = ""
         saved = False
         start_t = time.time()
