@@ -3,12 +3,12 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.connectors import local_notes as notes
-from app.features.connections import health
+from app.features.connections import health, policy
 from app.features.settings.model import get_is_testing
 from app.features.user.controller import get_current_user
 from database.database import get_db
@@ -73,7 +73,8 @@ def catalog(db: Database, user: Actor):
             available = False
         connections.append(dict(id=item.id, alias=item.alias, provider=item.provider, available=available))
     grants = db.execute(
-        select(AgentGrant.agent_id, AgentGrant.connection_id, AgentGrant.version, AgentGrant.resources, AgentGrant.actions)
+        select(AgentGrant.agent_id, AgentGrant.connection_id, AgentGrant.version,
+               AgentGrant.resources, AgentGrant.actions, Connection.provider)
         .join(Agent).join(Connection, Connection.id == AgentGrant.connection_id)
         .where(Agent.owner_id == user.id, Connection.owner_id == user.id)
     ).mappings().all()
@@ -145,17 +146,30 @@ def grant(item: Current, agent_id: UUID, body: Permission, db: Database):
     save_grant(db, item, agent_id, resources, actions)
 
 
-def save_grant(db: Session, item: Connection, agent_id: UUID, resources: list[str], actions: list[str]):
-    # Provider checks can take several seconds. Recheck membership before writing.
+def save_grant(db: Session, item: Connection, agent_id: UUID, resources: list[str], actions: list[str],
+               *, companion_version: str | None = None, version: str | None = None):
+    # Take SQLite's writer lock after provider I/O, even when the agent has no grants.
+    # Two simultaneous first saves must never create an unconfirmed pair.
+    db.execute(update(AgentGrant).where(AgentGrant.agent_id == agent_id).values(version=AgentGrant.version))
     if not db.scalar(select(Connection.id).filter_by(id=item.id, owner_id=item.owner_id)):
         raise HTTPException(409, "Connection changed. Refresh and try again.")
     if not db.scalar(select(Agent.id).where(
         Agent.id == agent_id, Agent.owner_id == item.owner_id, ~Agent.agent_tools.any()
     )) or get_is_testing(db):
         raise HTTPException(409, "Agent or inference mode changed. Refresh and try again.")
-    permission = db.get(AgentGrant, agent_id)
-    if permission and permission.connection_id != item.id:
-        raise HTTPException(409, "Revoke the previous connection first.")
+    permission = db.get(AgentGrant, (agent_id, item.id))
+    others = db.execute(
+        select(AgentGrant.version, Connection.provider, Connection.owner_id).join(Connection)
+        .where(AgentGrant.agent_id == agent_id, AgentGrant.connection_id != item.id)
+    ).all()
+    if others:
+        if (len(others) != 1 or others[0].owner_id != item.owner_id
+                or {item.provider, others[0].provider} != policy.BRIEFING):
+            raise HTTPException(409, "Revoke the previous connection first.")
+        if companion_version != str(others[0].version) or version != (str(permission.version) if permission else None):
+            raise HTTPException(409, "Refresh Connections and confirm both sources before saving.")
+    elif companion_version or (version and (not permission or version != str(permission.version))):
+        raise HTTPException(409, "Access changed. Refresh Connections and try again.")
     if not permission:
         permission = AgentGrant(agent_id=agent_id, connection_id=item.id)
         db.add(permission)
@@ -175,8 +189,8 @@ def revoke(item: Current, agent_id: UUID, db: Database):
 
 
 def remove_grant(db: Session, item: Connection, agent_id: UUID):
-    permission = db.get(AgentGrant, agent_id)
-    if not permission or permission.connection_id != item.id:
+    permission = db.get(AgentGrant, (agent_id, item.id))
+    if not permission:
         raise HTTPException(404, "Grant not found")
     db.delete(permission)
     db.commit()

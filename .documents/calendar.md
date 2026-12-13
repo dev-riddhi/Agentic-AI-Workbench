@@ -14,7 +14,7 @@ Prepare a local daily agenda from up to three selected calendars. Each agent get
    - `https://www.googleapis.com/auth/calendar.calendarlist.readonly`
    - `https://www.googleapis.com/auth/calendar.events.readonly`
 
-3. From `backend`, run `uv sync --locked`. This installs `tzdata` for systems without an IANA time zone database. There is no new database migration. Generate a dedicated key once in a private terminal.
+3. From `backend`, run `uv sync --locked`. This installs `tzdata` for systems without an IANA time zone database. Check the [upgrade guide](access-and-scheduling.md#upgrade-checklist) before updating an existing installation. Generate a dedicated key once in a private terminal.
 
    ```powershell
    uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -25,7 +25,7 @@ Prepare a local daily agenda from up to three selected calendars. Each agent get
 
 ## Prepare a morning briefing
 
-1. Create a manual agent with all ordinary tools disabled. A Workbench account can connect one Google Calendar account. Each agent can use one connection across providers.
+1. Create a manual agent with all ordinary tools disabled. A Workbench account can connect one Google Calendar account. You can add GitHub to the same agent for a [combined briefing](combined-briefing.md).
 2. Select the agent in **Calendar**. Choose calendars and check the displayed time zones. The first selection becomes C1, the second C2 and the third C3. The agent receives these labels. The picker shows calendar names to the owner.
 3. Choose the rolling window and permission. **Times only** includes intervals, all-day markers and status. **Times and titles** also allows event names and event references. Events marked private or confidential always omit names and links. Their timing can still be sensitive. Use a dedicated calendar if that timing must remain private.
 4. Save access and use **Check access** beside the next run. This checks calendar membership, visibility, access role and time zone without requesting events. Run manually with instructions like these.

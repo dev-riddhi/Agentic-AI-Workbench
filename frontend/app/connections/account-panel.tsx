@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CalendarDays, GitPullRequest, Mail, ShieldCheck, Unplug } from "lucide-react";
 import { useToast } from "@/context/toast-context";
-import type { Catalog } from "@/lib/api/connections";
+import type { Catalog, Grant } from "@/lib/api/connections";
 import { gmail, type Label } from "@/lib/api/gmail";
 import { accountError, type AccountStatus } from "@/lib/api/account";
 import { AgentAccess, schedule } from "./agent-access";
@@ -22,10 +22,19 @@ const providers = {
 type Props = { provider: keyof typeof providers; data: Catalog; reload: () => void };
 type Agent = Catalog["agents"][number];
 
+function sourceSummary(grant: Grant) {
+  return grant.provider === "calendar" ? "Calendar · " + calendarSummary(grant) : "GitHub · " + githubSummary(grant);
+}
+
 export function AccountPanel({ provider, data, reload }: Props) {
   const { api, title, service, icon: Icon, resources } = providers[provider];
   const isCalendar = provider === "calendar";
   const isGitHub = provider === "github";
+  const partner = isCalendar ? "github" : isGitHub ? "calendar" : null;
+  function companion(agentId: string) {
+    const grant = data.grants.find(g => g.agent_id === agentId && g.provider === partner);
+    if (grant) return { grant, summary: sourceSummary(grant) };
+  }
   const [account, setAccount] = useState<AccountStatus>();
   const [inventory, setInventory] = useState<Inventory>();
   const [error, setError] = useState("");
@@ -74,7 +83,7 @@ export function AccountPanel({ provider, data, reload }: Props) {
     const affected = (target ? [target] : agents).map(a => `${a.name} · ${schedule(a)}.`).join(" ");
     if (!await confirm({
       title: target ? `Revoke ${title} access for ${target.name}?` : `Disconnect ${title}?`,
-      message: `${affected} Schedules and saved summaries remain. ${target ? "Future requests will be blocked." : `All ${title} grants will be removed and revocation requested from ${service}.`}`,
+      message: `${affected} Schedules and saved summaries remain. Other connections keep their permissions. ${target ? "Future requests will be blocked." : `All ${title} grants will be removed and revocation requested from ${service}.`}`,
       confirmText: target ? "Revoke access" : "Disconnect", danger: true,
     })) return;
     setBusy(true);
@@ -125,12 +134,13 @@ export function AccountPanel({ provider, data, reload }: Props) {
         <h3 className="wb-kicker">Agent access</h3>
         {agents.map(a => {
           const grant = grants.find(g => g.agent_id === a.id)!;
+          const paired = companion(a.id);
           const [label, thread] = grant.resources;
           const labels = inventory?.type === "gmail" ? inventory.labels : [];
           const mailbox = labels.find(l => l.id === label)?.name ?? label;
           return <AgentAccess key={grant.version} agent={a} grant={grant} busy={busy}
             paused={a.has_tools || data.testing} canEdit={!!inventory}
-            summary={isGitHub ? githubSummary(grant) : isCalendar ? calendarSummary(grant)
+            summary={partner ? sourceSummary(grant) + (paired ? " / " + paired.summary : "")
               : `${mailbox} · ${thread ? "Read thread " + thread : "Search headers only"}`}
             edit={() => setSelected(a.id)} revoke={() => remove(a)}/>;
         })}
@@ -142,17 +152,17 @@ export function AccountPanel({ provider, data, reload }: Props) {
           <select className="wb-input mt-2 font-normal" value={selected} onChange={e => setSelected(e.target.value)}>
             <option value="">Choose an agent</option>
             {data.agents.map(a => {
-              const taken = data.grants.some(g => g.agent_id === a.id && g.connection_id !== id);
+              const taken = data.grants.some(g => g.agent_id === a.id && g.connection_id !== id && g.provider !== partner);
               return <option key={a.id} value={a.id} disabled={taken}>{a.name}{taken ? " · Uses another connection" : a.has_tools ? " · Tools enabled" : ""}</option>;
             })}
           </select>
         </label>
         {!agent || agent.has_tools ? <p className="wb-muted">Use an agent with all ordinary tools off. <Link className="wb-link" href={agent ? `/agents/${agent.id}?tab=tools` : "/agents/new"}>{agent ? "Edit tools" : "Create agent"}</Link></p>
           : inventory.type === "github"
-            ? <GitHubPermissions key={agent.id} agent={agent} id={id} list={inventory.list} reload={reload}
+            ? <GitHubPermissions key={agent.id} agent={agent} id={id} list={inventory.list} reload={reload} companion={companion(agent.id)}
                 grant={grants.find(g => g.agent_id === agent.id)}/>
           : inventory.type === "calendar"
-            ? <CalendarPermissions key={agent.id} agent={agent} id={id} list={inventory.list} reload={reload}
+            ? <CalendarPermissions key={agent.id} agent={agent} id={id} list={inventory.list} reload={reload} companion={companion(agent.id)}
                 grant={grants.find(g => g.agent_id === agent.id)}/>
             : <GmailPermissions key={agent.id} agent={agent} id={id} labels={inventory.labels} reload={reload}
                 grant={grants.find(g => g.agent_id === agent.id)}/>}
@@ -160,6 +170,7 @@ export function AccountPanel({ provider, data, reload }: Props) {
     </section>
     <aside className="wb-panel space-y-4 p-5 text-sm leading-6">
       <h3 className="font-semibold flex items-center gap-2"><ShieldCheck size={18} className="text-[var(--accent)]"/>Read-only pilot</h3>
+      {partner && <p className="rounded-lg bg-[var(--tint)] p-3">For a combined briefing, choose the same agent in Calendar and GitHub. Review both sources before saving.</p>}
       {isGitHub ? <>
         <p className="wb-muted">Agents see recent issue and pull request titles, states and review requests. Each repository includes up to 10 issues and 10 pull requests.</p>
         <p className="wb-muted">Include descriptions to let your local model read excerpts. Saved answers may repeat text. Run history links back to GitHub.</p>

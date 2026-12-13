@@ -189,7 +189,7 @@ class Connections(WorkspaceFixture):
         self.assertFalse(self.call(access, query="")["success"])
         from database.models import AgentGrant
         with self.sessions() as db:
-            self.assertIsNone(db.get(AgentGrant, self.agent))
+            self.assertIsNone(db.get(AgentGrant, (self.agent, access.connection)))
 
     def test_revocation_between_turns_blocks_read_even_after_new_grant(self):
         self.grant()

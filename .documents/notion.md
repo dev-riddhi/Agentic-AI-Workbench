@@ -21,7 +21,7 @@ Use a dedicated workspace with synthetic pages. The operator enables a Notion OA
 
 ## Try a cited summary
 
-1. Create a manual agent with ordinary tools disabled. Each Workbench user can connect one Notion workspace. Each agent can use one connection across all providers.
+1. Create a manual agent with ordinary tools disabled. Each Workbench user can connect one Notion workspace. Use a dedicated agent for Notion.
 2. Choose the agent in **Connections → Notion**. Search titles or browse pages. Open a database to select individual rows. Check the selected names and next scheduled run. New rows and child pages require separate selections.
 3. Save **Search titles only** to list and match selected page titles. This permission makes no block requests. To summarize page content, choose **Search and read text** instead. Row reads cover the page body. Workbench excludes non-title database properties from model input.
 4. Run the agent with instructions like the following.
