@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from cryptography.fernet import Fernet
 
-from app.connectors import drive, google_oauth as oauth
+from app.connectors import consent, drive, google_oauth as oauth
 from app.features.connections import policy
 from app.runtime.agent_runtime import AgentRuntime
 from database.models import Agent, AgentAction, Connection, Setting
@@ -81,7 +81,7 @@ class DriveTests(WorkspaceFixture):
                                      GMAIL_TOKEN_KEY=Fernet.generate_key().decode()))
         self.google = FakeDrive()
         self.enterContext(patch.object(oauth, "request", self.google))
-        self.enterContext(patch.object(oauth, "_pending", {}))
+        self.enterContext(patch.object(consent, "_pending", {}))
         self.login("owner")
         self.agent = UUID(self.client.post("agents", json=self.payload).json()["id"])
 
@@ -119,7 +119,7 @@ class DriveTests(WorkspaceFixture):
         self.assertEqual(self.client.post(BASE + "/finish", json=ticket).status_code, 409)
         mail = self.client.post("connections/gmail/start").json()["url"]
         state = parse_qs(urlsplit(mail).query)["state"][0]
-        mail_ticket = oauth.callback(state, "stub")
+        mail_ticket = consent.callback(state, "stub", "gmail")
         self.assertEqual(self.client.post(BASE + "/finish", json=dict(ticket=mail_ticket)).status_code, 409)
         self.assertFalse(self.google.calls)
         self.google.scope = oauth.SCOPE

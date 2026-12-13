@@ -4,7 +4,7 @@ import { ArrowUpRight, Check, Mail, ShieldCheck, Unplug } from "lucide-react";
 import { useToast } from "@/context/toast-context";
 import type { Catalog, Grant } from "@/lib/api/connections";
 import { gmail, type Label, type ThreadPage } from "@/lib/api/gmail";
-import { googleError, type GoogleStatus } from "@/lib/api/google";
+import { accountError, type AccountStatus } from "@/lib/api/account";
 import { formatDateTime } from "@/lib/utils/date";
 
 type Props = { data: Catalog; reload: () => void };
@@ -12,7 +12,7 @@ type Agent = Catalog["agents"][number];
 const schedule = (a: Agent) => a.next_run_at ? "Next run " + formatDateTime(a.next_run_at) : "No upcoming run";
 
 export function GmailPanel({ data, reload }: Props) {
-  const [account, setAccount] = useState<GoogleStatus>();
+  const [account, setAccount] = useState<AccountStatus>();
   const [labels, setLabels] = useState<Label[]>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -33,7 +33,7 @@ export function GmailPanel({ data, reload }: Props) {
         const choices = await gmail.labels(result.id, signal);
         if (!signal.aborted) setLabels(choices);
       }
-    }).catch(err => { if (!signal.aborted) setError(googleError(err)); });
+    }).catch(err => { if (!signal.aborted) setError(accountError(err)); });
     return () => request.abort();
   }, [data.testing]);
 
@@ -46,7 +46,7 @@ export function GmailPanel({ data, reload }: Props) {
     try {
       window.location.assign(await gmail.start());
     } catch (err) {
-      toast.error(googleError(err));
+      toast.error(accountError(err));
       setBusy(false);
     }
   }
@@ -71,7 +71,7 @@ export function GmailPanel({ data, reload }: Props) {
       }
       reload();
     } catch (err) {
-      toast.error(googleError(err));
+      toast.error(accountError(err));
       setBusy(false);
     }
   }
@@ -157,7 +157,7 @@ function PermissionForm({ agent, id, labels, grant, reload }: {
       toast.success(`Gmail access saved for ${agent.name}`);
       reload();
     } catch (err) {
-      toast.error(googleError(err));
+      toast.error(accountError(err));
       setSaving(false);
     }
   }
@@ -199,7 +199,7 @@ function ThreadPicker({ id, label, selected, choose }: {
     const controller = new AbortController();
     gmail.threads(id, label, page, controller.signal)
       .then(value => { if (!controller.signal.aborted) setResult(value); })
-      .catch(err => { if (!controller.signal.aborted) setError(googleError(err)); });
+      .catch(err => { if (!controller.signal.aborted) setError(accountError(err)); });
     return () => controller.abort();
   }, [id, label, page]);
 

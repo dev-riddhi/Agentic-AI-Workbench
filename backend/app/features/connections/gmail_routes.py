@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.connectors import gmail
-from app.features.connections.google_routes import account_router, local_mode
+from app.features.connections.account_routes import account_router, local_mode
 from app.features.connections.routes import Database, save_grant
 from database.models import Agent
 

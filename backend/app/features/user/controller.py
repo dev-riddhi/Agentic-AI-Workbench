@@ -221,19 +221,21 @@ def delete_user_controller(db: Session, user_id: UUID) -> None:
         )
     if user.is_admin:
         raise HTTPException(status_code=409, detail="Cannot remove an administrator here")
-    from app.connectors import google_oauth as oauth
+    from app.connectors import consent, google_oauth, notion_oauth
 
     tokens = []
     for item in user.connections:
-        if item.provider in oauth.SCOPES:
-            try:
-                tokens.append(oauth.credentials(item)["refresh"])
-            except oauth.Unavailable:
-                pass
-    model.delete_user(db=db, user=user)
-    for refresh in tokens:
         try:
-            oauth.revoke(refresh)
-        except oauth.Unavailable:
-            # Local deletion must still work when Google is unreachable.
+            if item.provider in google_oauth.SCOPES:
+                tokens.append((google_oauth, google_oauth.credentials(item)["refresh"]))
+            elif item.provider == "notion":
+                tokens.append((notion_oauth, notion_oauth.credentials(item)["access"]))
+        except consent.Unavailable:
+            pass
+    model.delete_user(db=db, user=user)
+    for oauth, token in tokens:
+        try:
+            oauth.revoke(token)
+        except consent.Unavailable:
+            # Local deletion must still work when a provider is unreachable.
             pass

@@ -1,0 +1,68 @@
+"""Provider-bound, one-use consent handoffs for the single-process workbench."""
+from dataclasses import dataclass, replace
+import secrets
+from threading import Lock
+import time
+from uuid import UUID
+
+from database.models import Connection
+
+
+class Unavailable(Exception):
+    """Only static provider errors may cross the API."""
+
+
+class Missing(Unavailable):
+    """A resource can no longer be listed or read."""
+
+
+def redirect(provider: str) -> str:
+    return f"http://127.0.0.1:8000/api/v1/connections/{provider}/callback"
+
+
+@dataclass(frozen=True)
+class Consent:
+    owner: UUID
+    session: UUID
+    verifier: str
+    expires: float
+    provider: str
+    code: str = ""
+
+
+# State, verifier and one-use callback tickets expire on restart or in ten minutes.
+_pending: dict[str, Consent] = {}
+_lock = Lock()
+
+
+def begin(owner: UUID, session: UUID, provider: str, verifier: str = "") -> str:
+    state = secrets.token_urlsafe(32)
+    now = time.monotonic()
+    with _lock:
+        for key, flow in list(_pending.items()):
+            if flow.expires <= now or (flow.session == session and flow.provider == provider):
+                del _pending[key]
+        if len(_pending) >= 128:
+            raise Unavailable("Too many pending connections. Try later.")
+        _pending[state] = Consent(owner, session, verifier, now + 600, provider)
+    return state
+
+
+def callback(state: str, code: str, provider: str) -> str:
+    """Hand off only a random ticket. A valid Workbench session must still complete consent."""
+    with _lock:
+        flow = _pending.pop(state, None)
+        if not flow or flow.provider != provider or flow.code or flow.expires <= time.monotonic() or not 0 < len(code) <= 4096:
+            return "denied"
+        ticket = secrets.token_urlsafe(32)
+        _pending[ticket] = replace(flow, code=code)
+        return ticket
+
+
+def consume(item: Connection, session: UUID, ticket: str) -> Consent:
+    with _lock:
+        flow = _pending.pop(ticket, None)
+    if (not flow or not flow.code or flow.expires <= time.monotonic()
+            or flow.provider != item.provider or flow.owner != item.owner_id or flow.session != session):
+        raise Unavailable("Consent expired or session changed. Start again.")
+    return flow

@@ -1,4 +1,4 @@
-"""Create separate account routes for each Google provider."""
+"""Create separate account routes for each hosted provider."""
 from contextlib import contextmanager
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.connectors import google_oauth as oauth
+from app.connectors import consent, google_oauth, notion_oauth
 from app.features.connections.routes import Actor, Database, prevent_caching, remove_grant
 from app.features.settings.model import get_is_testing
 from database.models import Connection
@@ -22,14 +22,16 @@ class Ticket(BaseModel):
 @contextmanager
 def local_mode(db):
     if get_is_testing(db):
-        raise HTTPException(409, "Switch off Gemini testing before using a Google connection.")
+        raise HTTPException(409, "Switch off Gemini testing before using hosted connections.")
     try:
         yield
-    except oauth.Unavailable as exc:
+    except consent.Unavailable as exc:
         raise HTTPException(409, str(exc)) from None
 
 
 def account_router(provider: str):
+    oauth = notion_oauth if provider == "notion" else google_oauth
+    label = {"gmail": "Gmail", "drive": "Drive", "notion": "Notion"}[provider]
     router = APIRouter(prefix=f"/connections/{provider}", dependencies=[Depends(prevent_caching)])
 
     def account(db: Database, user: Actor):
@@ -46,15 +48,17 @@ def account_router(provider: str):
     @router.get("")
     def status(db: Database, user: Actor):
         item = account(db, user)
-        email = None
+        name = None
         try:
             oauth.config(provider)
             if item:
-                email = oauth.credentials(item)["email"]
+                name = oauth.credentials(item)["workspace" if provider == "notion" else "email"]
             ready = True
-        except oauth.Unavailable:
+        except consent.Unavailable:
             ready = False
-        return dict(configured=ready, id=item.id if item else None, email=email)
+        result = dict(configured=ready, id=item.id if item else None)
+        result["workspace" if provider == "notion" else "email"] = name
+        return result
 
     @router.post("/start")
     def start(db: Database, user: Actor):
@@ -67,7 +71,7 @@ def account_router(provider: str):
     def callback(request: Request):
         params = request.query_params
         request.scope["query_string"] = b""  # Keep the authorization code out of the access log.
-        ticket = oauth.callback(params.get("state", ""), "" if "error" in params else params.get("code", ""), provider)
+        ticket = consent.callback(params.get("state", ""), "" if "error" in params else params.get("code", ""), provider)
         return RedirectResponse(f"http://127.0.0.1:3000/connections#{provider}=" + ticket, status_code=303,
                                 headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
@@ -76,7 +80,7 @@ def account_router(provider: str):
         if account(db, user):
             raise HTTPException(409, "Account already connected.")
         item = Connection(id=uuid4(), owner_id=user.id, provider=provider,
-                          alias="Gmail" if provider == "gmail" else "Drive", binding="oauth")
+                          alias=label, binding="oauth")
         with local_mode(db):
             oauth.finish(item, user._session_id, body.ticket)
         db.add(item)
@@ -94,16 +98,16 @@ def account_router(provider: str):
     @router.delete("/{connection_id}")
     def disconnect(item: Current, db: Database):
         try:
-            refresh = oauth.credentials(item)["refresh"]
-        except oauth.Unavailable:
-            refresh = None
+            token = oauth.credentials(item)["access" if provider == "notion" else "refresh"]
+        except consent.Unavailable:
+            token = None
         db.delete(item)
         db.commit()
-        if refresh:
+        if token:
             try:
-                oauth.revoke(refresh)
+                oauth.revoke(token)
                 return {"revoked": True}
-            except oauth.Unavailable:
+            except consent.Unavailable:
                 pass
         return {"revoked": False}
 

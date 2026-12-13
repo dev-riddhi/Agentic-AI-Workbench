@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 from cryptography.fernet import Fernet
 import httpx
 
-from app.connectors import google_oauth as oauth
+from app.connectors import consent, google_oauth as oauth
 from app.features.connections import policy
 from app.runtime.agent_runtime import AgentRuntime
 from app.connectors.google_oauth import request as real_request
@@ -75,7 +75,7 @@ class GmailTests(WorkspaceFixture):
         self.enterContext(patch.dict(os.environ, GMAIL_CLIENT_ID="fixture", GMAIL_CLIENT_SECRET="secret",
                                      GMAIL_TOKEN_KEY=Fernet.generate_key().decode()))
         self.google = FakeGoogle()
-        self.enterContext(patch.object(oauth, "_pending", {}))
+        self.enterContext(patch.object(consent, "_pending", {}))
         self.enterContext(patch.object(oauth, "request", self.google))
         self.login("owner")
         self.agent = UUID(self.client.post("agents", json=self.payload).json()["id"])
@@ -130,11 +130,11 @@ class GmailTests(WorkspaceFixture):
 
     def test_denied_expired_and_replayed_consent(self):
         state = self.start()
-        self.assertEqual(oauth.callback(state, ""), "denied")
-        self.assertEqual(oauth.callback(state, "new"), "denied")
+        self.assertEqual(consent.callback(state, "", "gmail"), "denied")
+        self.assertEqual(consent.callback(state, "new", "gmail"), "denied")
         state = self.start()
-        with patch.object(oauth.time, "monotonic", return_value=10**12):
-            self.assertEqual(oauth.callback(state, "new"), "denied")
+        with patch.object(consent.time, "monotonic", return_value=10**12):
+            self.assertEqual(consent.callback(state, "new", "gmail"), "denied")
         ticket = self.ticket()
         self.login("owner")
         for _ in range(2):

@@ -35,6 +35,15 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
           {run.prompt && <div><h2 className="font-semibold mb-2">Request</h2><p className="whitespace-pre-wrap leading-6">{run.prompt}</p></div>}
           <div><h2 className="font-semibold mb-2">{run.status === "completed" ? "Result" : "Outcome"}</h2>
             <p className="whitespace-pre-wrap leading-6">{run.final_output || "No response recorded."}</p></div>
+          {!!run.notion_sources?.length && <section>
+            <h2 className="font-semibold mb-2">Notion pages read during this run</h2>
+            {run.notion_sources.map((source, index) => <a key={index} target="_blank" rel="noopener noreferrer"
+              className="wb-link block py-1" href={`https://www.notion.so/${source.page_id}#${source.block_id}`}>
+              {source.title} · Lines {source.line_start}–{source.line_end} ↗
+              <span className="block wb-muted text-xs">Last edited {new Date(source.edited).toLocaleString()}</span>
+            </a>)}
+            <p className="wb-muted text-xs">Lines refer to extracted text. Links open the current page at the first block read.</p>
+          </section>}
           {!!run.drive_sources?.length && <section>
             <h2 className="font-semibold mb-2">Drive sources read during this run</h2>
             {run.drive_sources.map((source, index) => <a key={index} target="_blank" rel="noopener noreferrer"

@@ -1403,7 +1403,7 @@ export default function AgentWorkspacePage({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-3">
             <div>
               <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Tool permissions</h2>
-              <p className="wb-muted text-xs mt-1">Enabling any of these tools pauses Drive, Gmail and local notes access.
+              <p className="wb-muted text-xs mt-1">Enabling any of these tools pauses access to connected sources.
                 {" "}<Link className="wb-link" href="/connections">Manage connections</Link>
               </p>
               <p className="text-xs text-zinc-600 dark:text-zinc-400">

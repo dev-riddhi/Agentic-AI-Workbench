@@ -2,6 +2,7 @@ from fastapi.routing import APIRouter
 
 from app.features.agents.routes import router as agent_router
 from app.features.ai_model.routes import router as ai_model_router
+from app.features.connections.notion_routes import router as notion_router
 from app.features.connections.drive_routes import router as drive_router
 from app.features.connections.gmail_routes import router as gmail_router
 from app.features.connections.routes import router as connections_router
@@ -17,6 +18,7 @@ router = APIRouter(prefix="/api/v1")
 
 router.include_router(user_router, tags=["user"])
 router.include_router(agent_router, tags=["agent"])
+router.include_router(notion_router, tags=["notion"])
 router.include_router(drive_router, tags=["drive"])
 router.include_router(gmail_router, tags=["gmail"])
 router.include_router(connections_router, tags=["connections"])

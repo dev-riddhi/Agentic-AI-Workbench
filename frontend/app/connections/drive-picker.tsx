@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, FileText, Folder, FolderPlus, X } from "lucide-react";
-import { drive, type DrivePage, type Entry, type Selected } from "@/lib/api/drive";
-import { googleError } from "@/lib/api/google";
+import { drive, type DrivePage, type Entry } from "@/lib/api/drive";
+import { accountError, type Selected } from "@/lib/api/account";
 import { useToast } from "@/context/toast-context";
 
 const limit = 6;
@@ -22,7 +22,7 @@ export function DrivePicker({ id, selected, change }: {
     const request = new AbortController();
     drive.files(id, current.id, cursor, request.signal)
       .then(value => { if (!request.signal.aborted) setListing(value); })
-      .catch(err => { if (!request.signal.aborted) setError(googleError(err)); });
+      .catch(err => { if (!request.signal.aborted) setError(accountError(err)); });
     return () => request.abort();
   }, [id, current.id, cursor]);
 
