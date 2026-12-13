@@ -48,7 +48,7 @@ A completed check returns `status`, `missing`, `checked_at` and `next_run_at`. I
 
 Run the [focused backend and frontend checks](../README.md#focused-verification) first. The backend tests use synthetic fixtures to cover all six providers, metadata-only requests, inaccessible selections, owner isolation, configuration, authorization, temporary failures, paused access, stale versions and changes during a request.
 
-The [browser fixture](../backend/test/browser_connections.py) requires a production frontend build configured for the loopback API on port 8000, Node, Playwright CLI on PATH and its browser installed. From the repository root, run the following after building the frontend.
+The [browser fixture](../backend/test/browser_connections.py) requires a production frontend build configured for the loopback API on port 8000, Node, Chrome and the Playwright CLI installed by `npm ci` in `frontend`. See [continuous integration](ci.md). From the repository root, run the following after building the frontend.
 
 ```powershell
 Set-Location backend

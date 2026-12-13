@@ -112,8 +112,8 @@ class BrowserConnections(WorkspaceFixture):
     def test_permissions(self):
         frontend = Path(__file__).resolve().parents[2] / "frontend"
         self.assertTrue((frontend / ".next/BUILD_ID").exists(), "Build the frontend first")
-        cli = shutil.which("playwright-cli")
-        self.assertIsNotNone(cli, "Install @playwright/cli and expose playwright-cli on PATH")
+        cli = shutil.which("playwright-cli", path=str(frontend / "node_modules" / ".bin"))
+        self.assertIsNotNone(cli, "Run npm ci in frontend to install the pinned Playwright CLI")
         session = "-s=workbench-" + uuid4().hex[:10]
 
         def run(*args):
@@ -149,7 +149,7 @@ class BrowserConnections(WorkspaceFixture):
             self.fail("Local servers failed to start")
 
         script = Path(__file__).with_name("connections.js").read_text(encoding="utf-8")
-        run("open", "about:blank")
+        run("open", "about:blank", "--browser=chrome")
         self.addCleanup(run, "close")
         for phase in ("permissions", "retry", "reauthorize", "unshared"):
             code = script.replace("__PORT__", str(port)).replace("__PHASE__", phase).replace("__RUN__", self.run_path)

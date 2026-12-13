@@ -1,0 +1,86 @@
+name: Workbench CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workbench-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  UV_VERSION: "0.12.10"
+
+jobs:
+  backend:
+    name: Backend (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Install locked Python dependencies
+        run: uv sync --locked
+      - name: Check SQLite upgrades, rollback and legacy data
+        run: uv run --no-sync python -m unittest -v test.ci.migrations
+      - name: Run isolated backend tests
+        run: uv run --no-sync python -m unittest test.ci.regression
+      - name: Verify file formats and tool registry
+        run: uv run --no-sync python -m test.test_all_new_tools
+      - name: Generate OpenAPI schema
+        run: uv run --no-sync python -c "from main import app; print(len(app.openapi()['paths']))"
+
+  console:
+    name: Console and browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8000/api/v1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Install locked console dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Lint
+        run: npm run lint
+      - name: Check TypeScript and generated routes
+        run: npm run typecheck
+      - name: Build production console
+        run: npm run build
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Install locked API dependencies for browser fixture
+        working-directory: backend
+        run: uv sync --locked
+      - name: Exercise production UI with headless Chrome and simulated providers
+        working-directory: backend
+        run: uv run --no-sync python -m unittest -v test.browser_connections

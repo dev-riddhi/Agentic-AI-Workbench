@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit --incremental false"
   },
   "dependencies": {
     "@tailwindcss/typography": "^0.5.20",
@@ -23,6 +24,7 @@
     "remark-html": "^16.0.1"
   },
   "devDependencies": {
+    "@playwright/cli": "0.1.26",
     "@tailwindcss/postcss": "^4",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^20",

@@ -2,7 +2,7 @@
 
 14 December 2026 · [Roadmap](roadmap.md) · [Original review](review.md) · [Verification commands](../README.md#focused-verification)
 
-**Recommended next PR — make saved runs trustworthy.** Record the actual provider, model and trigger for each run. Show when the answer was produced but the run or an output could not be saved. This helps every agent and connector, and gives recovery work a reliable record to build on.
+**Recommended next PR — identify interrupted runs.** Match schedule claims to saved actions by execution ID. Surface unfinished work after restart and show the operator what to check before retrying.
 
 The current target is one trusted workstation using non-sensitive test data. The original review describes an earlier revision. Use the status below for planning. Priorities reflect impact and dependencies, with separate requirements for wider deployment.
 
@@ -11,20 +11,20 @@ The current target is one trusted workstation using non-sensitive test data. The
 | Area | Available now | Boundary |
 | --- | --- | --- |
 | Runtime and access | [Ownership checks, session rotation, UTC schedule claims and cancellation](access-and-scheduling.md) | A durable claim can still be left without a terminal run after interruption. |
-| Workspace | [Responsive console](workspace-redesign.md), dashboard, run links, source previews and provider status | Current settings alone cannot identify the model behind an old answer. |
+| Workspace | [Responsive console](workspace-redesign.md), dashboard, run links, source previews and provider status | Older records without execution details remain marked unknown. |
 | Six read-only connectors | [Local notes](connections.md), [Gmail](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [Calendar](calendar.md) and [GitHub](github.md) with per-agent grants and [health checks](connector-health.md) | Scope varies by provider. Gmail covers label searches and selected threads. Live account verification remains separate. |
 | Multiple sources | [Calendar and GitHub briefings](combined-briefing.md) with a [synthetic preview](briefing-preview.md) | This is the supported pair. Combining arbitrary accounts or sources needs explicit policy and coverage tests. |
-| Uploaded documents | [Markdown and plain-text search](document-search.md) merged in PR #13. This change adds [PDF page citations](pdf-search.md). | Literal line matches. Image content, semantic ranking and other document formats remain outside this search. |
+| Uploaded documents | [Markdown and plain-text search](document-search.md) merged in PR #13. [PDF page citations](pdf-search.md) merged in PR #14. | Literal line matches. Image content, semantic ranking and other document formats remain outside this search. |
+| [Saved run details](run-history.md) | Provider, responding models, trigger and instruction fingerprint, plus output and history warnings | A database rollback cannot undo an existing file write. |
+| [Continuous integration](ci.md) | Windows and Linux backend checks, SQLite migrations, frontend build and a browser regression with synthetic data | Live provider checks, load tests, branch protection and deployment are separate. |
 
 ## Next engineering work
 
 | Priority | Work | How to demonstrate completion |
 | --- | --- | --- |
-| 1 · Run history and correctness | Extend [saved actions](../backend/database/models/agent_action.py) and [execution](../backend/app/runtime/agent_runtime.py) with the actual provider and model, trigger and instruction revision. Surface persistence failures. | Change the configured model after a run. History still identifies the original model. Older records show unknown. Test manual, scheduled, failed and cancelled runs, provider fallback and simulated storage failure. Never show a saved artifact that failed to persist. |
-| 2 · Automated checks | Put the isolated backend suite, registry checks, frontend lint, type checking, production build and a browser smoke test in CI. | A clean checkout can verify a PR with synthetic fixtures and no live credentials. Run PDF worker checks on Windows and Linux. Report each failing stage separately. |
-| 3 · Recovery and scale | Reconcile [schedule claims](../backend/app/runtime/schedule_dispatch.py) with terminal actions. Add worker capacity limits, cancellation deadlines and bounded event buffers. | Interrupt a worker after claiming a run. Show the interruption after restart. Two dispatchers cannot repeat the occurrence. Under load, queue or reject excess work and record wait time. Only retry safe, transient reads with limits. |
-| 4 · Chat, files and code quality | Give [chat](../backend/app/features/chat/controller.py) turns stable IDs. Isolate output paths by execution. Validate model files before activation. Separate persistence and dispatch from the runtime loop as these paths gain tests. | Exercise two tabs, repeated prompts, interrupted streams, duplicate filenames, invalid model files and low disk space. Verify recovery without lost turns or overwritten outputs. |
-| 5 · Design and performance | Add a run timeline, interruption and recovery states, source-to-agent navigation and a timezone-aware schedule preview. Measure list and history queries before changing storage. | Check keyboard navigation, focus return, screen-reader status, 200% zoom, both themes and narrow screens. Measure long histories, concurrent runs, memory, latency and database waits. Page large lists on the server. |
+| 1 · Recovery and scale | Reconcile [schedule claims](../backend/app/runtime/schedule_dispatch.py) with terminal actions. Add worker capacity limits, cancellation deadlines and bounded event buffers. | Interrupt a worker after claiming a run. Show the interruption after restart. Two dispatchers cannot repeat the occurrence. Under load, queue or reject excess work and record wait time. Only retry safe, transient reads with limits. |
+| 2 · Chat, files and code quality | Give [chat](../backend/app/features/chat/controller.py) turns stable IDs. Isolate output paths by execution. Validate model files before activation. Separate persistence and dispatch from the runtime loop as these paths gain tests. | Exercise two tabs, repeated prompts, interrupted streams, duplicate filenames, invalid model files and low disk space. Verify recovery without lost turns or overwritten outputs. |
+| 3 · Design and performance | Add a run timeline, interruption and recovery states, source-to-agent navigation and a timezone-aware schedule preview. Measure list and history queries before changing storage. | Check keyboard navigation, focus return, screen-reader status, 200% zoom, both themes and narrow screens. Measure long histories, concurrent runs, memory, latency and database waits. Page large lists on the server. |
 
 ## Before use with private data or on a shared installation
 
