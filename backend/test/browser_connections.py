@@ -23,12 +23,14 @@ from test.test_drive import FakeDrive
 from test.test_github import FakeGitHub
 from test.test_gmail import FakeGoogle
 from test.test_notion import FakeNotion, PAGE
+from test.test_preview import local_model
 
 
 class BrowserConnections(WorkspaceFixture):
     def setUp(self):
         super().setUp()
         self.login("owner")
+        self.enterContext(local_model())
         folder = self.root / "project"
         folder.mkdir()
         (folder / "Launch.md").write_text("Synthetic text")

@@ -16,6 +16,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 - [Read-only Notion](.documents/notion.md) covers workspace consent, selecting pages and database rows, and checking block citations.
 - [Google Calendar](.documents/calendar.md) covers read-only agendas, time zones, event citations and scheduled briefings.
 - [Read-only GitHub](.documents/github.md) covers repository grants, issue and pull request digests, review requests and citations.
+- [Briefing preview](.documents/briefing-preview.md) compares synthetic reports and checks a local model before you connect accounts.
 - [Combined briefing](.documents/combined-briefing.md) shows how to give one local agent separate Calendar and GitHub permissions for a scheduled report.
 - [Connector health](.documents/connector-health.md) covers on-demand permission checks, recovery steps and browser regression tests.
 - [Design and connector roadmap](.documents/roadmap.md) covers local notes, Gmail, other services and future features.
@@ -61,7 +62,7 @@ From the repository root run the following checks. Other scripts in `backend/tes
 
 ```powershell
 Set-Location backend
-uv run python -m unittest test.test_briefing test.test_github test.test_calendar test.test_notion test.test_drive test.test_gmail test.test_connections test.test_access_and_schedule test.test_run_outcomes test.test_model_runtime_cli
+uv run python -m unittest test.test_preview test.test_briefing test.test_github test.test_calendar test.test_notion test.test_drive test.test_gmail test.test_connections test.test_access_and_schedule test.test_run_outcomes test.test_model_runtime_cli
 uv run python -m test.test_all_new_tools
 Set-Location ../frontend
 npx.cmd tsc --noEmit --incremental false

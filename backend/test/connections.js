@@ -32,6 +32,31 @@ async page => {
     await button("Sign in").click();
     await page.waitForURL(origin + "/agents");
     await page.goto(origin + "/connections");
+    await page.getByRole("link", { name: "Preview briefing" }).click();
+    const sample = page.getByRole("article", { name: "Sample report" });
+    await visible(sample.getByText("Launch planning"));
+    await visible(sample.getByText("studio/atlas#42"));
+    await visible(sample.getByText("Tentative"));
+    await button("Evaluate model").click();
+    await visible(page.getByText("4 of 4 checks passed"));
+    await button("GitHub outage").click();
+    await visible(sample.getByText(/GitHub unavailable/));
+    await visible(sample.getByText("Launch planning"));
+    if (await page.getByText("4 of 4 checks passed").count()) throw Error("Wrong scenario result");
+    await button("Evaluate model").click();
+    await visible(page.getByText("4 of 4 checks passed"));
+    await button("Empty day").click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visible(sample.getByText("No events scheduled today."));
+    await visible(sample.getByText("No updates in the last 24 hours."));
+    await button("Evaluate model").click();
+    await visible(page.getByText("No events. No updates.", { exact: true }));
+    await button("Full morning").click();
+    await visible(page.getByText(/Launch planning at 09:30/));
+    await visible(page.getByText("4 of 4 checks passed"));
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Preview overflow");
+    await page.setViewportSize({ width: 1366, height: 945 });
+    await page.goto(origin + "/connections");
     for (const [tab, name] of [
       ["Local notes", /Launch.md/], ["Gmail", /Also read one thread/],
       ["Drive & Docs", /Team updates/], ["Calendar", /Team meetings/],

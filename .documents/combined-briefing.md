@@ -4,6 +4,8 @@ One local agent can check today's meetings and recent issue and pull request upd
 
 ![Review of two synthetic repositories and one calendar before saving](output/playwright/briefing.png)
 
+Try the [briefing preview](briefing-preview.md) with sample data first. You can evaluate source coverage and citations without granting access.
+
 ## Try it manually
 
 1. Follow the [upgrade checklist](access-and-scheduling.md#upgrade-checklist) before starting the updated API. Set up [Google Calendar](calendar.md) and [GitHub](github.md) with dedicated test accounts. Use local inference and a manual agent with all ordinary tools off.

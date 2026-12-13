@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, CalendarDays, GitPullRequest, HardDrive, Mail, Folder, FolderPlus, NotebookText, RefreshCw, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { Sunrise, BookOpen, CalendarDays, GitPullRequest, HardDrive, Mail, Folder, FolderPlus, NotebookText, RefreshCw, ShieldCheck } from "lucide-react";
 import { connections, type Catalog } from "@/lib/api/connections";
 import { useToast } from "@/context/toast-context";
 import { gmail } from "@/lib/api/gmail";
@@ -87,9 +88,12 @@ export default function ConnectionsPage() {
         <h1 className="wb-title">Connections</h1>
         <p className="wb-muted mt-2">Choose what each agent can search and read.</p>
       </div>
-      <button className="wb-button" onClick={reload} disabled={data === undefined || busy}>
-        <RefreshCw size={15}/> Refresh
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <Link href="/connections/preview" className="wb-button"><Sunrise size={16}/>Preview briefing</Link>
+        <button className="wb-button" onClick={reload} disabled={data === undefined || busy}>
+          <RefreshCw size={15}/> Refresh
+        </button>
+      </div>
     </div>
     {!data || !provider ? <p role="status">{data === undefined ? "Checking connections…" : "Connections unavailable. Try refreshing."}</p> : <>
       <div className="inline-flex flex-wrap gap-1 rounded-xl p-1 border border-[var(--line)] bg-[var(--surface)]" role="group" aria-label="Provider">

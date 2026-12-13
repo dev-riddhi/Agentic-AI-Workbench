@@ -2,6 +2,7 @@ from fastapi.routing import APIRouter
 
 from app.features.agents.routes import router as agent_router
 from app.features.ai_model.routes import router as ai_model_router
+from app.features.connections.preview_routes import router as preview_router
 from app.features.connections.github_routes import router as github_router
 from app.features.connections.calendar_routes import router as calendar_router
 from app.features.connections.notion_routes import router as notion_router
@@ -20,6 +21,7 @@ router = APIRouter(prefix="/api/v1")
 
 router.include_router(user_router, tags=["user"])
 router.include_router(agent_router, tags=["agent"])
+router.include_router(preview_router, tags=["connections"])
 router.include_router(github_router, tags=["github"])
 router.include_router(calendar_router, tags=["calendar"])
 router.include_router(notion_router, tags=["notion"])
