@@ -1,0 +1,28 @@
+"""Offline suites shared by CI and local checks. Other scripts can use live services or local data."""
+import unittest
+
+
+def migrations():
+    return unittest.defaultTestLoader.loadTestsFromNames([
+        "test.test_access_and_schedule.MigrationTests",
+        "test.test_run_history.HistoryMigration",
+    ])
+
+
+def regression():
+    return unittest.defaultTestLoader.loadTestsFromNames([
+        "test.test_access_and_schedule.WorkspaceTests",
+        "test.test_run_history.RunHistory",
+        "test.test_run_outcomes",
+        "test.test_model_runtime_cli",
+        "test.test_connections",
+        "test.test_gmail",
+        "test.test_drive",
+        "test.test_notion",
+        "test.test_calendar",
+        "test.test_github",
+        "test.test_briefing",
+        "test.test_preview",
+        "test.test_document_search",
+        "test.test_pdf_search",
+    ])

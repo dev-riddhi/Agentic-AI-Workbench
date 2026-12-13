@@ -27,7 +27,9 @@ class Connections(WorkspaceFixture):
         self.login("owner")
         self.agent = UUID(self.client.post("agents", json=self.payload).json()["id"])
         self.body = dict(provider="local_notes", alias="Project")
-        self.connection = self.client.post("connections", json=self.body).json()["id"]
+        response = self.client.post("connections", json=self.body)
+        self.assertEqual(response.status_code, 201, response.text)
+        self.connection = response.json()["id"]
         self.url = "connections/" + self.connection
         self.grant_url = f"{self.url}/grants/{self.agent}"
         self.files = {f["title"]: f["id"] for f in self.client.get(self.url + "/notes").json()["notes"]}
@@ -72,7 +74,11 @@ class Connections(WorkspaceFixture):
         self.assertEqual(response.json()["providers"][0]["aliases"], ["Project"])
         self.assertNotIn("vault", response.text)
         self.assertEqual(self.client.post("connections", json=self.body).status_code, 409)
-        self.assertEqual(self.client.post("connections", json={**self.body, "alias": str(self.root)}).status_code, 409)
+        # Keep the path within the alias length limit so this tests approval, not input length.
+        path = {**self.body, "alias": "/private/notes"}
+        self.assertEqual(self.client.post("connections", json=path).status_code, 409)
+        too_long = {**self.body, "alias": "a" * 65}
+        self.assertEqual(self.client.post("connections", json=too_long).status_code, 422)
         self.login("peer")
         other = self.client.post("agents", json=self.payload).json()["id"]
         self.assertFalse(self.client.get("connections").json()["connections"])

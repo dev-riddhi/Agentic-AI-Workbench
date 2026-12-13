@@ -6,6 +6,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 
 ## Project guides
 
+- [Continuous integration](.documents/ci.md) explains the pull request checks, local commands and failure recovery.
 - [Backend architecture and API](.documents/backend.md) covers inference paths, scheduler, registered tools, file storage and API groups.
 - [Run history](.documents/run-history.md) explains model and instruction details, output warnings and recovery.
 - [Workspace redesign](.documents/workspace-redesign.md) covers the dashboard, run history and browser checks.
@@ -62,15 +63,19 @@ After setup, [devrun.ps1](devrun.ps1) and [run.ps1](run.ps1) start both services
 
 ## Focused verification
 
-From the repository root run the following checks. Other scripts in `backend/test` may use local storage or live providers. Use disposable data when running them.
+Run the [CI checks](.documents/ci.md) from the repository root with Python 3.12, uv, Node 24 and Chrome. The last step uses a production build and disposable accounts. Other scripts under `backend/test` can use local storage or live services.
 
 ```powershell
 Set-Location backend
-uv run python -m unittest test.test_pdf_search test.test_document_search test.test_preview test.test_briefing test.test_github test.test_calendar test.test_notion test.test_drive test.test_gmail test.test_connections test.test_access_and_schedule test.test_run_outcomes test.test_model_runtime_cli
-uv run python -m test.test_all_new_tools
-uv run python -m unittest test.test_run_history
+uv sync --locked
+uv run --no-sync python -m unittest test.ci.migrations test.ci.regression
+uv run --no-sync python -m test.test_all_new_tools
+uv run --no-sync python -c "from main import app; print(len(app.openapi()['paths']))"
 Set-Location ../frontend
-npx.cmd tsc --noEmit --incremental false
+npm.cmd ci
 npm.cmd run lint
+npm.cmd run typecheck
 npm.cmd run build
+Set-Location ../backend
+uv run --no-sync python -m unittest -v test.browser_connections
 ```

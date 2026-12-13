@@ -58,7 +58,7 @@ RootLayout
 Run from `frontend/` with the lockfile installed. Consult [AGENTS.md](../frontend/AGENTS.md) and the installed Next.js guides before changing App Router behavior.
 
 ```powershell
-npx.cmd tsc --noEmit --incremental false
+npm.cmd run typecheck
 npm.cmd run lint
 npm.cmd run build
 ```
