@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.connectors import calendar, consent, drive, github, gmail, local_notes as notes, notion
+from app.connectors import calendar, consent, drive, github, gmail, local_notes as notes, notion, uploads
 from app.connectors.accounts import ACCOUNTS
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
@@ -17,6 +17,7 @@ from database.models import Agent, AgentGrant, Connection
 BRIEFING = frozenset({calendar.PROVIDER, github.PROVIDER})
 
 TOOLS = {
+    "documents_search": ("Find literal text in selected uploads. Cite returned references exactly. Follow next_offset.", uploads.Search),
     "github_digest": ("List recent issue and pull request updates. Start at slot 1 and follow next_slot.", github.Digest),
     "github_read": ("Read a description using the exact slot, number and updated timestamp from github_digest.", github.Read),
     "calendar_agenda": ("List one local day of selected events. Start at day 0 and follow next_day.", calendar.Agenda),
@@ -64,7 +65,7 @@ def _grants(db: Session, owner: UUID, agent: UUID):
         .execution_options(populate_existing=True)
     ).all()
     providers = {item.provider for item, _ in rows}
-    if any(item.owner_id != owner for item, _ in rows) or not providers.issubset({notes.PROVIDER, *ACCOUNTS}):
+    if any(item.owner_id != owner for item, _ in rows) or not providers.issubset({notes.PROVIDER, uploads.PROVIDER, *ACCOUNTS}):
         return []
     if len(rows) > 1 and (len(rows) != 2 or providers != BRIEFING):
         return []
@@ -101,7 +102,9 @@ def _snapshot(owner, agent, execution, connection, grant, started_at):
     try:
         if connection.provider in ACCOUNTS:
             ACCOUNTS[connection.provider].oauth.credentials(connection)
-        if connection.provider == github.PROVIDER:
+        if connection.provider == uploads.PROVIDER:
+            allowed = {"documents_search"}
+        elif connection.provider == github.PROVIDER:
             github.Selection.parse(grant.resources)
             allowed = {"github_digest", "github_read"}
         elif connection.provider == calendar.PROVIDER:
@@ -184,7 +187,12 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
             raise notes.Unavailable
         request = TOOLS[name][1].model_validate(arguments)
         if connection.provider != notes.PROVIDER:
-            if connection.provider == github.PROVIDER:
+            if connection.provider == uploads.PROVIDER:
+                files = uploads.selected(db, access.owner, grant.resources)
+                result = uploads.search(files, request)
+                # Drop results if a file disappeared or changed while we searched.
+                uploads.selected(db, access.owner, grant.resources)
+            elif connection.provider == github.PROVIDER:
                 selection = github.Selection.parse(grant.resources)
                 result = github.Projects(db, connection).execute(
                     selection, request, access.started_at, recheck=lambda: _recheck(db, access)
@@ -222,6 +230,8 @@ def audit(output: dict, access: Access | None) -> dict:
     result = {"success": output.get("success", False)}
     if access:
         result.update(connection_id=str(access.connection), execution_id=str(access.execution))
+    if "document_sources" in output:
+        result["document_sources"] = output["document_sources"]
     if "github_sources" in output:
         result["github_sources"] = output["github_sources"]
     if "calendar_sources" in output:

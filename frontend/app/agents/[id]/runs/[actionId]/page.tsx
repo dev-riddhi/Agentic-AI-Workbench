@@ -4,6 +4,7 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, FileText, Wrench } from "lucide-react";
 import { getRun, type RunDetail } from "@/lib/api/dashboard";
+import { DocumentSources } from "@/components/document-sources";
 import { NoteSources } from "@/components/note-sources";
 import { RunStatus } from "@/components/run-status";
 import { outputsApi } from "@/lib/api/outputs";
@@ -78,6 +79,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
             </a>)}
             <p className="wb-muted text-xs">Use the connected Google account. Gmail shows the full conversation.</p>
           </section>}
+          {!!run.document_sources?.length && <DocumentSources sources={run.document_sources}/>}
           {!!run.sources?.length && <NoteSources sources={run.sources}/>}
           {run.status !== "completed" && <p className="wb-muted">Check the provider, model and tool settings before retrying. Review any files already created.</p>}
         </article>

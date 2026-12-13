@@ -2,6 +2,7 @@ import { apiClient } from "./client";
 import type { GitHubSource } from "./github";
 import type { NotionSource } from "./notion";
 import type { DriveSource } from "./drive";
+import type { DocumentSource } from "./document-search";
 import type { Source } from "./connections";
 import type { AgentTrigger } from "./types";
 
@@ -21,6 +22,7 @@ export interface RunDetail extends Run {
   tool_calls_count: number;
   tools: string[];
   sources: Source[];
+  document_sources: DocumentSource[];
   github_sources: GitHubSource[];
   gmail_threads: string[];
   calendar_sources: { citation: string; eid: string }[];

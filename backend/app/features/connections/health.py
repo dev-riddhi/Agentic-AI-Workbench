@@ -1,4 +1,4 @@
-"""On-demand checks scoped to one saved grant. Never fetch source bodies."""
+"""On-demand checks scoped to one saved grant. Uploaded documents require a local revision check."""
 from datetime import datetime, timezone
 import re
 from typing import Literal
@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.connectors import calendar, consent, drive, github, gmail, local_notes as notes, notion
+from app.connectors import calendar, consent, drive, github, gmail, local_notes as notes, notion, uploads
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
 
@@ -31,7 +31,14 @@ class Result(BaseModel):
 
 
 def _verify(db: Session, item: Connection, refs: list[str]) -> tuple[Status, int]:
-    if item.provider == notes.PROVIDER:
+    if item.provider == uploads.PROVIDER:
+        missing = 0
+        for ref in refs:
+            try:
+                uploads.selected(db, item.owner_id, [ref])
+            except notes.Unavailable:
+                missing += 1
+    elif item.provider == notes.PROVIDER:
         root, _ = notes.resolve(item.owner_id, item.alias, item.binding)
         files, limited = notes.scan(root, item.id)
         missing = sum(key not in files for key in refs)

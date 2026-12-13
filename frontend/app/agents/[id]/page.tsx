@@ -1514,7 +1514,7 @@ export default function AgentWorkspacePage({
             <div>
               <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Attached Knowledge Documents</h2>
               <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                Reference stored files. Attachments require a compatible read tool.
+                Attachments reference stored files. Grant line-level search separately under Documents → Search contents.
               </p>
             </div>
             <Link href="/documents">
@@ -1557,7 +1557,7 @@ export default function AgentWorkspacePage({
               </div>
             ) : (
               <div className="p-8 text-center rounded-xl bg-zinc-50 dark:bg-zinc-950/40 border border-dashed border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 font-mono">
-                No documents currently attached to this agent. Attach an ingested file below.
+                No documents currently attached to this agent. Attach a stored file below.
               </div>
             )}
           </div>

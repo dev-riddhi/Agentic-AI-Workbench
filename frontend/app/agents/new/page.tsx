@@ -746,7 +746,7 @@ export default function NewAgentPage() {
                 <div>
                   <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Documents</h2>
                   <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                    Reference uploaded files. A compatible read tool is required to access file contents.
+                    Attachments reference uploaded files. After creating the agent, grant search under Documents → Search contents.
                   </p>
                 </div>
               </div>

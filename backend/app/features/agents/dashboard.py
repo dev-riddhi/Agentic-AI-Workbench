@@ -9,7 +9,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.connectors import calendar, drive, github, gmail, notion
+from app.connectors import calendar, drive, github, gmail, notion, uploads
 from app.connectors.local_notes import Source
 from app.datetime_utils import UTCDateTime
 from database.models import Agent, AgentAction, AgentOutput, AgentTrigger, Runtime
@@ -68,6 +68,7 @@ class RunDetail(Run):
     notion_sources: list[notion.Source]
     calendar_sources: list[calendar.Source]
     github_sources: list[github.Source]
+    document_sources: list[uploads.Source]
     outputs: list[Artifact]
 
 
@@ -144,7 +145,9 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
     notion_sources = []
     calendar_sources = []
     github_sources = []
-    batches = {"calendar_agenda": ("calendar_sources", calendar.Source, calendar_sources),
+    document_sources = []
+    batches = {"documents_search": ("document_sources", uploads.Source, document_sources),
+               "calendar_agenda": ("calendar_sources", calendar.Source, calendar_sources),
                "github_digest": ("github_sources", github.Source, github_sources),
                "github_read": ("github_sources", github.Source, github_sources)}
     readers = {"notes_read": (Source, sources), "drive_read": (drive.Source, drive_sources),
@@ -186,6 +189,7 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
         status=action.status, created_at=action.created_at, execution_id=action.execution_id,
         execution_time_seconds=action.execution_time_seconds, prompt=action.prompt,
         final_output=action.final_output, tools=tools, sources=sources, tool_calls_count=action.tool_calls_count,
+        document_sources=document_sources,
         github_sources=github_sources, calendar_sources=calendar_sources, gmail_threads=mail, drive_sources=drive_sources, notion_sources=notion_sources,
         outputs=db.execute(outputs).mappings().all(),
     )

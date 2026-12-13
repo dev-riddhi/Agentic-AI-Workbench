@@ -16,7 +16,7 @@ export interface AccessCheck {
 }
 
 export interface Grant {
-  provider: "calendar" | "github" | "gmail" | "local_notes" | "notion" | "drive";
+  provider: "uploads" | "calendar" | "github" | "gmail" | "local_notes" | "notion" | "drive";
   version: string;
   agent_id: string;
   connection_id: string;
