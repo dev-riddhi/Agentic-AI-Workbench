@@ -31,6 +31,14 @@ class BrowserConnections(WorkspaceFixture):
         super().setUp()
         self.login("owner")
         self.enterContext(local_model())
+        guide = self.client.post("documents/", files={"file": ("Launch plan.md",
+            b"# Project Atlas\nThe launch window opens Friday at 09:30.\nConfirm launch readiness with Design.")})
+        guide.raise_for_status()
+        self.client.post("documents/", files={"file": ("Team handbook.txt",
+            b"Weekly routine\nPublish launch notes after the final check.")}).raise_for_status()
+        self.client.post("documents/", files={"file": ("Archive.md", b"Prior milestones")}).raise_for_status()
+        evidence = self.client.post("documents/search", json=dict(document_ids=[guide.json()["id"]], query="window"))
+        evidence.raise_for_status()
         folder = self.root / "project"
         folder.mkdir()
         (folder / "Launch.md").write_text("Synthetic text")
@@ -59,6 +67,13 @@ class BrowserConnections(WorkspaceFixture):
                          next_run_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=1),
                          instructions="Summarize"))
             db.flush()
+            search_id = uuid4()
+            self.search_path = f"/agents/{agent_id}/runs/{search_id}"
+            search = dict(name="documents_search", result=dict(success=True,
+                          document_sources=evidence.json()["document_sources"]))
+            db.add(AgentAction(id=search_id, agent_id=agent_id, agent_name="Release notes",
+                               execution_id=str(uuid4()), status="completed", final_output="Friday [D1:L2]",
+                               tool_calls_count=1, tool_calls=json.dumps([search])))
             source = dict(citation="2026-03-08 C1.1", eid="TOKEN")
             call = dict(name="calendar_agenda", result=dict(success=True, calendar_sources=[source]))
             repo = dict(repository="studio/workbench", number=8, kind="pull", updated="2026-03-08T08:00:00Z")
@@ -128,6 +143,7 @@ class BrowserConnections(WorkspaceFixture):
         self.addCleanup(run, "close")
         for phase in ("permissions", "retry", "reauthorize", "unshared"):
             code = script.replace("__PORT__", str(port)).replace("__PHASE__", phase).replace("__RUN__", self.run_path)
+            code = code.replace("__SEARCH_RUN__", self.search_path)
             code = code.replace("__API__", str(api.getsockname()[1])).replace("__PASSWORD__", self.password)
             (self.root / "check.js").write_text(code, encoding="utf-8")
             if phase == "unshared":

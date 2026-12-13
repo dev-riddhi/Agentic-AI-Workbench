@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.connectors import local_notes as notes
+from app.connectors import local_notes as notes, uploads
 from app.features.connections import health, policy
 from app.features.settings.model import get_is_testing
 from app.features.user.controller import get_current_user
@@ -162,6 +162,8 @@ def save_grant(db: Session, item: Connection, agent_id: UUID, resources: list[st
         select(AgentGrant.version, Connection.provider, Connection.owner_id).join(Connection)
         .where(AgentGrant.agent_id == agent_id, AgentGrant.connection_id != item.id)
     ).all()
+    if item.provider == uploads.PROVIDER and permission and not version:
+        raise HTTPException(409, "Review the saved selection before replacing it.")
     if others:
         if (len(others) != 1 or others[0].owner_id != item.owner_id
                 or {item.provider, others[0].provider} != policy.BRIEFING):

@@ -1,0 +1,197 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, FileText, Search, ShieldCheck } from "lucide-react";
+import { useToast } from "@/context/toast-context";
+import { accountError } from "@/lib/api/account";
+import { connections, type Catalog, type Grant } from "@/lib/api/connections";
+import { searchDocuments, saveAccess, revokeAccess, renderExcerpt, type SearchResults } from "@/lib/api/document-search";
+import type { DocumentResponse } from "@/lib/api/types";
+import { AgentAccess, schedule } from "../connections/agent-access";
+
+type Props = { docs: DocumentResponse[]; close: () => void };
+
+function eligible(doc: DocumentResponse) {
+  return doc.status === "stored" && doc.size_bytes !== null && doc.size_bytes <= 128 * 1024 && /\.(md|txt)$/i.test(doc.name);
+}
+
+function Highlight({ text, query }: { text: string; query: string }) {
+  const literal = query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.split(new RegExp(`(${literal})`, "iu")).map((part, index) =>
+    index % 2 ? <mark key={index} className="rounded bg-amber-200/70 text-inherit dark:bg-amber-500/30">{part}</mark> : part
+  );
+}
+
+export function DocumentSearch({ docs, close }: Props) {
+  const { toast, confirm } = useToast();
+  const [catalog, setCatalog] = useState<Catalog | null>();
+  const [revision, setRevision] = useState(0);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
+  const [agentId, setAgentId] = useState("");
+  const [results, setResults] = useState<SearchResults>();
+  const [offset, setOffset] = useState(0);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const active = useRef<AbortController | null>(null);
+  const choices = docs.filter(eligible);
+  const visible = choices.filter(doc => doc.name.toLowerCase().includes(filter.trim().toLowerCase()));
+  const names = new Map(docs.map(doc => [doc.id, doc.name]));
+  const grants = catalog?.grants.filter(g => g.provider === "uploads") ?? [];
+  const agent = catalog?.agents.find(a => a.id === agentId);
+  const grant = grants.find(g => g.agent_id === agentId);
+
+  useEffect(() => {
+    const request = new AbortController();
+    connections.list(request.signal)
+      .then(data => { if (!request.signal.aborted) setCatalog(data); })
+      .catch(() => { if (!request.signal.aborted) setCatalog(null); });
+    return () => request.abort();
+  }, [revision]);
+
+  useEffect(() => () => active.current?.abort(), []);
+
+  function clearResults() {
+    setResults(undefined);
+    setError("");
+    setOffset(0);
+  }
+
+  function edit(item: Grant) {
+    const ids = item.resources.map(ref => ref.split("/")[0]);
+    const available = ids.filter(id => choices.some(doc => doc.id === id));
+    setAgentId(item.agent_id);
+    setSelected(available);
+    setFilter("");
+    clearResults();
+    if (ids.length !== available.length) setError("Some files are unavailable. Review your selection before replacing access.");
+  }
+
+  async function search(page = 0) {
+    const request = new AbortController();
+    active.current = request;
+    setBusy(true);
+    setError("");
+    try {
+      const data = await searchDocuments(selected, query.trim(), request.signal, page, results?.resources);
+      if (request.signal.aborted) return;
+      setResults(data);
+      setOffset(page);
+    } catch (err) {
+      if (request.signal.aborted) return;
+      clearResults();
+      setError(accountError(err));
+    } finally {
+      active.current = null;
+      setBusy(false);
+    }
+  }
+
+  async function changeAccess(target: Catalog["agents"][number], revoke: boolean) {
+    if (!revoke && !results) return;
+    const files = selected.map(id => names.get(id) + " (" + id.slice(0, 8) + ")").join(", ");
+    if (!await confirm({
+      title: revoke ? `Revoke document search for ${target.name}?` : `Save document search for ${target.name}?`,
+      message: schedule(target) + ". " + (revoke ? "Schedules and saved answers remain. Future searches will be blocked."
+        : `Manual and scheduled runs can search all lines in these versions. Saved answers may contain excerpts. ${files}.${grant ? " This replaces the previous selection." : ""}`),
+      danger: revoke, confirmText: revoke ? "Revoke access" : "Confirm access",
+    })) return;
+    setBusy(true);
+    try {
+      if (revoke) await revokeAccess(target.id);
+      else if (results) await saveAccess(target.id, results.resources, grant?.version);
+      toast.success(revoke ? "Document search revoked" : "Document search saved");
+      setAgentId("");
+      setCatalog(undefined);
+      setRevision(n => n + 1);
+    } catch (err) {
+      toast.error(accountError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="mx-auto max-w-6xl text-sm space-y-5 wrap-anywhere">
+    <button className="wb-link flex items-center gap-2" onClick={close}><ArrowLeft size={16}/>Documents</button>
+    <div><h1 className="wb-title">Search document contents</h1>
+      <p className="wb-muted mt-2">Find matching lines in your uploads. Share the selected versions with a local agent only when you’re ready.</p>
+    </div>
+    <div className="grid gap-5 items-start lg:grid-cols-[minmax(17rem,0.8fr)_minmax(0,1.6fr)]">
+      <section className="wb-panel p-5 space-y-4 min-w-0">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-semibold">Source files</h2>
+          <span className="text-xs wb-muted">{selected.length} of 8 selected</span>
+        </div>
+        <p className="wb-muted text-xs leading-5">UTF-8 .md and .txt files up to 128 KiB each. The short ID distinguishes duplicate filenames.</p>
+        <input type="search" className="wb-input" aria-label="Filter sources" placeholder="Filter sources" value={filter}
+          onChange={e => setFilter(e.target.value)}/>
+        <div className="max-h-80 overflow-auto rounded-xl border border-[var(--line)]">
+          {!visible.length && <p className="wb-muted p-4">{choices.length ? "No matching files." : "Upload a Markdown or text file to begin."}</p>}
+          {visible.map(doc => {
+            const index = selected.indexOf(doc.id);
+            return <label key={doc.id} className="flex items-center gap-3 cursor-pointer p-3 has-checked:bg-[var(--tint)] border-b last:border-0 border-[var(--line)]">
+              <input className="accent-teal-700 size-4 shrink-0" type="checkbox" checked={index >= 0}
+                disabled={busy || (index < 0 && selected.length >= 8)}
+                onChange={() => { clearResults(); setSelected(index < 0 ? [...selected, doc.id] : selected.filter(id => id !== doc.id)); }}/>
+              <span className="flex-1 min-w-0">{doc.name}<span className="block text-xs font-mono wb-muted">{doc.id.slice(0, 8)}</span></span>
+              {index >= 0 && <strong className="text-[var(--accent)] text-xs">D{index + 1}</strong>}
+            </label>;
+          })}
+        </div>
+        {!!selected.length && <button className="wb-link text-xs" disabled={busy}
+          onClick={() => { setSelected([]); clearResults(); }}>Clear selection</button>}
+      </section>
+      <div className="min-w-0 space-y-5">
+        <section className="wb-panel p-5 space-y-4">
+          <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); if (!busy && selected.length && query.trim()) void search(); }}>
+            <input className="wb-input flex-1 basis-44" type="search" aria-label="Find text" placeholder="Find a word or phrase"
+              value={query} maxLength={120} disabled={busy} onChange={e => { setQuery(e.target.value); clearResults(); }}/>
+            <button className="wb-button wb-primary" type="submit" disabled={busy || !selected.length || !query.trim()}><Search size={16}/>Search</button>
+          </form>
+          {error && <p role="alert" className="text-amber-800 dark:text-amber-300">{error}</p>}
+          <p className="wb-muted text-xs" role="status">{results
+            ? results.hits.length ? `Matching lines ${offset + 1}–${offset + results.hits.length}` : "Insufficient evidence. No matching lines in these files."
+            : "Select files and search for literal text. Capitalization is ignored."}</p>
+          {results?.hits.map(hit => <div key={hit.citation} className="border-t border-[var(--line)] pt-3">
+            <div className="flex gap-2 items-center text-xs mb-2"><FileText size={15} className="shrink-0"/>
+              <span className="font-semibold">{hit.title}</span><code className="text-[var(--accent)]">{hit.citation}</code>
+            </div>
+            <p className="whitespace-pre-wrap leading-6"><Highlight text={renderExcerpt(hit)} query={query}/></p>
+          </div>)}
+          {results && (offset > 0 || results.next_offset !== null) && <div className="flex gap-2">
+            <button className="wb-button" disabled={busy || !offset} onClick={() => search(Math.max(0, offset - 8))}>Previous</button>
+            <button className="wb-button" disabled={busy || results.next_offset === null} onClick={() => search(results.next_offset ?? 0)}>Next</button>
+          </div>}
+        </section>
+        <section className="wb-panel p-5 space-y-4">
+          <h2 className="font-semibold flex items-center gap-2"><ShieldCheck size={18} className="text-[var(--accent)]"/>Agent access</h2>
+          {catalog?.agents.filter(a => grants.some(g => g.agent_id === a.id)).map(a => {
+            const item = grants.find(g => g.agent_id === a.id)!;
+            return <AgentAccess key={item.version} agent={a} grant={item} paused={a.has_tools || catalog.testing}
+              canEdit={!catalog.testing && !a.has_tools} busy={busy} edit={() => edit(item)} revoke={() => changeAccess(a, true)}
+              summary={item.resources.map(ref => {
+                const [id] = ref.split("/");
+                return names.has(id) ? names.get(id) + " (" + id.slice(0, 8) + ")" : "Unavailable file";
+              }).join(" · ")}/>;
+          })}
+          {!catalog || catalog.testing ? <p role="status" className="wb-muted">{catalog === undefined ? "Checking permissions…" :
+            catalog === null ? "Could not load permissions. Reopen Search contents." : "Switch off Gemini testing to grant document search."}</p> : <>
+            <p className="wb-muted text-xs leading-5">Search once to verify file versions. The agent can search every line of the selected files. Use an agent with ordinary tools and other connections off.</p>
+            <div className="flex items-center flex-wrap gap-2">
+              <select aria-label="Agent" className="wb-input flex-1 basis-48" value={agentId} disabled={busy} onChange={e => setAgentId(e.target.value)}>
+                <option value="">Choose an agent</option>
+                {catalog.agents.map(a => {
+                  const taken = catalog.grants.some(g => g.agent_id === a.id && g.provider !== "uploads");
+                  return <option key={a.id} disabled={a.has_tools || taken} value={a.id}>{a.name}{a.has_tools ? " · Tools enabled" : taken ? " · Uses another connection" : ""}</option>;
+                })}
+              </select>
+              <button className="wb-button wb-primary" disabled={busy || !agent || !results} onClick={() => agent && changeAccess(agent, false)}>
+                <Check size={16}/>{grant ? "Replace access" : "Save access"}
+              </button>
+            </div>
+            {agent && <p className="wb-muted text-xs">{schedule(agent)} · Applies to manual and scheduled runs.</p>}
+          </>}
+        </section>
+      </div>
+    </div>
+  </div>;
+}

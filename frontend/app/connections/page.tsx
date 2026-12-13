@@ -89,6 +89,7 @@ export default function ConnectionsPage() {
         <p className="wb-muted mt-2">Choose what each agent can search and read.</p>
       </div>
       <div className="flex flex-wrap gap-2">
+        <Link href="/documents#search" className="wb-button"><BookOpen size={16}/>Document search</Link>
         <Link href="/connections/preview" className="wb-button"><Sunrise size={16}/>Preview briefing</Link>
         <button className="wb-button" onClick={reload} disabled={data === undefined || busy}>
           <RefreshCw size={15}/> Refresh

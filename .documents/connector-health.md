@@ -2,7 +2,7 @@
 
 [Connections](connections.md) · [Backend](backend.md) · [Frontend](frontend.md) · [Roadmap](roadmap.md)
 
-Use **Connections → provider → Agent access → Check access** to verify one agent's saved selection before a run. For local notes, choose a connected folder first. The row shows the permission, next run and time of the last check in your browser's time zone. Check each affected agent separately. For [combined briefings](combined-briefing.md), check each source from its own tab. Two agents using the same account can have different permissions and results.
+Use **Connections → provider → Agent access → Check access** to verify one agent's saved selection before a run. For local notes, choose a connected folder first. For uploaded files, open **Documents → Search contents → Agent access**. The row shows the permission, next run and time of the last check in your browser's time zone. Check each affected agent separately. For [combined briefings](combined-briefing.md), check each source from its own tab. Two agents using the same account can have different permissions and results.
 
 ![A scheduled agent's successful Notion access check using synthetic data](output/playwright/health.png)
 
@@ -24,8 +24,9 @@ Checks leave schedules and permissions intact. Pause a schedule separately if it
 
 ## What each check reads
 
-| Provider | Metadata used |
+| Provider | What the check reads |
 | --- | --- |
+| [Uploaded documents](document-search.md) | Read up to eight local text files and compare their content digests with the approved revisions. A missing or changed version requires selection review. |
 | [Local notes](connections.md) | Verify the approved folder identity and match saved path digests against a bounded directory scan. Note bodies remain unopened. A limited scan can leave some paths unverified. |
 | [Gmail](gmail.md) | Verify the label and, when saved, thread membership using message IDs, thread IDs and labels. An unavailable label also prevents checking its thread. No message bodies or attachments are requested. |
 | [Drive and Docs](drive.md) | Check file identity, trash status, supported type, size and download capability. For folder selections, verify the original parent. No media download or Docs content request runs. |
@@ -39,7 +40,7 @@ Hosted checks contact the provider and can renew credentials. No check invokes a
 
 The owner obtains the grant's `version` from `GET /api/v1/connections`. Send `POST /api/v1/connections/{connection_id}/grants/{agent_id}/check` with the JSON body `{"version":"<grant UUID>"}`. The server determines the provider and resources from the saved grant. There is no provider-specific prefix on this endpoint.
 
-The [route](../backend/app/features/connections/routes.py) returns a private, non-cacheable response. The [health service](../backend/app/features/connections/health.py) checks both owners and the version before reading metadata and again after the request. A missing or foreign grant returns 404. A replaced version returns 409. Changes to inference mode or agent tools suppress the previous result.
+The [route](../backend/app/features/connections/routes.py) returns a private, non-cacheable response. The [health service](../backend/app/features/connections/health.py) checks both owners and the version before checking the selection and again after the request. A missing or foreign grant returns 404. A replaced version returns 409. Changes to inference mode or agent tools suppress the previous result.
 
 A completed check returns `status`, `missing`, `checked_at` and `next_run_at`. Interpret `missing` only for `missing` status. A zero count during a provider failure does not establish access. The [shared UI](../frontend/app/connections/agent-access.tsx) maps these states to actions and discards results when the grant changes. This change needs no schema migration.
 
@@ -54,4 +55,4 @@ Set-Location backend
 uv run python -m unittest test.browser_connections
 ```
 
-The fixture starts Next.js and FastAPI on temporary loopback ports with a disposable SQLite database and scheduler startup disabled. [Playwright](../backend/test/connections.js) redirects browser API traffic to the fixture and blocks other origins. The test evaluates all three [briefing previews](briefing-preview.md) with a scripted model, then grants, checks, narrows and revokes permissions for all six providers. It also checks error handling for a temporary outage, rejected authorization and a missing Notion page at phone width. It confirms a paired grant, checks that changing scope requires confirmation again and verifies that Calendar still works after GitHub revocation. It checks the mobile Calendar and GitHub pickers and both kinds of saved links. The fixture uses synthetic accounts and simulated providers. Live consent and model output quality remain separate checks.
+The fixture starts Next.js and FastAPI on temporary loopback ports with a disposable SQLite database and scheduler startup disabled. [Playwright](../backend/test/connections.js) redirects browser API traffic to the fixture and blocks other origins. The test searches uploaded files, edits and revokes access, and opens a saved reference before and after deletion. It evaluates all three [briefing previews](briefing-preview.md) with a scripted model, then grants, checks, narrows and revokes permissions for all six providers. It also checks error handling for a temporary outage, rejected authorization and a missing Notion page at phone width. It confirms a paired grant, checks that changing scope requires confirmation again and verifies that Calendar still works after GitHub revocation. It checks the mobile Calendar and GitHub pickers and both kinds of saved links. The fixture uses synthetic accounts and simulated providers. Live consent and model output quality remain separate checks.

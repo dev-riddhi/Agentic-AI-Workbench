@@ -81,7 +81,8 @@ export function AgentAccess({ agent, grant, summary, paused, busy, canEdit, edit
       {state && <div className={`flex gap-2 items-start rounded-lg p-3 text-sm ${ok ? "bg-[var(--tint)]" : "bg-amber-500/10"}`}>
         <Icon size={16} className="shrink-0 mt-0.5"/>
         <div>
-          <p>{state === "missing" ? `${report?.missing} of ${grant.resources.length} unavailable. Review the selection and sharing permissions.` : guidance[state]}</p>
+          <p>{grant.provider === "uploads" && ok ? "Selection available. Verified the saved file versions."
+            : state === "missing" ? `${report?.missing} of ${grant.resources.length} unavailable. Review the selection and sharing permissions.` : guidance[state]}</p>
           {report && <p className="text-xs wb-muted mt-1">Checked {formatDateTime(report.checked_at)}</p>}
         </div>
       </div>}

@@ -10,6 +10,7 @@ from app.features.connections.drive_routes import router as drive_router
 from app.features.connections.gmail_routes import router as gmail_router
 from app.features.connections.routes import router as connections_router
 from app.features.chat.routes import router as chat_router
+from app.features.documents.search_routes import router as search_router
 from app.features.documents.routes import router as document_router
 from app.features.runtime.routes import router as runtime_router
 from app.features.settings.routes import router as settings_router
@@ -29,6 +30,7 @@ router.include_router(drive_router, tags=["drive"])
 router.include_router(gmail_router, tags=["gmail"])
 router.include_router(connections_router, tags=["connections"])
 router.include_router(chat_router, tags=["chat"])
+router.include_router(search_router, tags=["documents"])
 router.include_router(document_router, tags=["document"])
 router.include_router(ai_model_router, tags=["ai_model"])
 router.include_router(runtime_router, tags=["runtime"])
