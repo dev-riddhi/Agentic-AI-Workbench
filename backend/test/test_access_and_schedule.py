@@ -31,7 +31,9 @@ from main import app
 
 class TemporaryDatabase(unittest.TestCase):
     def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # Windows runners can expose TEMP through a short (8.3) path. Approve the
+        # canonical fixture directory, just as operators do for local notes.
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve(strict=True)
         self.engine = create_engine(f"sqlite:///{self.root / 'test.db'}")
         self.addCleanup(self.engine.dispose)
         self.sessions = sessionmaker(self.engine, autoflush=False)

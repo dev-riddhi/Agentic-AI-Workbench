@@ -18,7 +18,7 @@ Start with the [commands in the README](../README.md#focused-verification). Use 
 
 - **Installation** — Check the lockfile and the package manager version. Update the corresponding lock in the same change as a dependency. Keep `uv sync --locked` and `npm ci` in CI.
 - **Migration** — From `backend` run `uv run --no-sync python -m unittest -v test.ci.migrations` after syncing. The fixtures create temporary SQLite databases and check legacy data, rollback and reopening. Leave your working database alone.
-- **Backend** — Rerun an individual failure by replacing `test.ci.regression` with its module, class or test name. For example, `uv run --no-sync python -m unittest -v test.test_pdf_search` exercises extraction and page references.
+- **Backend** — Rerun an individual failure by replacing `test.ci.regression` with its module, class or test name. For example, `uv run --no-sync python -m unittest -v test.test_pdf_search` exercises extraction and page references. On Windows, keep fixture paths fully resolved. The [temporary workspace](../backend/test/test_access_and_schedule.py) expands short directory names before approving the notes folder. The [connection tests](../backend/test/test_connections.py) check folder approval and alias length separately.
 - **Browser** — Check that Chrome is installed, the console was built with `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api/v1` or its localhost equivalent, and the locked CLI exists under `frontend/node_modules/.bin`. Run the browser fixture from `backend`. It launches temporary loopback servers, redirects browser API requests to the disposable fixture and closes the session after the test. No sign-in to real accounts is needed.
 
 ## Extend the checks
