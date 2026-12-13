@@ -45,12 +45,16 @@ class Access:
     resource_count: int = 0
 
     def tools(self):
-        return [
-            dict(name=name, description=description + (
-                f" Use thread_id {self.thread}." if name == "gmail_get_thread" else ""
-            ), parameters=schema.model_json_schema())
-            for name, (description, schema) in TOOLS.items() if name in self.actions
-        ]
+        return tool_specs(self.actions, self.thread)
+
+
+def tool_specs(actions: tuple[str, ...], thread: str | None = None):
+    return [
+        dict(name=name, description=description + (
+            f" Use thread_id {thread}." if name == "gmail_get_thread" else ""
+        ), parameters=schema.model_json_schema())
+        for name, (description, schema) in TOOLS.items() if name in actions
+    ]
 
 
 def _grants(db: Session, owner: UUID, agent: UUID):
