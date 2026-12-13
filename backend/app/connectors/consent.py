@@ -5,6 +5,9 @@ from threading import Lock
 import time
 from uuid import UUID
 
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import StaleDataError
+
 from database.models import Connection
 
 
@@ -78,3 +81,30 @@ def consume(item: Connection, session: UUID, ticket: str) -> Consent:
             or flow.provider != item.provider or flow.owner != item.owner_id or flow.session != session):
         raise Unavailable("Consent expired or session changed. Start again.")
     return flow
+
+
+_refresh_lock = Lock()
+
+
+def rotate(db: Session, item: Connection, rejected: str, *, credentials, renew, revoke) -> str:
+    # Persist the new token pair independently of the caller's grant and run.
+    # A concurrent request in this process may already have renewed the pair.
+    with _refresh_lock, Session(db.get_bind()) as renewal:
+        current = renewal.get(Connection, item.id)
+        if current is None:
+            raise Unavailable("Account disconnected.")
+        data = credentials(current)
+        if data["access"] != rejected:
+            return data["access"]
+        access = renew(current, data)
+        try:
+            renewal.commit()
+        except StaleDataError:
+            # Disconnect removed this account while the provider issued a new pair.
+            renewal.rollback()
+            try:
+                revoke(access)
+            except Unavailable:
+                pass
+            raise Unavailable("Account disconnected.") from None
+        return access

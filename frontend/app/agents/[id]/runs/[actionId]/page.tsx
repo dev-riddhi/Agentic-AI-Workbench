@@ -35,6 +35,16 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
           {run.prompt && <div><h2 className="font-semibold mb-2">Request</h2><p className="whitespace-pre-wrap leading-6">{run.prompt}</p></div>}
           <div><h2 className="font-semibold mb-2">{run.status === "completed" ? "Result" : "Outcome"}</h2>
             <p className="whitespace-pre-wrap leading-6">{run.final_output || "No response recorded."}</p></div>
+          {!!run.github_sources?.length && <section>
+            <h2 className="font-semibold mb-2">GitHub issues and pull requests</h2>
+            {run.github_sources.map(({ repository, number, kind, updated }) =>
+              <a key={`${repository}/${number}/${updated}`} target="_blank" rel="noopener noreferrer"
+                className="wb-link block py-1" href={`https://github.com/${repository}/${kind === "pull" ? "pull" : "issues"}/${number}`}>
+                {repository}#{number} · {kind === "pull" ? "Pull request" : "Issue"} ↗
+                <span className="wb-muted text-xs block">Updated {new Date(updated).toLocaleString()}</span>
+              </a>)}
+            <p className="wb-muted text-xs mt-2">Links open current items. The digest includes metadata even when descriptions are disabled.</p>
+          </section>}
           {!!run.calendar_sources?.length && <section>
             <h2 className="font-semibold mb-2">Google Calendar events</h2>
             {run.calendar_sources.map(({ citation, eid }) => <a key={citation + eid} target="_blank" rel="noopener noreferrer"

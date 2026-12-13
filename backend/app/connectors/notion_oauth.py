@@ -1,14 +1,12 @@
 """Notion OAuth and bounded HTTPS transport. No secrets are sent to the console."""
 import json
 import os
-from threading import Lock
 from urllib.parse import urlencode
 from uuid import UUID
 
 from cryptography.fernet import Fernet, InvalidToken
 import httpx
 from sqlalchemy.orm import Session
-from sqlalchemy.orm.exc import StaleDataError
 
 from app.connectors import consent
 from app.connectors.consent import Missing, Unavailable
@@ -16,7 +14,6 @@ from database.models import Connection
 
 API = "https://api.notion.com/v1"
 VERSION = "2026-12-01"
-_refresh_lock = Lock()
 
 
 class Unauthorized(consent.Reauthorize):
@@ -119,31 +116,16 @@ def finish(item: Connection, session: UUID, ticket: str):
     _store(item, result)
 
 
+def _renew(item, data):
+    result = request("POST", "/oauth/token", json=dict(
+        grant_type="refresh_token", refresh_token=data["refresh"],
+    ))
+    _store(item, result, data)
+    return result["access_token"]
+
+
 def rotate(db: Session, item: Connection, rejected: str) -> str:
-    # Persist the new token pair independently of the caller's grant and run.
-    # A concurrent request in this process may already have renewed the pair.
-    with _refresh_lock, Session(db.get_bind()) as renewal:
-        current = renewal.get(Connection, item.id)
-        if current is None:
-            raise Unavailable("Notion disconnected.")
-        data = credentials(current)
-        if data["access"] != rejected:
-            return data["access"]
-        result = request("POST", "/oauth/token", json=dict(
-            grant_type="refresh_token", refresh_token=data["refresh"],
-        ))
-        _store(current, result, data)
-        try:
-            renewal.commit()
-        except StaleDataError:
-            # Disconnect removed this account while Notion issued a new pair.
-            renewal.rollback()
-            try:
-                revoke(result["access_token"])
-            except Unavailable:
-                pass
-            raise Unavailable("Notion disconnected.") from None
-        return result["access_token"]
+    return consent.rotate(db, item, rejected, credentials=credentials, renew=_renew, revoke=revoke)
 
 
 def revoke(token: str):

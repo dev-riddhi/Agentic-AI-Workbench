@@ -9,7 +9,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.connectors import calendar, drive, gmail, notion
+from app.connectors import calendar, drive, github, gmail, notion
 from app.connectors.local_notes import Source
 from app.datetime_utils import UTCDateTime
 from database.models import Agent, AgentAction, AgentOutput, AgentTrigger, Runtime
@@ -67,6 +67,7 @@ class RunDetail(Run):
     drive_sources: list[drive.Source]
     notion_sources: list[notion.Source]
     calendar_sources: list[calendar.Source]
+    github_sources: list[github.Source]
     outputs: list[Artifact]
 
 
@@ -142,20 +143,25 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
     drive_sources = []
     notion_sources = []
     calendar_sources = []
+    github_sources = []
+    batches = {"calendar_agenda": ("calendar_sources", calendar.Source, calendar_sources),
+               "github_digest": ("github_sources", github.Source, github_sources),
+               "github_read": ("github_sources", github.Source, github_sources)}
     readers = {"notes_read": (Source, sources), "drive_read": (drive.Source, drive_sources),
                "notion_read": (notion.Source, notion_sources)}
     mail = []
     for call in calls if isinstance(calls, list) else []:
-        if isinstance(call, dict) and call.get("name") == "calendar_agenda":
+        if isinstance(call, dict) and str(call.get("name")) in batches:
+            key, schema, target = batches[call["name"]]
             result = call.get("result")
-            if isinstance(result, dict) and result.get("success") and isinstance(result.get("calendar_sources"), list):
-                for value in result["calendar_sources"]:
+            if isinstance(result, dict) and result.get("success") and isinstance(result.get(key), list):
+                for value in result[key]:
                     try:
-                        source = calendar.Source.model_validate(value)
+                        source = schema.model_validate(value)
                     except ValidationError:
                         continue
-                    if source not in calendar_sources:
-                        calendar_sources.append(source)
+                    if source not in target:
+                        target.append(source)
         if isinstance(call, dict) and call.get("name") == "gmail_get_thread":
             result = call.get("result")
             if isinstance(result, dict) and result.get("success"):
@@ -180,6 +186,6 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
         status=action.status, created_at=action.created_at, execution_id=action.execution_id,
         execution_time_seconds=action.execution_time_seconds, prompt=action.prompt,
         final_output=action.final_output, tools=tools, sources=sources, tool_calls_count=action.tool_calls_count,
-        calendar_sources=calendar_sources, gmail_threads=mail, drive_sources=drive_sources, notion_sources=notion_sources,
+        github_sources=github_sources, calendar_sources=calendar_sources, gmail_threads=mail, drive_sources=drive_sources, notion_sources=notion_sources,
         outputs=db.execute(outputs).mappings().all(),
     )

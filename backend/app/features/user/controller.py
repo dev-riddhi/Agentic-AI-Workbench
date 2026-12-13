@@ -221,17 +221,14 @@ def delete_user_controller(db: Session, user_id: UUID) -> None:
         )
     if user.is_admin:
         raise HTTPException(status_code=409, detail="Cannot remove an administrator here")
-    from app.connectors import consent, google_oauth, notion_oauth
+    from app.connectors import consent
+    from app.connectors.accounts import ACCOUNTS
 
     tokens = []
     for item in user.connections:
-        try:
-            if item.provider in google_oauth.SCOPES:
-                tokens.append((google_oauth, google_oauth.credentials(item)["refresh"]))
-            elif item.provider == "notion":
-                tokens.append((notion_oauth, notion_oauth.credentials(item)["access"]))
-        except consent.Unavailable:
-            pass
+        account = ACCOUNTS.get(item.provider)
+        if account and (token := account.revocation(item)):
+            tokens.append((account.oauth, token))
     model.delete_user(db=db, user=user)
     for oauth, token in tokens:
         try:

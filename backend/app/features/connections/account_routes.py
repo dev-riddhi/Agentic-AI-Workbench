@@ -9,7 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.connectors import consent, google_oauth, notion_oauth
+from app.connectors import consent
+from app.connectors.accounts import ACCOUNTS
 from app.features.connections.routes import Actor, Database, prevent_caching, remove_grant
 from app.features.settings.model import get_is_testing
 from database.models import Connection
@@ -30,8 +31,8 @@ def local_mode(db):
 
 
 def account_router(provider: str):
-    oauth = notion_oauth if provider == "notion" else google_oauth
-    label = {"gmail": "Gmail", "drive": "Drive", "notion": "Notion", "calendar": "Calendar"}[provider]
+    provider_account = ACCOUNTS[provider]
+    oauth = provider_account.oauth
     router = APIRouter(prefix=f"/connections/{provider}", dependencies=[Depends(prevent_caching)])
 
     def account(db: Database, user: Actor):
@@ -52,12 +53,12 @@ def account_router(provider: str):
         try:
             oauth.config(provider)
             if item:
-                name = oauth.credentials(item)["workspace" if provider == "notion" else "email"]
+                name = oauth.credentials(item)[provider_account.display]
             ready = True
         except consent.Unavailable:
             ready = False
         result = dict(configured=ready, id=item.id if item else None)
-        result["workspace" if provider == "notion" else "email"] = name
+        result[provider_account.display] = name
         return result
 
     @router.post("/start")
@@ -80,7 +81,7 @@ def account_router(provider: str):
         if account(db, user):
             raise HTTPException(409, "Account already connected.")
         item = Connection(id=uuid4(), owner_id=user.id, provider=provider,
-                          alias=label, binding="oauth")
+                          alias=provider_account.label, binding="oauth")
         with local_mode(db):
             oauth.finish(item, user._session_id, body.ticket)
         db.add(item)
@@ -97,10 +98,7 @@ def account_router(provider: str):
 
     @router.delete("/{connection_id}")
     def disconnect(item: Current, db: Database):
-        try:
-            token = oauth.credentials(item)["access" if provider == "notion" else "refresh"]
-        except consent.Unavailable:
-            token = None
+        token = provider_account.revocation(item)
         db.delete(item)
         db.commit()
         if token:

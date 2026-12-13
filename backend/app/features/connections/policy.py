@@ -9,11 +9,14 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.connectors import calendar, consent, drive, gmail, google_oauth as oauth, local_notes as notes, notion, notion_oauth
+from app.connectors import calendar, consent, drive, github, gmail, local_notes as notes, notion
+from app.connectors.accounts import ACCOUNTS
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
 
 TOOLS = {
+    "github_digest": ("List recent issue and pull request updates. Start at slot 1 and follow next_slot.", github.Digest),
+    "github_read": ("Read a description using the exact slot, number and updated timestamp from github_digest.", github.Read),
     "calendar_agenda": ("List one local day of selected events. Start at day 0 and follow next_day.", calendar.Agenda),
     "notion_search": ("Find selected Notion pages by title or permitted text. Check next_page.", notion.Search),
     "notion_read": ("Read selected Notion text using the page_id, edited and line from search.", notion.Read),
@@ -52,8 +55,7 @@ def _current(db: Session, owner: UUID, agent: UUID):
         select(Connection, AgentGrant).join(AgentGrant).join(Agent)
         .where(Agent.id == agent, Agent.owner_id == owner, ~Agent.agent_tools.any(),
                Connection.owner_id == owner,
-               Connection.provider.in_([notes.PROVIDER, gmail.PROVIDER, drive.PROVIDER,
-                                        notion.PROVIDER, calendar.PROVIDER]))
+               Connection.provider.in_([notes.PROVIDER, *ACCOUNTS]))
     ).first()
 
 
@@ -64,18 +66,19 @@ def snapshot(db: Session, owner: UUID, agent: UUID, execution: UUID) -> Access |
     connection, grant = row
     thread = None
     try:
-        if connection.provider == calendar.PROVIDER:
-            oauth.credentials(connection)
+        if connection.provider in ACCOUNTS:
+            ACCOUNTS[connection.provider].oauth.credentials(connection)
+        if connection.provider == github.PROVIDER:
+            github.Selection.parse(grant.resources)
+            allowed = {"github_digest", "github_read"}
+        elif connection.provider == calendar.PROVIDER:
             calendar.Selection.parse(grant.resources)
             allowed = {"calendar_agenda"}
         elif connection.provider == notion.PROVIDER:
-            notion_oauth.credentials(connection)
             allowed = {"notion_search", "notion_read"}
         elif connection.provider == drive.PROVIDER:
-            oauth.credentials(connection)
             allowed = {"drive_search", "drive_read"}
         elif connection.provider == gmail.PROVIDER:
-            oauth.credentials(connection)
             allowed = {"gmail_search"}
             if len(grant.resources) == 2 and re.fullmatch(gmail.ID, grant.resources[1]):
                 thread = grant.resources[1]
@@ -125,6 +128,15 @@ def _notion(db, connection, grant, request):
     raise consent.Unavailable("Notion page outside the current selection.")
 
 
+def _recheck(db: Session, access: Access):
+    # Access may have changed during a provider request.
+    db.expire_all()
+    current = _current(db, access.owner, access.agent)
+    if (not current or current[0].id != access.connection or current[0].provider != access.provider
+            or current[1].version != access.version or get_is_testing(db)):
+        raise consent.Unavailable("Connection access changed during the request.")
+
+
 def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
     try:
         row = _current(db, access.owner, access.agent)
@@ -138,7 +150,12 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
             raise notes.Unavailable
         request = TOOLS[name][1].model_validate(arguments)
         if connection.provider != notes.PROVIDER:
-            if connection.provider == calendar.PROVIDER:
+            if connection.provider == github.PROVIDER:
+                selection = github.Selection.parse(grant.resources)
+                result = github.Projects(db, connection).execute(
+                    selection, request, access.started_at, recheck=lambda: _recheck(db, access)
+                )
+            elif connection.provider == calendar.PROVIDER:
                 selection = calendar.Selection.parse(grant.resources)
                 result = calendar.Schedule(db, connection).agenda(selection, request, access.started_at)
             elif connection.provider == notion.PROVIDER:
@@ -147,11 +164,7 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
                 result = _drive(db, connection, grant, request)
             else:
                 result = _mail(db, connection, grant.resources, request)
-            # Access may have been revoked during the network request.
-            db.expire_all()
-            current = _current(db, access.owner, access.agent)
-            if not current or current[1].version != access.version or get_is_testing(db):
-                raise consent.Unavailable("Connection access changed during the request.")
+            _recheck(db, access)
             return dict(success=True, **result)
         root, _ = notes.resolve(access.owner, connection.alias, connection.binding)
         files, limited = notes.scan(root, connection.id)
@@ -175,6 +188,8 @@ def audit(output: dict, access: Access | None) -> dict:
     result = {"success": output.get("success", False)}
     if access:
         result.update(connection_id=str(access.connection), execution_id=str(access.execution))
+    if "github_sources" in output:
+        result["github_sources"] = output["github_sources"]
     if "calendar_sources" in output:
         result["calendar_sources"] = output["calendar_sources"]
     if "source" in output:
