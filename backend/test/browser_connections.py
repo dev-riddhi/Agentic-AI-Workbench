@@ -16,6 +16,8 @@ from cryptography.fernet import Fernet
 import uvicorn
 
 from app.connectors import consent, github_oauth, google_oauth, notion_oauth
+from app.runtime.recovery import recover_on_startup
+from database.models.agent import ScheduleClaim
 from database.models import Agent, AgentAction, AgentGrant, AgentTrigger, Connection
 from main import app
 from test.test_access_and_schedule import WorkspaceFixture
@@ -73,6 +75,8 @@ class BrowserConnections(WorkspaceFixture):
                          next_run_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=1),
                          instructions="Summarize"))
             db.flush()
+            db.add(ScheduleClaim(agent_id=agent_id, execution_id=uuid4(),
+                                 scheduled_for=datetime(2026, 3, 7, 11, 15)))
             search_id = uuid4()
             self.search_path = f"/agents/{agent_id}/runs/{search_id}"
             search = dict(name="documents_search", result=dict(success=True,
@@ -108,6 +112,8 @@ class BrowserConnections(WorkspaceFixture):
                              "calendar": "calendar-refresh"}[provider]
                     item.encrypted_credentials = google_oauth.seal(item, "team@example.com", token)
                 db.add(item)
+
+        recover_on_startup()
 
     def test_permissions(self):
         frontend = Path(__file__).resolve().parents[2] / "frontend"

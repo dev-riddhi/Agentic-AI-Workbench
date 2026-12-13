@@ -16,6 +16,8 @@ export interface Run {
 }
 
 export interface RunDetail extends Run {
+  reviewed_at: string | null;
+  next_run_at: string | null;
   run_context: RunContext | null;
   execution_id: string | null;
   prompt: string | null;
@@ -48,9 +50,15 @@ export interface Dashboard {
     last_run: Run | null;
   }[];
   recent: Run[];
+  review: Run[];
+  review_count: number;
 }
 
 export const pageSize = 10;
+
+export async function reviewRun(run: RunDetail) {
+  return (await apiClient.post<RunDetail>(`/agents/${run.agent_id}/actions/${run.id}/review`, { acknowledge: true })).data;
+}
 
 export async function getDashboard(search: string, group: string, page: number, signal: AbortSignal) {
   const response = await apiClient.get<Dashboard>("/agents/dashboard", {

@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
+from app.runtime.recovery import held
 from app.runtime.schedule_parser import following_run
 from database.models import Agent, AgentTrigger, User
 from database.models.agent import ScheduleClaim
@@ -26,6 +27,7 @@ def due_occurrences(db: Session, now: datetime, limit: int = 32) -> list[Occurre
         .where(
             Agent.trigger.in_([AgentTrigger.ONETIME, AgentTrigger.SCHEDULE]),
             Agent.next_run_at <= now,
+            ~held(Agent.id),
         )
         .order_by(Agent.next_run_at, Agent.id)
         .limit(limit)
@@ -45,6 +47,7 @@ def claim(db: Session, item: Occurrence, now: datetime, execution_id: UUID) -> b
             Agent.schedule == item.schedule,
             Agent.trigger == item.trigger,
             Agent.trigger != AgentTrigger.MANUAL,
+            ~held(Agent.id),
         )
         .values(next_run_at=following_run(item.schedule, item.due, now))
     )

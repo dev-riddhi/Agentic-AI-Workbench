@@ -178,6 +178,7 @@ def get_agent_runtime_status(db: Session, owner_id: UUID) -> AgentRuntimeStatusR
         running=st["running"],
         scheduler_alive=st["scheduler_alive"],
         loop_interval_seconds=st["loop_interval_seconds"],
+        capacity=st["capacity"],
         active_agents_count=len(active_agents),
         active_agents=active_agents,
     )

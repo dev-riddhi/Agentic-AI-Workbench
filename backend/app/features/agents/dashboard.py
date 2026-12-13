@@ -13,6 +13,7 @@ from app.connectors import calendar, drive, github, gmail, notion, uploads
 from app.connectors.local_notes import Source
 from app.datetime_utils import UTCDateTime
 from app.runtime.run_history import RunContext
+from app.runtime.recovery import PENDING
 from database.models import Agent, AgentAction, AgentOutput, AgentTrigger, Runtime
 
 
@@ -49,6 +50,8 @@ class Dashboard(BaseModel):
     days: list[Day]
     agents: list[AgentRow]
     recent: list[Run]
+    review_count: int
+    review: list[Run]
 
 
 class Artifact(BaseModel):
@@ -58,6 +61,8 @@ class Artifact(BaseModel):
 
 
 class RunDetail(Run):
+    reviewed_at: UTCDateTime | None
+    next_run_at: UTCDateTime | None
     run_context: RunContext | None
     execution_id: str | None
     prompt: str | None
@@ -129,7 +134,13 @@ def dashboard(db: Session, owner: UUID, search: str, group: str, skip: int, limi
         select(Agent.id.label("agent_id"), Agent.name, *columns).join(AgentAction)
         .where(mine).order_by(*order).limit(5)
     )
+    review = (
+        select(Agent.id.label("agent_id"), Agent.name, *columns).join(AgentAction)
+        .where(mine, *PENDING).order_by(AgentAction.created_at, AgentAction.id).limit(5)
+    )
+    review_count = db.scalar(select(func.count()).select_from(Agent).join(AgentAction).where(mine, *PENDING))
     return Dashboard(total=total, running=running, scheduled=pending, matched=matched,
+                     review_count=review_count, review=db.execute(review).mappings().all(),
                      days=list(days.values()), agents=agents, recent=db.execute(recent).mappings().all())
 
 
@@ -188,6 +199,7 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
     )
     return RunDetail(
         id=action.id, agent_id=agent_id, name=action.agent_name or action.agent.name,
+        reviewed_at=action.reviewed_at, next_run_at=action.agent.next_run_at,
         run_context=action.run_context, status=action.status, created_at=action.created_at, execution_id=action.execution_id,
         execution_time_seconds=action.execution_time_seconds, prompt=action.prompt,
         final_output=action.final_output, tools=tools, sources=sources, tool_calls_count=action.tool_calls_count,

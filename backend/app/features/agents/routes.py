@@ -1,7 +1,10 @@
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.features.agents import controller
@@ -20,7 +23,8 @@ from app.features.agents.schemas import (
 )
 from app.features.user.controller import get_current_user
 from database.database import get_db
-from database.models import Agent, User
+from app.runtime.recovery import PENDING
+from database.models import Agent, AgentAction, User
 
 router = APIRouter(prefix="/agents", dependencies=[Depends(get_current_user)])
 
@@ -102,6 +106,26 @@ def get_dashboard(
 
 @router.get("/{id}/actions/{action_id}", response_model=RunDetail)
 def get_run(action_id: UUID, id: UUID = Depends(owned_agent), db: Session = Depends(get_db)):
+    return run_detail(db, id, action_id)
+
+
+class Review(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    acknowledge: bool
+
+
+@router.post("/{id}/actions/{action_id}/review", response_model=RunDetail)
+def review_interruption(action_id: UUID, body: Review, id: UUID = Depends(owned_agent),
+                        db: Session = Depends(get_db)):
+    """Release only this hold. The original schedule claim remains consumed."""
+    if not body.acknowledge:
+        raise HTTPException(422, "Confirm that you checked the interrupted run.")
+    result = db.execute(update(AgentAction).where(
+        AgentAction.id == action_id, AgentAction.agent_id == id, *PENDING,
+    ).values(reviewed_at=datetime.now(timezone.utc)))
+    if result.rowcount != 1:
+        raise HTTPException(409, "No pending review for this run. Refresh the page.")
+    db.commit()
     return run_detail(db, id, action_id)
 
 

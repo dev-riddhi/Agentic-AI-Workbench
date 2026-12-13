@@ -4,14 +4,15 @@ import logging
 import mimetypes
 import re
 from typing import Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.datetime_utils import UTCDateTime
 from app.runtime.schedule_dispatch import Occurrence
-from database.models import AgentAction, AgentOutput, AgentTrigger
+from database.models import AgentAction, AgentOutput, AgentTrigger, Runtime
 
 logger = logging.getLogger(__name__)
 SAVE_ERRORS = {
@@ -125,5 +126,9 @@ def save_run(db: Session, action: AgentAction, pending: dict, calls: list[dict],
              file_path=output.file_path, file_size=output.file_size)
         for output in outputs
     ]
+    # A crash leaves either the running marker or the committed result.
+    db.execute(delete(Runtime).where(
+        Runtime.id == UUID(action.execution_id), Runtime.agent_id == action.agent_id,
+    ))
     db.commit()
     return status, saved

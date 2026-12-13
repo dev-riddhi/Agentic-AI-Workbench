@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.router import router
 from app.runtime.agent_runtime import agent_runtime
+from app.runtime.recovery import recover_on_startup, runtime_owner
 from database.database import init_db
 
 logging.basicConfig(level=logging.INFO)
@@ -14,12 +15,14 @@ logging.basicConfig(level=logging.INFO)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
-    agent_runtime.start()
-    try:
-        yield
-    finally:
-        await to_thread(agent_runtime.stop)
+    with runtime_owner():
+        init_db()
+        recover_on_startup()
+        agent_runtime.startup()
+        try:
+            yield
+        finally:
+            await to_thread(agent_runtime.shutdown)
 
 
 app = FastAPI(lifespan=lifespan)

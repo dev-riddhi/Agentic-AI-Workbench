@@ -164,8 +164,9 @@ def run_agent_controller(
     exec_result = agent_runtime.execute_agent(
         agent_id=agent.id, initial_prompt=run_in.prompt, print_to_terminal=False
     )
-    if exec_result.get("status") == "busy":
-        raise HTTPException(status_code=409, detail="Agent already running")
+    refusal = {"busy": 409, "review_required": 409, "capacity": 429, "registration_failed": 503}
+    if exec_result.get("status") in refusal:
+        raise HTTPException(status_code=refusal[exec_result["status"]], detail=exec_result["error"])
     if "execution_id" not in exec_result:
         raise HTTPException(status_code=404, detail="Agent not found")
 
@@ -212,7 +213,8 @@ def run_agent_stream_controller(
                 cancel_event=cancel_event,
             )
             if "execution_id" not in result:
-                on_event({"type": "error", "error": result.get("error", "Agent not found")})
+                on_event({"type": "error", "status": result.get("status", "failed"),
+                          "error": result.get("error", "Agent not found")})
         except Exception:
             logger.exception("Error in streaming agent worker for %s", agent_id)
             on_event({"type": "error", "error": "Agent execution failed."})

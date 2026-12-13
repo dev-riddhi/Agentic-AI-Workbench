@@ -67,6 +67,7 @@ class AgentRuntimeStatusResponse(BaseModel):
     running: bool
     scheduler_alive: bool
     loop_interval_seconds: int = 60
+    capacity: int
     active_agents_count: int
     active_agents: list[ActiveAgentRuntimeItem] = []
 
