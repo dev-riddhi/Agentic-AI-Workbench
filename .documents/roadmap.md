@@ -2,7 +2,7 @@
 
 [Review and release criteria](review.md) · [Backend](backend.md) · [Frontend](frontend.md)
 
-This is a proposal. The first PR covers the review and selected runtime fixes. It does not connect external accounts or enable new actions.
+This roadmap separates the [access and scheduling changes](access-and-scheduling.md) from proposed product work. External account connections remain planned.
 
 ## Product direction
 
@@ -23,7 +23,7 @@ Apply policy at the API and worker boundary. Back local-only deployments with ne
 
 ### 1. Make status trustworthy
 
-- Replace static network and index badges throughout login, sidebar, chat, console and Documents. Show model name, provider, scheduler state and last update. Only show transferred bytes when measured. Keep a neutral unknown state when the API fails.
+- Replace static network and index badges in chat, the remaining console views and Documents. Show model name, provider, scheduler state and last update. Only show transferred bytes when measured. Keep a neutral unknown state when the API fails.
 - In Documents, use `Stored`, `Extracting`, `Searchable` and `Failed` only as corresponding operations become real. Initially show filename, measured size, upload time, linked agents and a preview. Remove simulated chunk totals. Explain whether a file can be read automatically.
 - In the builder, load supported capabilities from the server. Group by read, write and external action. Mark account requirements and unavailable tools. Show a preview of the next three occurrences with the explicit timezone. Disable unsupported limits or mark them as planned.
 - Use the existing zinc surfaces and Geist typography. Reserve cyan for primary actions, emerald for confirmed success, amber for attention and red for destructive actions or failure. Give each state a text label and icon. Remove persistent animation from idle states.
@@ -118,9 +118,8 @@ sequenceDiagram
 
 ## Suggested PR sequence
 
-1. Review, local launch defaults, scheduler lifecycle, run outcomes and output handling (this PR).
-2. Identity, ownership, session hardening and authorization tests. Establish a tracked migration baseline before schema changes.
-3. Durable dispatch, consistent run control, provider checks and bounded execution. Add clock, restart and duplicate-delivery tests.
-4. Accurate UI states, responsive navigation, run history and shared API contracts. Clear lint errors and add browser tests.
-5. Connections and local notes. Validate the handover workflow offline.
-6. Opt-in Gmail read pilot after provider review. Expand one provider or write action per reviewable PR.
+1. [Initial review and runtime fixes](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/1) merged. This covered loopback launch defaults, scheduler lifecycle, run outcomes and output handling.
+2. [Access and scheduling](access-and-scheduling.md) is ready for review. It covers role and ownership checks, session rotation, migrations, UTC dispatch claims, cancellation and model selection tests.
+3. Next, surface the actual provider and run state in the console. Cover role changes, disconnected streams and cancellation in browser tests. Remove remaining static assurances and lint failures. Reconcile interrupted claims with history and enforce global execution budgets before enabling unattended integrations.
+4. Add Connections and local notes. Validate the handover workflow offline, including per-agent grants, file selection, citations and revocation.
+5. Pilot Gmail reads after provider review and explicit consent. Expand one provider or write action per reviewable PR.

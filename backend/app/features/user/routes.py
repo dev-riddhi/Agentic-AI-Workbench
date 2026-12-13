@@ -59,6 +59,7 @@ def get_current_user_profile(
 def create_user(
     user_in: UserCreate,
     db: Session = Depends(get_db),
+    admin: User = Depends(controller.require_admin),
 ):
     return controller.create_user_controller(db=db, user_in=user_in)
 
@@ -68,6 +69,7 @@ def get_users(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
+    admin: User = Depends(controller.require_admin),
 ):
     return controller.get_users_controller(db=db, skip=skip, limit=limit)
 
@@ -76,6 +78,7 @@ def get_users(
 def get_user(
     user_id: UUID,
     db: Session = Depends(get_db),
+    admin: User = Depends(controller.require_admin),
 ):
     return controller.get_user_by_id_controller(db=db, user_id=user_id)
 
@@ -86,6 +89,7 @@ def update_user(
     user_id: UUID,
     user_in: UserUpdate,
     db: Session = Depends(get_db),
+    admin: User = Depends(controller.require_admin),
 ):
     return controller.update_user_controller(db=db, user_id=user_id, user_in=user_in)
 
@@ -94,5 +98,6 @@ def update_user(
 def delete_user(
     user_id: UUID,
     db: Session = Depends(get_db),
+    admin: User = Depends(controller.require_admin),
 ):
     controller.delete_user_controller(db=db, user_id=user_id)

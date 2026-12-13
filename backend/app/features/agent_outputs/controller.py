@@ -26,6 +26,7 @@ def _resolve_output_file_path(file_path: str | None) -> Path | None:
 
 def list_outputs_controller(
     db: Session,
+    owner_id: UUID,
     skip: int = 0,
     limit: int = 100,
     agent_id: UUID | None = None,
@@ -34,6 +35,7 @@ def list_outputs_controller(
 ) -> Sequence[AgentOutput]:
     return model.get_agent_outputs(
         db=db,
+        owner_id=owner_id,
         skip=skip,
         limit=limit,
         agent_id=agent_id,

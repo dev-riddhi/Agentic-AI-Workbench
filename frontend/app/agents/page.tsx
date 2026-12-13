@@ -125,8 +125,8 @@ export default function AgentListPage() {
       // Tab filter
       const isRunning = agent.is_running || runningAgentIds.has(agent.id);
       if (activeTab === "running" && !isRunning) return false;
-      if (activeTab === "scheduled" && agent.trigger !== "schedule") return false;
-      if (activeTab === "manual" && agent.trigger === "schedule") return false;
+      if (activeTab === "scheduled" && agent.trigger === "manual") return false;
+      if (activeTab === "manual" && agent.trigger !== "manual") return false;
 
       // Search query
       if (!search.trim()) return true;
@@ -141,7 +141,7 @@ export default function AgentListPage() {
   }, [agents, runningAgentIds, activeTab, search]);
 
   const runningCount = agents.filter((a) => a.is_running || runningAgentIds.has(a.id)).length;
-  const scheduledCount = agents.filter((a) => a.trigger === "schedule").length;
+  const scheduledCount = agents.filter((a) => a.trigger !== "manual").length;
 
   return (
     <div className="space-y-6 pb-12">
@@ -369,6 +369,14 @@ export default function AgentListPage() {
                         </span>
                       )}
                     </div>
+
+                    {agent.trigger !== "manual" && (
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        {agent.next_run_at
+                          ? "Next run " + new Date(agent.next_run_at).toUTCString()
+                          : "No upcoming run. Save a future schedule to activate."}
+                      </p>
+                    )}
 
                     {/* Assigned Tools Badges */}
                     <div className="flex flex-wrap items-center gap-1.5">

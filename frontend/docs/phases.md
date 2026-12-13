@@ -1,3 +1,5 @@
+> Historical design plan. See the [current console guide](../../.documents/frontend.md) for implemented behavior.
+
 # Frontend Implementation Phases & Milestones — Sovereign Agentic AI Workbench
 
 This document breaks down the complete frontend modernization and enhancement into structured, sequential phases. Each phase is broken into granular semi-tasks, measurable targets, prerequisites, and deliverables.
@@ -68,10 +70,10 @@ Create a secure, reassuring operator sign-in experience and an intuitive navigat
 - [x] **2.1 Login Experience (`app/auth/login/page.tsx`)**:
   - Centerpiece glass card over subtle animated grid background with electric cyan button.
   - Form validation with error shake effect and clear backend message banners.
-  - Default operator hint auto-fill matching seeded admin (`admin@example.com` / `Password123!`).
-  - Security footer: `Loopback: 127.0.0.1:8000`, `Egress: 0.0 KB (Air-Gapped Verified)`.
+  - Sign in with an account created by an administrator. No shared password is provided.
+  - Display sign-in guidance without a network status claim.
 - [x] **2.2 Sidebar Navigation Shell (`components/layout/sidebar.tsx`)**:
-  - Persistent air-gapped status pill in footer showing glowing green heartbeat.
+  - Display the verified account role in the sidebar.
   - Active route highlight with glowing cyan indicator bar and specular highlight.
   - Collapsible mode (compact icon mode vs expanded mode) with persistence.
   - Mobile drawer slide-over with operator session quick menu.

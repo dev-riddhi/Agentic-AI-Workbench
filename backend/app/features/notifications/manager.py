@@ -23,8 +23,8 @@ class NotificationManager:
 
     def __init__(self, max_history: int = 100):
         self._max_history = max_history
-        self._history: deque[dict[str, Any]] = deque(maxlen=max_history)
-        self._subscribers: set[queue.Queue] = set()
+        self._history: deque[tuple[UUID | None, dict[str, Any]]] = deque(maxlen=max_history)
+        self._subscribers: dict[queue.Queue, UUID | None] = {}
         self._lock = threading.Lock()
 
     def publish(
@@ -33,6 +33,7 @@ class NotificationManager:
         title: str = "System Notification",
         type: str = "info",
         metadata: dict[str, Any] | None = None,
+        owner_id: UUID | None = None,
     ) -> dict[str, Any]:
         """Publishes a notification to DB, active SSE subscribers, and in-memory cache."""
         # Normalize notification type
@@ -58,6 +59,7 @@ class NotificationManager:
             with SessionLocal() as db:
                 db_notif = Notification(
                     id=item_id,
+                    owner_id=owner_id,
                     title=safe_title,
                     message=safe_message,
                     type=resolved_type,
@@ -81,11 +83,13 @@ class NotificationManager:
             "timestamp": now_utc.isoformat(),
         }
 
-        # 3. Broadcast to all active SSE subscribers
+        # 3. Deliver only to the signed-in owner
         with self._lock:
-            self._history.appendleft(notification_item)
+            self._history.appendleft((owner_id, notification_item))
             dead_subscribers = []
-            for q in self._subscribers:
+            for q, recipient in self._subscribers.items():
+                if recipient != owner_id:
+                    continue
                 try:
                     q.put_nowait(notification_item)
                 except queue.Full:
@@ -95,38 +99,31 @@ class NotificationManager:
                     dead_subscribers.append(q)
 
             for dead in dead_subscribers:
-                self._subscribers.discard(dead)
-
-        logger.info(
-            "Published [%s] notification: '%s' - '%s' (DB Persisted, Subscribers: %d)",
-            resolved_type.upper(),
-            notification_item["title"],
-            notification_item["message"][:60],
-            len(self._subscribers),
-        )
+                self._subscribers.pop(dead, None)
 
         return notification_item
 
-    def subscribe(self) -> queue.Queue:
+    def subscribe(self, owner_id: UUID | None = None) -> queue.Queue:
         """Registers and returns a thread-safe Queue for a subscriber to receive live notifications."""
         q: queue.Queue = queue.Queue(maxsize=100)
         with self._lock:
-            self._subscribers.add(q)
+            self._subscribers[q] = owner_id
         logger.debug("New notification subscriber connected. Total: %d", len(self._subscribers))
         return q
 
     def unsubscribe(self, q: queue.Queue) -> None:
         """Unregisters a subscriber Queue."""
         with self._lock:
-            self._subscribers.discard(q)
+            self._subscribers.pop(q, None)
         logger.debug("Notification subscriber disconnected. Remaining: %d", len(self._subscribers))
 
-    def get_recent(self, limit: int = 50) -> list[dict[str, Any]]:
+    def get_recent(self, limit: int = 50, owner_id: UUID | None = None) -> list[dict[str, Any]]:
         """Returns recent notifications from the database (falling back to memory if DB error)."""
         try:
             with SessionLocal() as db:
                 rows = (
                     db.query(Notification)
+                    .filter_by(owner_id=owner_id)
                     .order_by(Notification.created_at.desc())
                     .limit(limit)
                     .all()
@@ -150,9 +147,9 @@ class NotificationManager:
         except Exception as exc:
             logger.warning("Failed to query notifications from DB, falling back to memory: %s", exc)
             with self._lock:
-                return list(self._history)[:limit]
+                return [item for owner, item in self._history if owner == owner_id][:limit]
 
-    def mark_read(self, notification_id: str | UUID) -> bool:
+    def mark_read(self, notification_id: str | UUID, owner_id: UUID | None = None) -> bool:
         """Marks a single notification as read in database and memory."""
         str_id = str(notification_id)
         found = False
@@ -161,7 +158,7 @@ class NotificationManager:
         try:
             target_uuid = UUID(str_id) if isinstance(notification_id, str) else notification_id
             with SessionLocal() as db:
-                row = db.query(Notification).filter(Notification.id == target_uuid).first()
+                row = db.query(Notification).filter_by(id=target_uuid, owner_id=owner_id).first()
                 if row:
                     row.read = True
                     db.commit()
@@ -171,21 +168,21 @@ class NotificationManager:
 
         # Update in memory
         with self._lock:
-            for item in self._history:
-                if item.get("id") == str_id:
+            for owner, item in self._history:
+                if owner == owner_id and item.get("id") == str_id:
                     item["read"] = True
                     found = True
 
         return found
 
-    def mark_all_read(self) -> int:
+    def mark_all_read(self, owner_id: UUID | None = None) -> int:
         """Marks all notifications as read in database and memory."""
         count = 0
         try:
             with SessionLocal() as db:
                 count = (
                     db.query(Notification)
-                    .filter(Notification.read == False)  # noqa: E712
+                    .filter_by(owner_id=owner_id, read=False)
                     .update({"read": True})
                 )
                 db.commit()
@@ -193,22 +190,23 @@ class NotificationManager:
             logger.warning("Error marking all notifications as read in DB: %s", exc)
 
         with self._lock:
-            for item in self._history:
-                item["read"] = True
+            for owner, item in self._history:
+                if owner == owner_id:
+                    item["read"] = True
 
         return count
 
-    def clear(self) -> None:
+    def clear(self, owner_id: UUID | None = None) -> None:
         """Clears all notification history from database and memory."""
         try:
             with SessionLocal() as db:
-                db.query(Notification).delete()
+                db.query(Notification).filter_by(owner_id=owner_id).delete()
                 db.commit()
         except Exception as exc:
             logger.warning("Error clearing notifications from DB: %s", exc)
 
         with self._lock:
-            self._history.clear()
+            self._history = deque((row for row in self._history if row[0] != owner_id), maxlen=self._max_history)
 
 
 # Global singleton instance

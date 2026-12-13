@@ -37,9 +37,9 @@ RootLayout
 
 [client.ts](../frontend/lib/api/client.ts) uses `NEXT_PUBLIC_API_URL` or `http://localhost:8000/api/v1`. Include the API prefix. A public frontend variable is visible to the browser. Keep provider credentials on the server.
 
-1. [Auth context](../frontend/context/auth-context.tsx) initializes from browser storage, checks the current profile and manages login and logout. Tokens and the profile are currently in local storage.
-2. Axios attaches the bearer token, clears JSON content headers for multipart bodies and has a 30-second default timeout. Concurrent 401 responses can wait on one token refresh. Login and refresh calls skip that interceptor. The shell listens for refresh activity.
-3. [Agent streaming](../frontend/lib/api/agents.ts), [chat streaming](../frontend/lib/api/chat.ts) and [notifications](../frontend/context/notification-context.tsx) use native fetch. They have separate authentication, reconnect and cancellation behavior. Axios refresh logic does not run for these streams.
+1. [Auth context](../frontend/context/auth-context.tsx) initializes from browser storage, checks the current profile and manages login and logout. Tokens remain in local storage. Protected pages wait for a verified profile. Model Hub, Runtime, Operations, system settings and the directory require an administrator. Operators see their own profile in Settings.
+2. Axios attaches the bearer token, clears JSON content headers for multipart bodies and has a 30-second default timeout. Concurrent 401 responses can wait on one token refresh. Login, logout and refresh calls skip that interceptor. The shell listens for refresh activity.
+3. [Agent streaming](../frontend/lib/api/agents.ts) and [chat streaming](../frontend/lib/api/chat.ts) use native fetch. They have separate authentication, reconnect and cancellation behavior. Axios refresh logic does not run for these streams.
 4. The API modules under [lib/api](../frontend/lib/api) use handwritten [TypeScript types](../frontend/lib/api/types.ts). Compare each changed response against FastAPI OpenAPI and actual stream frames. The stream payloads need explicit tests beyond OpenAPI.
 
 ### Event handling
@@ -48,7 +48,7 @@ RootLayout
 | --- | --- | --- |
 | Agent | POST a prompt. Decode UTF-8 across reads and parse newline-separated `data:` frames. Use the execution ID from `agent_started` and the terminal result. Render tool calls and outputs as they arrive | `error` is a terminal failure or interruption. `[DONE]` closes the transport. Stopping aborts the request and requests cancellation. Check action history before starting again |
 | Chat | POST a message. Append `token` values and reconcile on `done` with the saved conversation | Reload after interruption to see whether partial text was stored. Concurrent turns lack a durable client request ID |
-| Notifications | Load recent entries and open a long-lived GET stream. Merge events and show toasts. Cleanup aborts the stream and clears reconnect timers | A disconnect can leave a gap. Reconcile with persisted history. Per-account subscriptions are a roadmap item |
+| Notifications | [Account notifications](../frontend/context/notification-context.tsx) subscribe using the Axios fetch adapter, load history and deduplicate live events. Signing out unmounts the subscription | Each reconnect rechecks credentials and reloads up to 50 recent entries |
 
 ## Development checks
 

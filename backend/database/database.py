@@ -27,7 +27,15 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db() -> None:
-    """Ensures all registered tables exist in the database."""
-    from database.models.base import Base
-    import database.models  # noqa: F401
-    Base.metadata.create_all(bind=engine)
+    """Bring new and legacy installations to the same tracked SQLite schema."""
+    from pathlib import Path
+
+    from alembic import command
+    from alembic.config import Config
+
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    with engine.begin() as connection:
+        # SQLite otherwise defers BEGIN until DML, leaving partial DDL on failure.
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")

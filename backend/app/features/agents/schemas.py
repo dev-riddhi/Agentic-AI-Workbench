@@ -132,7 +132,8 @@ class AgentResponse(BaseModel):
     created_at: UTCDateTime
     updated_at: UTCDateTime
     tools: list[ToolResponse] = []
-    documents: list[DocumentResponse] = []
+    next_run_at: UTCDateTime | None = None
+    documents: list[DocumentResponse] = Field(default_factory=list, validation_alias="owned_documents")
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -1,6 +1,6 @@
 # Agentic AI Workbench - Backend
 
-FastAPI backend providing autonomous agent orchestration, local GGUF model management via Hugging Face and binary upload, 19 autonomous function-calling tools, direct model chat with SSE streaming, native `llama.cpp` runtime supervision, RAG document knowledge base, token-based authentication with refresh rotation, and system recovery.
+FastAPI backend providing autonomous agent orchestration, local GGUF model management via Hugging Face and binary upload, 15 registered tools, direct model chat with SSE streaming, native `llama.cpp` runtime supervision, document storage, token-based authentication with refresh rotation, and system recovery.
 
 ---
 
@@ -97,22 +97,19 @@ powershell -ExecutionPolicy Bypass -File build_llama.ps1
 
 ---
 
-### 4. Run Database Migrations
-Initialize and update SQLite database (`database/app.db`) to the latest revision:
+### 4. Back up existing installations
+
+Stop the API and follow the [upgrade guide](../.documents/access-and-scheduling.md) before running the seed or starting the API. Both apply the tracked SQLite migrations.
+
+### 5. Seed the database
+
+#### A. Configure the local administrator
+
 ```bash
-uv run alembic upgrade head
+uv run python -m database.seed
 ```
 
----
-
-### 5. Seed the Database
-
-#### A. Seed Default Admin User:
-```bash
-uv run python database/seed.py
-```
-* **Default Email**: `admin@example.com`
-* **Default Password**: `Password123!`
+Enter a private password of at least 12 characters for `admin@example.com`. Running the seed again replaces its password and revokes its sessions.
 
 #### B. (Optional) Seed Starter Models & Knowledge Documents:
 Populate the database with sample model entries and documents:
@@ -125,7 +122,7 @@ uv run python seed_data.py
 ### 6. Start the Backend Server
 Start the development server with auto-reload:
 ```bash
-uv run uvicorn main:app --reload --host 0.0.0.0 --port 8000
+uv run uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Once running, the backend is accessible at:
@@ -137,7 +134,7 @@ Once running, the backend is accessible at:
 All feature routes are grouped under the `/api/v1` prefix:
 * `/api/v1/users/` (Auth, Login, Token Refresh, Me & User Directory)
 * `/api/v1/agents/` (Agent CRUD, Execution, Stop, and Auto-Restart State)
-* `/api/v1/documents/` (Knowledge Base, Document Uploads, and RAG Ingestion)
+* `/api/v1/documents/` (Document uploads and metadata)
 * `/api/v1/models/` (Local GGUF Models, Binary Upload with `GGUFReader`, Hugging Face Downloader)
 * `/api/v1/chat/` (Direct Model Chat Sessions, SSE Real-Time Streaming, Tool Execution Loop)
 * `/api/v1/runtime/` (Agent Worker Pool & `llama-server` Process Supervisor)
@@ -151,7 +148,7 @@ The backend runs out of the box with sensible defaults, but you can configure th
 
 | Variable | Description | Default |
 |---|---|---|
-| `JWT_SECRET_KEY` | Secret key used to sign and verify JWT access tokens | `agentic-workbench-secret-key-change-in-production` |
+| `JWT_SECRET_KEY` | Secret key used to sign and verify JWT access tokens | Random per process. Supply at least 32 bytes for a stable key |
 | `JWT_ALGORITHM` | Encryption algorithm for JWT tokens | `HS256` |
 | `UPLOAD_DIR` | Local disk folder for uploaded knowledge documents | `uploads` |
 | `AI_MODELS_DIR` | Local disk folder for downloaded / uploaded GGUF models | `models` |

@@ -2,6 +2,8 @@
 
 13 December 2026 · Baseline `3bddbd7` · [Backend map](backend.md) · [Console map](frontend.md) · [Design and connector plan](roadmap.md)
 
+**Historical baseline.** This report describes the original review. See [access and scheduling](access-and-scheduling.md) for changes since that review, upgrade instructions and outstanding limitations.
+
 ## Decision
 
 **Keep the first deployment to one trusted workstation and use non-sensitive data.** The product already connects a useful workflow from local model installation through agent execution to downloadable results. The next milestone should make one run reproducible, attributable to its operator and safe to repeat. Defer access to real mailboxes, unattended external writes and shared installations until the release criteria below pass.

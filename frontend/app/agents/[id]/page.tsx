@@ -1305,7 +1305,7 @@ export default function AgentWorkspacePage({
                   type="text"
                   value={configSchedule}
                   onChange={(e) => setConfigSchedule(e.target.value)}
-                  placeholder={configTrigger === 'schedule' ? 'e.g. Every 1 day at 09:00' : 'e.g. Once on 2026-09-10 at 09:00'}
+                  placeholder={configTrigger === 'schedule' ? 'Every 1 day at 09:00 (UTC)' : 'Once on YYYY-MM-DD at HH:mm (UTC)'}
                   className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 font-mono focus:outline-none focus:border-cyan-500"
                 />
               </div>

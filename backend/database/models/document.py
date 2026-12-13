@@ -14,6 +14,8 @@ from .base import Base
 class Document(Base):
     __tablename__ = "documents"
 
+    owner_id: Mapped[UUID | None] = mapped_column(Uuid, index=True)
+
     id: Mapped[UUID] = mapped_column(
         Uuid,
         primary_key=True,

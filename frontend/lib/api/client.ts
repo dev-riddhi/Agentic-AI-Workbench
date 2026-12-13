@@ -59,6 +59,7 @@ apiClient.interceptors.response.use(
     // Don't intercept refresh or login calls
     if (
       originalRequest?.url?.includes('/users/login') ||
+      originalRequest?.url?.includes('/users/logout') ||
       originalRequest?.url?.includes('/users/refresh')
     ) {
       return Promise.reject(error);
@@ -103,13 +104,15 @@ apiClient.interceptors.response.use(
           refresh_token: refreshToken,
         });
 
+        if (localStorage.getItem('refresh_token') !== refreshToken) {
+          throw new Error('Session changed during refresh');
+        }
         const { access_token, refresh_token: newRefreshToken } = response.data;
         localStorage.setItem('access_token', access_token);
         if (newRefreshToken) {
           localStorage.setItem('refresh_token', newRefreshToken);
         }
 
-        apiClient.defaults.headers.common.Authorization = `Bearer ${access_token}`;
         if (originalRequest.headers) {
           originalRequest.headers.Authorization = `Bearer ${access_token}`;
         }
@@ -118,6 +121,7 @@ apiClient.interceptors.response.use(
         return apiClient(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError as AxiosError, null);
+        if (localStorage.getItem('refresh_token') !== refreshToken) return Promise.reject(refreshError);
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
         if (window.location.pathname !== '/auth/login') {

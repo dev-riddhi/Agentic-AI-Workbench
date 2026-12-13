@@ -144,25 +144,6 @@ export default function NewAgentPage() {
     return models.find((m) => m.id === modelId) || null;
   }, [models, modelId]);
 
-  // Dynamic Cron Expression Translation
-  const cronExpression = useMemo(() => {
-    if (trigger !== 'schedule') return null;
-    const [hourStr, minStr] = scheduleTime.split(':');
-    const h = parseInt(hourStr || '9', 10);
-    const m = parseInt(minStr || '0', 10);
-
-    if (scheduleUnit === 'hour') {
-      return `0 */${scheduleInterval} * * *`;
-    }
-    if (scheduleUnit === 'day') {
-      return `${m} ${h} */${scheduleInterval} * *`;
-    }
-    if (scheduleUnit === 'week') {
-      return `${m} ${h} * * 1`; // Mondays
-    }
-    return `${m} ${h} * * *`;
-  }, [trigger, scheduleInterval, scheduleUnit, scheduleTime]);
-
   const scheduleHumanSummary = useMemo(() => {
     if (trigger === 'manual') return 'Executes purely on operator dispatch';
     if (trigger === 'onetime') return `Single execution on ${onetimeDate} at ${onetimeTime} UTC`;
@@ -554,13 +535,8 @@ export default function NewAgentPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-2">
                     <Clock className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-                    Recurring Cadence Controls
+                    First run at the next selected time (UTC)
                   </span>
-                  {cronExpression && (
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-cyan-700 dark:text-cyan-400 shadow-2xs">
-                      Cron: {cronExpression}
-                    </span>
-                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-700 dark:text-zinc-300">
@@ -568,8 +544,9 @@ export default function NewAgentPage() {
                   <input
                     type="number"
                     min={1}
+                    max={365}
                     value={scheduleInterval}
-                    onChange={(e) => setScheduleInterval(Math.max(1, parseInt(e.target.value) || 1))}
+                    onChange={(e) => setScheduleInterval(Math.min(365, Math.max(1, parseInt(e.target.value) || 1)))}
                     className="w-16 px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 text-center font-mono focus:outline-none focus:border-cyan-500"
                   />
                   <select

@@ -1,4 +1,5 @@
 import os
+from app.tools.file.file_security import get_upload_dir
 import shutil
 from uuid import UUID, uuid4
 
@@ -9,11 +10,7 @@ from sqlalchemy.orm import Session
 from app.features.documents import model
 from database.models import Document
 
-UPLOAD_DIR = os.getenv("UPLOAD_DIR", "uploads")
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-
-
-def upload_document_controller(db: Session, file: UploadFile) -> Document:
+def upload_document_controller(db: Session, owner_id: UUID, file: UploadFile) -> Document:
     if not file.filename:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -23,7 +20,7 @@ def upload_document_controller(db: Session, file: UploadFile) -> Document:
     safe_filename = os.path.basename(file.filename)
     unique_prefix = uuid4().hex
     stored_filename = f"{unique_prefix}_{safe_filename}"
-    file_path = os.path.join(UPLOAD_DIR, stored_filename)
+    file_path = str(get_upload_dir(owner_id) / stored_filename)
 
     try:
         with open(file_path, "wb") as buffer:
@@ -38,6 +35,7 @@ def upload_document_controller(db: Session, file: UploadFile) -> Document:
 
     return model.create_document(
         db=db,
+        owner_id=owner_id,
         name=safe_filename,
         file_path=file_path,
         mime_type=file.content_type,
@@ -45,15 +43,15 @@ def upload_document_controller(db: Session, file: UploadFile) -> Document:
 
 
 def get_documents_controller(
-    db: Session,
+    db: Session, owner_id: UUID,
     skip: int = 0,
     limit: int = 100,
 ) -> list[Document]:
-    return model.get_documents(db=db, skip=skip, limit=limit)
+    return model.get_documents(db=db, owner_id=owner_id, skip=skip, limit=limit)
 
 
-def get_document_by_id_controller(db: Session, doc_id: UUID) -> Document:
-    document = model.get_document_by_id(db=db, doc_id=doc_id)
+def get_document_by_id_controller(db: Session, owner_id: UUID, doc_id: UUID) -> Document:
+    document = model.get_document_by_id(db=db, owner_id=owner_id, doc_id=doc_id)
     if not document:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -62,8 +60,8 @@ def get_document_by_id_controller(db: Session, doc_id: UUID) -> Document:
     return document
 
 
-def download_document_controller(db: Session, doc_id: UUID) -> FileResponse:
-    document = model.get_document_by_id(db=db, doc_id=doc_id)
+def download_document_controller(db: Session, owner_id: UUID, doc_id: UUID) -> FileResponse:
+    document = model.get_document_by_id(db=db, owner_id=owner_id, doc_id=doc_id)
     if not document:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -83,8 +81,8 @@ def download_document_controller(db: Session, doc_id: UUID) -> FileResponse:
     )
 
 
-def delete_document_controller(db: Session, doc_id: UUID) -> None:
-    document = model.get_document_by_id(db=db, doc_id=doc_id)
+def delete_document_controller(db: Session, owner_id: UUID, doc_id: UUID) -> None:
+    document = model.get_document_by_id(db=db, owner_id=owner_id, doc_id=doc_id)
     if not document:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

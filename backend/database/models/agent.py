@@ -71,6 +71,8 @@ class Agent(Base):
         nullable=False,
     )
 
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+
     schedule: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
@@ -136,15 +138,17 @@ class Agent(Base):
         back_populates="agent",
         cascade="all, delete-orphan",
         order_by="AgentAction.created_at.desc()",
-        lazy="selectin",
     )
     outputs = relationship(
         "AgentOutput",
         back_populates="agent",
         cascade="all, delete-orphan",
         order_by="AgentOutput.created_at.desc()",
-        lazy="selectin",
     )
+
+    @property
+    def owned_documents(self):
+        return [doc for doc in self.documents if doc.owner_id == self.owner_id]
 
     @property
     def tools(self) -> list[str]:
@@ -164,3 +168,12 @@ class Agent(Base):
             return False
         return any(r.status == "running" for r in instances)
 
+
+class ScheduleClaim(Base):
+    """A committed dispatch decision survives worker restarts and agent edits."""
+
+    __tablename__ = "schedule_claims"
+
+    agent_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    scheduled_for: Mapped[datetime] = mapped_column(DateTime, primary_key=True)
+    execution_id: Mapped[UUID] = mapped_column(Uuid, unique=True)

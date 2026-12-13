@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from database.models.agent_output import AgentOutput
+from database.models import Agent, AgentOutput
 
 
 def create_agent_output(
@@ -43,6 +43,7 @@ def create_agent_output(
 
 def get_agent_outputs(
     db: Session,
+    owner_id: UUID | None = None,
     skip: int = 0,
     limit: int = 100,
     agent_id: UUID | None = None,
@@ -50,6 +51,8 @@ def get_agent_outputs(
     search: str | None = None,
 ) -> Sequence[AgentOutput]:
     query = select(AgentOutput)
+    if owner_id is not None:
+        query = query.join(Agent).where(Agent.owner_id == owner_id)
 
     if agent_id:
         query = query.where(AgentOutput.agent_id == agent_id)
