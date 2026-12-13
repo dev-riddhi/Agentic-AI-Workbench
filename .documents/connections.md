@@ -2,7 +2,7 @@
 
 [Backend](backend.md) · [Console](frontend.md) · [Roadmap](roadmap.md)
 
-An operator can give a local agent a short list of Markdown and plain text files. The agent can find titles or read excerpts and cite specific lines. The source stays in its original folder. A separate connection is needed for each approved folder. Local notes use no background index, sync job or external account. [Gmail](gmail.md) is a separate optional provider.
+An operator can give a local agent a short list of Markdown and plain text files. The agent can find titles or read excerpts and cite specific lines. The source stays in its original folder. A separate connection is needed for each approved folder. Local notes use no background index, sync job or external account. [Gmail](gmail.md) and [Drive and Docs](drive.md) are separate optional providers.
 
 ![Selecting two notes for a scheduled agent in the disposable workspace](output/playwright/connections.png)
 
@@ -53,4 +53,4 @@ The [adapter](../backend/app/connectors/local_notes.py) bounds each scan to 2,04
 
 Run the [focused checks](../README.md#focused-verification). The [connector suite](../backend/test/test_connections.py) uses disposable SQLite, generated accounts and a scripted model in the real runtime. It checks isolation, title-only access, Unicode, repeated names, empty and invalid files, stale revisions, selection changes, bounded reads, deletion, switching mode, revoked grants between turns and citation history. Browser checks used a production frontend and synthetic data, including a seeded citation. Validate the prompt with your chosen GGUF before scheduling a workflow.
 
-See the [Gmail pilot](gmail.md) for Google consent, credential storage and provider limits. Use separate agents for notes and mail. No send or draft operation is included.
+See the [Gmail pilot](gmail.md) for Google consent, credential storage and provider limits. Use separate agents for notes, mail and Drive. No send or draft operation is included.

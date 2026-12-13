@@ -8,11 +8,13 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.connectors import gmail, google_oauth as oauth, local_notes as notes
+from app.connectors import drive, gmail, google_oauth as oauth, local_notes as notes
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
 
 TOOLS = {
+    "drive_search": ("Find selected Drive files by title and, with read permission, by text. Check next_page.", drive.Search),
+    "drive_read": ("Read selected Drive text with the exact file_id, version and line from search.", drive.Read),
     "gmail_search": ("List recent thread subjects and senders in the granted label.", gmail.Search),
     "gmail_get_thread": ("Read recent plain text messages from the selected thread.", gmail.Read),
     "notes_search": ("Find granted notes by title. With read permission also search text.", notes.Search),
@@ -44,7 +46,7 @@ def _current(db: Session, owner: UUID, agent: UUID):
     return db.execute(
         select(Connection, AgentGrant).join(AgentGrant).join(Agent)
         .where(Agent.id == agent, Agent.owner_id == owner, ~Agent.agent_tools.any(),
-               Connection.owner_id == owner, Connection.provider.in_([notes.PROVIDER, gmail.PROVIDER]))
+               Connection.owner_id == owner, Connection.provider.in_([notes.PROVIDER, gmail.PROVIDER, drive.PROVIDER]))
     ).first()
 
 
@@ -55,7 +57,10 @@ def snapshot(db: Session, owner: UUID, agent: UUID, execution: UUID) -> Access |
     connection, grant = row
     thread = None
     try:
-        if connection.provider == gmail.PROVIDER:
+        if connection.provider == drive.PROVIDER:
+            oauth.credentials(connection)
+            allowed = {"drive_search", "drive_read"}
+        elif connection.provider == gmail.PROVIDER:
             oauth.credentials(connection)
             allowed = {"gmail_search"}
             if len(grant.resources) == 2 and re.fullmatch(gmail.ID, grant.resources[1]):
@@ -80,6 +85,19 @@ def _mail(db, connection, resources, request):
     raise oauth.Unavailable("Only the selected thread is readable.")
 
 
+def _drive(db, connection, grant, request):
+    refs = grant.resources
+    if len(refs) <= drive.MAX_FILES:
+        if isinstance(request, drive.Search):
+            return drive.Drive(db, connection).search(refs, request, "drive_read" in grant.actions)
+        if isinstance(request, drive.Read):
+            for ref in refs:
+                selected = drive.Selection.parse(ref)
+                if selected.file_id == request.file_id:
+                    return drive.Drive(db, connection).read(selected, request)
+    raise oauth.Unavailable("Drive file outside the current selection.")
+
+
 def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
     try:
         row = _current(db, access.owner, access.agent)
@@ -92,13 +110,16 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
                 or not 1 <= len(grant.resources) <= notes.MAX_GRANT):
             raise notes.Unavailable
         request = TOOLS[name][1].model_validate(arguments)
-        if connection.provider == gmail.PROVIDER:
-            result = _mail(db, connection, grant.resources, request)
+        if connection.provider in oauth.SCOPES:
+            if connection.provider == drive.PROVIDER:
+                result = _drive(db, connection, grant, request)
+            else:
+                result = _mail(db, connection, grant.resources, request)
             # Access may have been revoked during the network request.
             db.expire_all()
             current = _current(db, access.owner, access.agent)
             if not current or current[1].version != access.version or get_is_testing(db):
-                raise oauth.Unavailable("Gmail access changed during the request.")
+                raise oauth.Unavailable("Connection access changed during the request.")
             return dict(success=True, **result)
         root, _ = notes.resolve(access.owner, connection.alias, connection.binding)
         files, limited = notes.scan(root, connection.id)
@@ -127,7 +148,7 @@ def audit(output: dict, access: Access | None) -> dict:
     if "thread_id" in output:
         result["thread_id"] = output["thread_id"]
     if "matches" in output:
-        result["matches"] = [item.get("thread_id") or item.get("note_id") for item in output["matches"]]
+        result["matches"] = [item.get("file_id") or item.get("thread_id") or item.get("note_id") for item in output["matches"]]
     if not result["success"]:
         result["error"] = "Connector request denied or unavailable."
     return result

@@ -1,15 +1,24 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Mail, Folder, FolderPlus, NotebookText, RefreshCw, ShieldCheck } from "lucide-react";
+import { HardDrive, Mail, Folder, FolderPlus, NotebookText, RefreshCw, ShieldCheck } from "lucide-react";
 import { connections, type Catalog } from "@/lib/api/connections";
 import { useToast } from "@/context/toast-context";
-import { gmail, mailError } from "@/lib/api/gmail";
+import { gmail } from "@/lib/api/gmail";
+import { drive } from "@/lib/api/drive";
+import { googleError } from "@/lib/api/google";
+import { DrivePanel } from "./drive-panel";
 import { GmailPanel } from "./gmail-panel";
 import { FolderAccess } from "./folder-access";
 
+const tabs = [
+  { id: "notes", label: "Local notes", icon: NotebookText },
+  { id: "gmail", label: "Gmail", icon: Mail },
+  { id: "drive", label: "Drive & Docs", icon: HardDrive },
+] as const;
+
 export default function ConnectionsPage() {
-  const [mail, setMail] = useState(false);
+  const [tab, setTab] = useState<typeof tabs[number]["id"]>("notes");
   const [version, setVersion] = useState(0);
   const [selected, setSelected] = useState("");
   const [data, setData] = useState<Catalog | null>();
@@ -21,17 +30,19 @@ export default function ConnectionsPage() {
     connections.list(request.signal)
       .then(async result => {
         if (request.signal.aborted) return;
-        const ticket = new URLSearchParams(window.location.hash.slice(1)).get("gmail");
+        const fragment = new URLSearchParams(window.location.hash.slice(1));
+        const provider = fragment.has("drive") ? "drive" : "gmail";
+        const ticket = fragment.get(provider);
         if (ticket) {
           history.replaceState(null, "", location.pathname);
-          setMail(true);
+          setTab(provider);
           if (ticket === "denied") toast.warning("Google consent cancelled or expired.");
           else {
             try {
-              await gmail.finish(ticket);
-              toast.success("Gmail connected. No agents have access yet.");
+              await (provider === "drive" ? drive : gmail).finish(ticket);
+              toast.success("Account connected. No agents have access yet.");
             } catch (error) {
-              toast.error(mailError(error));
+              toast.error(googleError(error));
             }
           }
         }
@@ -73,14 +84,14 @@ export default function ConnectionsPage() {
       </button>
     </div>
     {!data || !provider ? <p role="status">{data === undefined ? "Checking connections…" : "Connections unavailable. Try refreshing."}</p> : <>
-      <div className="inline-flex gap-1 rounded-xl p-1 border border-[var(--line)] bg-[var(--surface)]" role="group" aria-label="Provider">
-        {[false, true].map(value => <button key={String(value)} aria-pressed={mail === value} onClick={() => setMail(value)}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg font-medium wb-muted aria-pressed:bg-[var(--tint)] aria-pressed:text-[var(--accent)]">
-          {value ? <><Mail size={16}/> Gmail</> : <><NotebookText size={16}/> Local notes</>}
+      <div className="inline-flex flex-wrap gap-1 rounded-xl p-1 border border-[var(--line)] bg-[var(--surface)]" role="group" aria-label="Provider">
+        {tabs.map(({ id, label, icon: Icon }) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}
+          className="flex items-center gap-2 px-2 sm:px-4 text-xs sm:text-sm py-2 rounded-lg font-medium wb-muted aria-pressed:bg-[var(--tint)] aria-pressed:text-[var(--accent)]">
+          <Icon className="hidden sm:block" size={16}/>{label}
         </button>)}
       </div>
       {data.testing && <p role="status" className="wb-panel p-4">Connection access is paused in Gemini testing mode. Ask an administrator to switch to local inference.</p>}
-      {mail ? <GmailPanel data={data} reload={reload}/> : <div className="grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)] items-start">
+      {tab === "drive" ? <DrivePanel data={data} reload={reload}/> : tab === "gmail" ? <GmailPanel data={data} reload={reload}/> : <div className="grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)] items-start">
         <aside className="wb-panel min-w-0 p-4 space-y-4">
           <div className="flex items-center gap-3">
             <span className="rounded-xl bg-[var(--tint)] text-[var(--accent)] p-2.5"><NotebookText size={21}/></span>

@@ -605,7 +605,7 @@ export default function NewAgentPage() {
                 <div>
                   <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Tool permissions</h2>
                   <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                    Optional. For Gmail or local notes, leave all tools off and grant access in Connections after saving. Web and API tools can send data outside your workspace.
+                    Optional. For Drive, Gmail or local notes, leave all tools off and grant access in Connections after saving. Web and API tools can send data outside your workspace.
                   </p>
                 </div>
               </div>

@@ -35,6 +35,14 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
           {run.prompt && <div><h2 className="font-semibold mb-2">Request</h2><p className="whitespace-pre-wrap leading-6">{run.prompt}</p></div>}
           <div><h2 className="font-semibold mb-2">{run.status === "completed" ? "Result" : "Outcome"}</h2>
             <p className="whitespace-pre-wrap leading-6">{run.final_output || "No response recorded."}</p></div>
+          {!!run.drive_sources?.length && <section>
+            <h2 className="font-semibold mb-2">Drive sources read during this run</h2>
+            {run.drive_sources.map((source, index) => <a key={index} target="_blank" rel="noopener noreferrer"
+              className="wb-link block py-1" href={`https://drive.google.com/open?id=${encodeURIComponent(source.file_id)}`}>
+              {source.title} · Version {source.version} · Lines {source.line_start}–{source.line_end} ↗
+            </a>)}
+            <p className="wb-muted text-xs">Lines refer to extracted text. Drive opens the current version, which may have changed.</p>
+          </section>}
           {!!run.gmail_threads?.length && <section>
             <h2 className="font-semibold mb-2">Gmail threads read during this run</h2>
             {run.gmail_threads.map(thread => <a key={thread} target="_blank" rel="noopener noreferrer"
