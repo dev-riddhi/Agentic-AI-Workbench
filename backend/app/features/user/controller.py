@@ -221,17 +221,17 @@ def delete_user_controller(db: Session, user_id: UUID) -> None:
         )
     if user.is_admin:
         raise HTTPException(status_code=409, detail="Cannot remove an administrator here")
-    from app.connectors import gmail, google_oauth as oauth
+    from app.connectors import google_oauth as oauth
 
-    refresh = None
+    tokens = []
     for item in user.connections:
-        if item.provider == gmail.PROVIDER:
+        if item.provider in oauth.SCOPES:
             try:
-                refresh = oauth.credentials(item)["refresh"]
+                tokens.append(oauth.credentials(item)["refresh"])
             except oauth.Unavailable:
                 pass
     model.delete_user(db=db, user=user)
-    if refresh:
+    for refresh in tokens:
         try:
             oauth.revoke(refresh)
         except oauth.Unavailable:

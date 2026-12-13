@@ -1,11 +1,6 @@
-import { isAxiosError } from "axios";
 import { apiClient } from "./client";
+import { googleAccount } from "./google";
 
-export interface MailStatus {
-  configured: boolean;
-  id: string | null;
-  email: string | null;
-}
 export type Label = { id: string; name: string };
 export interface ThreadPage {
   matches: { thread_id: string; subject: string; sender: string; date: string }[];
@@ -15,19 +10,8 @@ export interface ThreadPage {
 
 const base = "/connections/gmail";
 
-export function mailError(error: unknown) {
-  const detail = isAxiosError(error) && error.response?.data?.detail;
-  return typeof detail === "string" ? detail : "Gmail unavailable. Refresh and try again.";
-}
-
 export const gmail = {
-  async status(signal: AbortSignal) {
-    return (await apiClient.get<MailStatus>(base, { signal })).data;
-  },
-  async start() {
-    return (await apiClient.post<{ url: string }>(base + "/start")).data.url;
-  },
-  finish: (ticket: string) => apiClient.post(base + "/finish", { ticket }),
+  ...googleAccount(base),
   async labels(id: string, signal: AbortSignal) {
     return (await apiClient.get<Label[]>(`${base}/${id}/labels`, { signal })).data;
   },
@@ -36,8 +20,4 @@ export const gmail = {
   },
   save: (id: string, agent: string, label: string, thread_id: string | null) =>
     apiClient.put(`${base}/${id}/grants/${agent}`, { label, thread_id }),
-  revoke: (id: string, agent: string) => apiClient.delete(`${base}/${id}/grants/${agent}`),
-  async disconnect(id: string) {
-    return (await apiClient.delete<{ revoked: boolean }>(`${base}/${id}`)).data;
-  },
 };

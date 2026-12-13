@@ -1,4 +1,5 @@
 import { apiClient } from "./client";
+import type { DriveSource } from "./drive";
 import type { Source } from "./connections";
 import type { AgentTrigger } from "./types";
 
@@ -19,6 +20,7 @@ export interface RunDetail extends Run {
   tools: string[];
   sources: Source[];
   gmail_threads: string[];
+  drive_sources: DriveSource[];
   outputs: { id: string; title: string; output_type: string }[];
 }
 

@@ -9,7 +9,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.connectors import gmail
+from app.connectors import drive, gmail
 from app.connectors.local_notes import Source
 from app.datetime_utils import UTCDateTime
 from database.models import Agent, AgentAction, AgentOutput, AgentTrigger, Runtime
@@ -64,6 +64,7 @@ class RunDetail(Run):
     tools: list[str]
     sources: list[Source]
     gmail_threads: list[str]
+    drive_sources: list[drive.Source]
     outputs: list[Artifact]
 
 
@@ -136,6 +137,7 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
         calls = []
     tools = [str(c.get("name") or c.get("tool") or "Tool") for c in calls if isinstance(c, dict)] if isinstance(calls, list) else []
     sources = []
+    drive_sources = []
     mail = []
     for call in calls if isinstance(calls, list) else []:
         if isinstance(call, dict) and call.get("name") == "gmail_get_thread":
@@ -144,15 +146,17 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
                 thread = result.get("thread_id")
                 if isinstance(thread, str) and re.fullmatch(gmail.ID, thread) and thread not in mail:
                     mail.append(thread)
-        if isinstance(call, dict) and call.get("name") == "notes_read":
+        if isinstance(call, dict) and call.get("name") in ("notes_read", "drive_read"):
             result = call.get("result")
             if isinstance(result, dict) and result.get("success"):
                 try:
-                    source = Source.model_validate(result.get("source"))
+                    schema, target = ((drive.Source, drive_sources) if call["name"] == "drive_read"
+                                      else (Source, sources))
+                    source = schema.model_validate(result.get("source"))
                 except ValidationError:
                     continue
-                if source not in sources:
-                    sources.append(source)
+                if source not in target:
+                    target.append(source)
     outputs = select(AgentOutput.id, AgentOutput.title, AgentOutput.output_type).where(
         AgentOutput.agent_id == agent_id, AgentOutput.action_id == action.id
     )
@@ -161,5 +165,5 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
         status=action.status, created_at=action.created_at, execution_id=action.execution_id,
         execution_time_seconds=action.execution_time_seconds, prompt=action.prompt,
         final_output=action.final_output, tools=tools, sources=sources, tool_calls_count=action.tool_calls_count,
-        gmail_threads=mail, outputs=db.execute(outputs).mappings().all(),
+        gmail_threads=mail, drive_sources=drive_sources, outputs=db.execute(outputs).mappings().all(),
     )
