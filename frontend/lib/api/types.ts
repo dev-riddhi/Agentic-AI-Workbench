@@ -96,6 +96,7 @@ export interface ActiveAgentRuntimeItem {
 }
 
 export interface AgentRuntimeStatus {
+  capacity: number;
   running: boolean;
   scheduler_alive: boolean;
   loop_interval_seconds: number;

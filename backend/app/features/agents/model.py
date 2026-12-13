@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.runtime.schedule_parser import first_run
@@ -283,48 +283,13 @@ def get_running_agents(
     return list(db.scalars(statement).all())
 
 
-def create_runtime_instance(
-    db: Session,
-    agent_id: UUID,
-    status: str = "running",
-    thread_name: str | None = None,
-    configuration: str | None = None,
-) -> Runtime:
-    runtime = Runtime(
-        agent_id=agent_id,
-        status=status,
-        thread_name=thread_name,
-        configuration=configuration,
-        started_at=datetime.utcnow(),
-        last_heartbeat=datetime.utcnow(),
+def update_runtime_heartbeat(db: Session, execution_id: UUID) -> None:
+    db.execute(
+        update(Runtime)
+        .where(Runtime.id == execution_id, Runtime.status == "running")
+        .values(last_heartbeat=datetime.now(timezone.utc))
     )
-    db.add(runtime)
     db.commit()
-    db.refresh(runtime)
-    return runtime
-
-
-def update_runtime_heartbeat(
-    db: Session,
-    agent_id: UUID,
-) -> None:
-    statement = select(Runtime).where(Runtime.agent_id == agent_id, Runtime.status == "running")
-    runtimes = list(db.scalars(statement).all())
-    for r in runtimes:
-        r.last_heartbeat = datetime.utcnow()
-    db.commit()
-
-
-def stop_runtime_instance(
-    db: Session,
-    agent_id: UUID,
-) -> bool:
-    statement = select(Runtime).where(Runtime.agent_id == agent_id)
-    runtimes = list(db.scalars(statement).all())
-    for r in runtimes:
-        db.delete(r)
-    db.commit()
-    return True
 
 
 def get_active_runtimes(

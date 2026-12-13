@@ -6,6 +6,7 @@ def migrations():
     return unittest.defaultTestLoader.loadTestsFromNames([
         "test.test_access_and_schedule.MigrationTests",
         "test.test_run_history.HistoryMigration",
+        "test.test_recovery.RecoveryMigration",
     ])
 
 
@@ -13,6 +14,7 @@ def regression():
     return unittest.defaultTestLoader.loadTestsFromNames([
         "test.test_access_and_schedule.WorkspaceTests",
         "test.test_run_history.RunHistory",
+        "test.test_recovery.Recovery",
         "test.test_run_outcomes",
         "test.test_model_runtime_cli",
         "test.test_connections",

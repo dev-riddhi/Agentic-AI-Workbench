@@ -1681,7 +1681,8 @@ export default function AgentWorkspacePage({
                           <span className="capitalize">{act.status === 'output_failed' ? 'Output save failed' : act.status}</span>
                         </span>
                         <span className="text-xs text-zinc-600 dark:text-zinc-400 font-mono">
-                          {act.tool_calls_count} {act.tool_calls_count === 1 ? 'Tool Call' : 'Tool Calls'}
+                          {act.status === 'interrupted' ? 'Tool history unavailable' :
+                            `${act.tool_calls_count} ${act.tool_calls_count === 1 ? 'Tool Call' : 'Tool Calls'}`}
                         </span>
                         {act.execution_time_seconds !== null && act.execution_time_seconds !== undefined && (
                           <span className="text-xs text-zinc-500 font-mono">

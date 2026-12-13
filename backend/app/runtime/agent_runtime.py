@@ -121,6 +121,9 @@ if callable(reconfigure_err):
         pass
 
 from app.features.agents import model
+from sqlalchemy import select
+from database.models import AgentAction, Runtime
+from app.runtime.recovery import held, reconcile
 from app.runtime.schedule_dispatch import Occurrence, claim, due_occurrences
 from app.runtime.run_history import RunContext, SAVE_ERRORS, save_run
 from app.connectors import uploads
@@ -449,7 +452,10 @@ class AgentRuntime:
         self._scheduler_stop = threading.Event()
         self._thread_lock = threading.Lock()
         self._active_runs: dict[str, tuple[UUID, RuntimeThread]] = {}
-        self._scheduled_slots = threading.BoundedSemaphore(4)
+        self.capacity = 4
+        self._scheduled_slots = threading.BoundedSemaphore(self.capacity)
+        self._drained = threading.Condition(self._thread_lock)
+        self._closing = False
 
     def get_agent_thread_status(self, agent_id: UUID | str) -> dict[str, Any]:
         """Report only active work, including synchronous and scheduled runs."""
@@ -481,6 +487,12 @@ class AgentRuntime:
             active[1].cancel()
             return active[0]
 
+    def startup(self) -> None:
+        """Open admission for a new API lifespan after startup recovery."""
+        with self._thread_lock:
+            self._closing = False
+        self.start()
+
     def start(self) -> bool:
         """Starts the Agent Runtime scheduler thread if not already running."""
         with self._scheduler_lock:
@@ -507,6 +519,16 @@ class AgentRuntime:
                 return not self.runtime_thread.is_alive()
             return True
 
+    def shutdown(self) -> None:
+        """Keep the API ownership lock until workers have relinquished their markers."""
+        with self._thread_lock:
+            self._closing = True
+            for _, worker in self._active_runs.values():
+                worker.cancel()
+        self.stop()
+        with self._drained:
+            self._drained.wait_for(lambda: not self._active_runs)
+
     def is_alive(self) -> bool:
         """Checks if the runtime is marked running and its thread is currently alive."""
         return self.running and self.runtime_thread is not None and self.runtime_thread.is_alive()
@@ -522,6 +544,7 @@ class AgentRuntime:
             "scheduler_alive": scheduler_alive,
             "loop_interval_seconds": 60,
             "active_agents_count": active_count,
+            "capacity": self.capacity,
         }
 
     def _run(self):
@@ -651,35 +674,62 @@ class AgentRuntime:
         cancel_event: threading.Event | None = None,
         occurrence: Occurrence | None = None,
     ) -> dict[str, Any]:
+        try:
+            agent_id = UUID(str(agent_id))
+        except ValueError:
+            return {"success": False, "status": "invalid", "error": "Invalid agent ID"}
         key = str(agent_id)
         execution_id = uuid4()
         cancel_event = cancel_event or threading.Event()
         with self._thread_lock:
             if key in self._active_runs:
                 return {"success": False, "status": "busy", "error": "Agent already running"}
+            if self._closing or len(self._active_runs) >= self.capacity:
+                return {"success": False, "status": "capacity", "error": "Run capacity reached. Try again later."}
             worker = RuntimeThread(
                 agent_id, threading.current_thread(), cancel_event,
                 started_at=datetime.now(timezone.utc), task_prompt=initial_prompt,
             )
             self._active_runs[key] = (execution_id, worker)
         try:
-            if occurrence:
-                with SessionLocal.begin() as db:
+            with SessionLocal.begin() as db:
+                if db.scalar(select(held(agent_id))):
+                    return {"success": False, "status": "review_required",
+                            "error": "Review interrupted runs on the Agents page before starting this agent."}
+                if db.scalar(select(Runtime.id).where(Runtime.agent_id == agent_id, Runtime.status == "running")):
+                    return {"success": False, "status": "busy", "error": "Run unresolved. Check runtime status."}
+                if occurrence:
                     now = datetime.now(timezone.utc).replace(tzinfo=None)
                     if occurrence.agent_id != agent_id or not claim(db, occurrence, now, execution_id):
                         return {"success": False, "status": "skipped"}
-            return self._execute_agent(
-                execution_id, agent_id, initial_prompt, print_to_terminal,
-                custom_model_caller, event_callback, occurrence, cancel_event,
-            )
+            try:
+                result = self._execute_agent(
+                    execution_id, agent_id, initial_prompt, print_to_terminal,
+                    custom_model_caller, event_callback, occurrence, cancel_event,
+                )
+            except Exception:
+                self._recover_worker(execution_id)
+                raise
+            if result.get("status") in {"history_failed", "registration_failed"}:
+                self._recover_worker(execution_id)
+            return result
         finally:
-            with self._thread_lock:
+            with self._drained:
                 self._active_runs.pop(key, None)
+                self._drained.notify_all()
+
+    @staticmethod
+    def _recover_worker(execution_id: UUID):
+        try:
+            with SessionLocal.begin() as db:
+                reconcile(db, execution_id)
+        except Exception:
+            logger.error("Recovery deferred until restart for execution %s", execution_id)
 
     def _execute_agent(
         self,
         execution_id: UUID,
-        agent_id: UUID | str,
+        agent_id: UUID,
         initial_prompt: str | None = None,
         print_to_terminal: bool = True,
         custom_model_caller: Any = None,
@@ -695,13 +745,6 @@ class AgentRuntime:
            back into history until the agent signals completion or limits are reached.
         4. Prints every task and step to terminal in real time.
         """
-        if isinstance(agent_id, str):
-            try:
-                agent_id = UUID(agent_id)
-            except ValueError:
-                logger.error("Invalid agent UUID string: %s", agent_id)
-                return {"success": False, "error": f"Invalid UUID: {agent_id}"}
-
         current_thread_name = threading.current_thread().name
         logger.info("Agent %s executing on thread %s", agent_id, current_thread_name)
 
@@ -822,18 +865,6 @@ class AgentRuntime:
             {"role": "user", "content": initial_message}
         ]
 
-        # 4. Register running instance in runtime table
-        with SessionLocal() as db:
-            try:
-                model.create_runtime_instance(
-                    db=db,
-                    agent_id=agent_id,
-                    status="running",
-                    thread_name=current_thread_name,
-                )
-            except Exception as e:
-                logger.error("Error registering agent %s in runtime table: %s", agent_id, e)
-
         provider_label = f"Google Gemini ({target_model_name})" if is_testing else f"llama.cpp ({target_model_name or 'local'})"
 
         provider = "gemini" if is_testing else "llama.cpp"
@@ -841,6 +872,16 @@ class AgentRuntime:
             provider = "custom"
             provider_label = "Custom caller"
         run_context = RunContext.capture(provider, target_model_name, instructions, occurrence)
+
+        # Persist identity before inference or any tool side effects.
+        try:
+            with SessionLocal.begin() as db:
+                db.add(Runtime(id=execution_id, agent_id=agent_id, status="running",
+                               thread_name=current_thread_name, configuration=run_context.model_dump_json()))
+        except Exception:
+            logger.error("Could not register execution %s", execution_id)
+            return {"success": False, "status": "registration_failed",
+                    "error": "Could not record the run start. Check database availability."}
 
         def _emit_event(ev_data: dict[str, Any]):
             if event_callback is not None:
@@ -882,12 +923,11 @@ class AgentRuntime:
         executed_tool_calls: list[dict[str, Any]] = []
 
         action_id = uuid4()
-        agent_id_uuid = agent_id if isinstance(agent_id, UUID) else UUID(str(agent_id))
         pending_outputs = {}
         ctx_token = current_execution_context.set({
             "pending_outputs": pending_outputs,
             "owner_id": owner_id,
-            "agent_id": agent_id_uuid,
+            "agent_id": agent_id,
             "agent_name": agent_name,
             "execution_id": execution_id_str,
             "action_id": action_id,
@@ -914,7 +954,7 @@ class AgentRuntime:
                 # Update heartbeat in database
                 with SessionLocal() as db:
                     try:
-                        model.update_runtime_heartbeat(db=db, agent_id=agent_id)
+                        model.update_runtime_heartbeat(db=db, execution_id=execution_id)
                     except Exception as e:
                         logger.debug("Failed to update runtime heartbeat for agent %s: %s", agent_id, e)
 
@@ -1099,28 +1139,16 @@ class AgentRuntime:
             logger.exception("Agent execution failed for %s", agent_id)
             final_answer = "Agent execution failed."
         finally:
-            # Deregister or update status in runtime table upon completion
-            with SessionLocal() as db:
-                try:
-                    model.stop_runtime_instance(db=db, agent_id=agent_id)
-                    logger.info("Agent %s runtime record cleared.", agent_id)
-                    if print_to_terminal:
-                        print(f"🧹 [TASK: RUNTIME DEREGISTRATION] Cleared active instance record from database.")
-                except Exception as e:
-                    logger.error("Error clearing runtime record for agent %s: %s", agent_id, e)
-
             if uploads.PROVIDER in providers and run_status == "completed":
                 final_answer = uploads.cited_answer(final_answer, executed_tool_calls)
             if briefing and run_status == "completed":
                 final_answer = f"{final_answer}\n\n{briefing.summary()}"
 
-            from database.models import AgentAction
-
             run_context.execution_status = run_status
             snapshot = run_context.model_dump(mode="json")
             try:
                 action = AgentAction(
-                    id=action_id, agent_id=agent_id_uuid, agent_name=agent_name,
+                    id=action_id, agent_id=agent_id, agent_name=agent_name,
                     execution_id=execution_id_str, run_context=snapshot,
                     prompt=initial_prompt, final_output=final_answer or "Execution concluded.",
                     status=run_status, tool_calls_count=tool_call_count,

@@ -23,6 +23,6 @@ Start with the [commands in the README](../README.md#focused-verification). Use 
 
 ## Extend the checks
 
-Add isolated modules to [test/ci.py](../backend/test/ci.py). Keep the two migration classes separate from the ordinary regression suite. Unrestricted discovery would also include scripts that use local state or real services. Use simulated responses and temporary storage for new CI tests. The [file tool suite](../backend/test/test_all_new_tools.py) runs separately as a script.
+Add isolated modules to [test/ci.py](../backend/test/ci.py). Keep the migration classes separate from the ordinary regression suite. Unrestricted discovery would also include scripts that use local state or real services. Use simulated responses and temporary storage for new CI tests. The [file tool suite](../backend/test/test_all_new_tools.py) runs separately as a script.
 
 When updating an action, verify its release tag and commit, then update the pinned SHA and adjacent version comment together. Keep installation and execution aligned with [uv's GitHub Actions guide](https://docs.astral.sh/uv/guides/integration/github/) and the [Playwright CLI](https://github.com/microsoft/playwright-cli). Check [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) when changing triggers or permissions.

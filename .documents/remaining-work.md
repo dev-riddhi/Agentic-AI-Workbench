@@ -2,7 +2,7 @@
 
 14 December 2026 · [Roadmap](roadmap.md) · [Original review](review.md) · [Verification commands](../README.md#focused-verification)
 
-**Recommended next PR — identify interrupted runs.** Match schedule claims to saved actions by execution ID. Surface unfinished work after restart and show the operator what to check before retrying.
+**Recommended next PR — handle slow or disconnected agent streams.** Bound queued events and make cancellation predictable. Show how to find the saved outcome after a disconnect without repeating the request.
 
 The current target is one trusted workstation using non-sensitive test data. The original review describes an earlier revision. Use the status below for planning. Priorities reflect impact and dependencies, with separate requirements for wider deployment.
 
@@ -10,7 +10,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 | Area | Available now | Boundary |
 | --- | --- | --- |
-| Runtime and access | [Ownership checks, session rotation, UTC schedule claims and cancellation](access-and-scheduling.md) | A durable claim can still be left without a terminal run after interruption. |
+| Runtime and access | [Ownership checks, session rotation, UTC schedule claims and cancellation](access-and-scheduling.md) | [Interrupted runs](run-recovery.md) require owner review. Four agent slots are shared by one API process. Blocking tools can delay shutdown. |
 | Workspace | [Responsive console](workspace-redesign.md), dashboard, run links, source previews and provider status | Older records without execution details remain marked unknown. |
 | Six read-only connectors | [Local notes](connections.md), [Gmail](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [Calendar](calendar.md) and [GitHub](github.md) with per-agent grants and [health checks](connector-health.md) | Scope varies by provider. Gmail covers label searches and selected threads. Live account verification remains separate. |
 | Multiple sources | [Calendar and GitHub briefings](combined-briefing.md) with a [synthetic preview](briefing-preview.md) | This is the supported pair. Combining arbitrary accounts or sources needs explicit policy and coverage tests. |
@@ -22,9 +22,9 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 | Priority | Work | How to demonstrate completion |
 | --- | --- | --- |
-| 1 · Recovery and scale | Reconcile [schedule claims](../backend/app/runtime/schedule_dispatch.py) with terminal actions. Add worker capacity limits, cancellation deadlines and bounded event buffers. | Interrupt a worker after claiming a run. Show the interruption after restart. Two dispatchers cannot repeat the occurrence. Under load, queue or reject excess work and record wait time. Only retry safe, transient reads with limits. |
+| 1 · Streaming reliability | Bound [agent stream](../backend/app/features/agents/controller.py) buffers, set cancellation deadlines for blocking operations and link disconnected clients to saved history by execution ID. | Stall a reader and disconnect mid-run. Measure queue size and cancellation latency. Verify that workers release slots, history records one outcome and reconnecting does not dispatch a second run. |
 | 2 · Chat, files and code quality | Give [chat](../backend/app/features/chat/controller.py) turns stable IDs. Isolate output paths by execution. Validate model files before activation. Separate persistence and dispatch from the runtime loop as these paths gain tests. | Exercise two tabs, repeated prompts, interrupted streams, duplicate filenames, invalid model files and low disk space. Verify recovery without lost turns or overwritten outputs. |
-| 3 · Design and performance | Add a run timeline, interruption and recovery states, source-to-agent navigation and a timezone-aware schedule preview. Measure list and history queries before changing storage. | Check keyboard navigation, focus return, screen-reader status, 200% zoom, both themes and narrow screens. Measure long histories, concurrent runs, memory, latency and database waits. Page large lists on the server. |
+| 3 · Design and performance | Add a run timeline, source-to-agent navigation and a timezone-aware schedule preview. Measure list and history queries before changing storage. | Check keyboard navigation, focus return, screen-reader status, 200% zoom, both themes and narrow screens. Measure long histories, concurrent runs, memory, latency and database waits. Page large lists on the server. |
 
 ## Before use with private data or on a shared installation
 

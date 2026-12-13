@@ -35,11 +35,11 @@ Access tokens carry a session ID. New refresh tokens are stored as digests. Rota
 - All input clock values are UTC. The API returns `next_run_at` with a `Z` suffix or null. A null value means no upcoming occurrence.
 - `Once on 2027-01-15 at 09:00` runs at most once for that instant. Past dates, invalid clocks and mismatched trigger types fail validation.
 - `Every 2 hours at 09:15` starts at the next 09:15 UTC, today or tomorrow, then repeats from that scheduled time. Intervals are 1 through 365 hours, days, weeks or months. Month arithmetic clamps to the last valid day and uses that day for the next increment.
-- [Dispatch](../backend/app/runtime/schedule_dispatch.py) polls due entries ordered by time, independently of the agent list page. One poll considers up to 32 entries. Up to four scheduled workers can execute concurrently. The process allows one active run per agent across synchronous, streaming and scheduled entry points.
+- [Dispatch](../backend/app/runtime/schedule_dispatch.py) polls due entries ordered by time, independently of the agent list page. One poll considers up to 32 entries. Manual, streamed and scheduled work share four execution slots. A scheduled occurrence remains due when the slots are full. The process allows one active run per agent across synchronous, streaming and scheduled entry points.
 - A conditional update checks that the schedule and due time still match. The next time and the unique `(agent_id, scheduled_for)` claim commit together before work starts. Missed intervals coalesce into one run. The claim stores the execution ID used by history and outputs.
 - Stop requests signal the matching worker and return `stopping`. The worker checks cancellation between blocking operations. Confirm the final outcome in history. Pausing the scheduler leaves active work running.
 
-**Delivery limitation.** A claim records a dispatch decision. A crash after commit can leave an unexecuted or partially completed run. There is no automatic replay. Review the claim, action history and any side effects before manually retrying. A future recovery view should flag claims without a terminal action and stale runtime rows. Several API workers still cannot safely coordinate model ownership, manual runs or cancellation.
+**Delivery limitation.** A claim records a dispatch decision. A crash after commit can leave an unexecuted or partially completed run. There is no automatic replay. [Startup recovery](run-recovery.md) flags unresolved claims and running markers. The owner must review all interruptions on that agent before another run. Check side effects and the next scheduled time first. A local lock enforces one API process per database.
 
 ## Verification and remaining work
 
@@ -54,4 +54,4 @@ Run the [focused checks](../README.md#focused-verification) from the repository 
 
 No live model inference, external account access, load test or migration of the working database was performed.
 
-Outstanding work includes stronger browser token storage, login throttling, per-agent file grants, outbound network policy, resource budgets, worker recovery and a visible provider indicator for operators. Tool access currently spans the owner's workspace. An attachment is not a per-file permission boundary. No Gmail, notes or other external connector is enabled by this change.
+See [remaining work](remaining-work.md) for current limits on browser sessions, file permissions, network access, resource budgets and connector verification.

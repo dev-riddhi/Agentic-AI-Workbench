@@ -126,7 +126,7 @@ export default function AgentListPage() {
 
   return <div className="space-y-6 text-sm">
     <div className="flex flex-wrap gap-3 items-center justify-between">
-      <div><h1 className="wb-title">Agents</h1><p className="wb-muted mt-1">Manage your agents and review recent runs.</p></div>
+      <div><h1 className="wb-title">Agents</h1><p className="wb-muted mt-1">Manage your agents and review recent runs.{status?.agent_runtime.capacity && ` Shared limit · ${status.agent_runtime.capacity} concurrent runs.`}</p></div>
       <div className="flex gap-2">
         <button className="wb-button px-3!" aria-label="Refresh agents" onClick={reload} disabled={pending}><RefreshCw size={16}/></button>
         <Link href="/agents/new" className="wb-button wb-primary"><Plus size={17}/>New agent</Link>
@@ -141,6 +141,19 @@ export default function AgentListPage() {
           {status && !status.agent_runtime.running && <p>The scheduler is paused. Scheduled runs will wait until it resumes.</p>}</div>
       </div>}
     {data && <Summary data={data}/>}
+    {data && data.review_count > 0 && <section aria-label="Interrupted runs" className="wb-panel p-5 space-y-2">
+      <h2 className="font-semibold flex gap-2 items-center"><CircleAlert size={18} className="text-amber-600"/>
+        Interrupted runs · {data.review_count} awaiting review
+      </h2>
+      <p className="wb-muted">Manual and scheduled runs are on hold for each affected agent until all its interruptions are reviewed.
+        {data.review_count > data.review.length && " Showing the five oldest first."}</p>
+      {data.review.map(run => <Link key={run.id} href={runPath(run)}
+        className="flex flex-wrap items-center gap-3 pt-3 border-t border-[var(--line)] hover:underline">
+        <strong className="wrap-anywhere">{run.name}</strong>
+        <span className="wb-muted text-xs">{shortTime(run.created_at)}</span>
+        <span className="wb-link flex items-center gap-2 ml-auto">Review run <ArrowRight size={15}/></span>
+      </Link>)}
+    </section>}
     <section aria-label="Your agents" className="wb-panel" aria-busy={pending}>
       <div className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-wrap gap-1">

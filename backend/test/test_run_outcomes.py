@@ -209,6 +209,8 @@ class SchedulerLifecycle(unittest.IsolatedAsyncioTestCase):
         initialized = threading.Event()
         tick = threading.Event()
         with patch.object(main, "agent_runtime", runtime), \
+             patch.object(main, "runtime_owner"), \
+             patch.object(main, "recover_on_startup"), \
              patch.object(main, "init_db", side_effect=initialized.set), \
              patch.object(runtime, "check_triggers", side_effect=tick.set):
             self.assertFalse(main.agent_runtime.is_alive())

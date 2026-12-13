@@ -4,6 +4,7 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, FileText, Wrench } from "lucide-react";
 import { getRun, type RunDetail } from "@/lib/api/dashboard";
+import { InterruptedRun } from "@/components/interrupted-run";
 import { DocumentSources } from "@/components/document-sources";
 import { NoteSources } from "@/components/note-sources";
 import { RunFacts } from "@/components/run-context";
@@ -34,6 +35,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
         <article className="wb-panel p-5 sm:p-7 space-y-6">
           <div className="flex gap-3 items-center"><RunStatus status={run.status}/>
             {run.execution_time_seconds != null && <span className="wb-muted">{run.execution_time_seconds.toFixed(1)} seconds</span>}</div>
+          {run.status === "interrupted" && <InterruptedRun run={run} saved={setRun}/>}
           {run.status === "output_failed" && <p role="alert" className="rounded-lg p-3 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
             Run history saved. At least one output could not be saved or linked. Check files before retrying.
           </p>}
@@ -85,7 +87,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
           </section>}
           {!!run.document_sources?.length && <DocumentSources sources={run.document_sources}/>}
           {!!run.sources?.length && <NoteSources sources={run.sources}/>}
-          {run.status !== "completed" && run.status !== "output_failed" && <p className="wb-muted">Check the provider, model and tool settings before retrying. Review any files already created.</p>}
+          {!["completed", "output_failed", "interrupted"].includes(run.status) && <p className="wb-muted">Check the provider, model and tool settings before retrying. Review any files already created.</p>}
         </article>
         <aside className="space-y-4">
           <RunFacts context={run.run_context}/>
@@ -95,7 +97,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
               onClick={() => outputsApi.downloadOutput(file.id, file.title, file.output_type).catch(() => toast.error("Unable to download file."))}>
               <Download className="shrink-0" size={15}/>{file.title}</button>)}
           </section>
-          <section className="wb-panel p-5 space-y-3"><h2 className="font-semibold flex items-center gap-2"><Wrench size={16}/>Tool calls ({run.tool_calls_count})</h2>
+          <section className="wb-panel p-5 space-y-3"><h2 className="font-semibold flex items-center gap-2"><Wrench size={16}/>{run.status === "interrupted" ? "Tool history unavailable" : `Tool calls (${run.tool_calls_count})`}</h2>
             {run.tools.map((tool, index) => <p className="font-mono text-xs" key={index}>{index + 1}. {tool}</p>)}
             <p className="wb-muted text-xs">Execution ID</p><code className="text-xs">{run.execution_id || "Unavailable"}</code>
           </section>

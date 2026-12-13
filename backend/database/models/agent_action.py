@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Float, Index, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
@@ -10,6 +10,9 @@ from .base import Base
 
 class AgentAction(Base):
     __tablename__ = "agent_actions"
+    __table_args__ = (Index("ix_action_review", "status", "reviewed_at", "agent_id"),)
+
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     id: Mapped[UUID] = mapped_column(
         Uuid,

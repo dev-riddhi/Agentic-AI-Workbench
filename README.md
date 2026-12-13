@@ -9,6 +9,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 - [Continuous integration](.documents/ci.md) explains the pull request checks, local commands and failure recovery.
 - [Backend architecture and API](.documents/backend.md) covers inference paths, scheduler, registered tools, file storage and API groups.
 - [Run history](.documents/run-history.md) explains model and instruction details, output warnings and recovery.
+- [Interrupted runs](.documents/run-recovery.md) explains how to check for side effects and release an agent after a crash.
 - [Workspace redesign](.documents/workspace-redesign.md) covers the dashboard, run history and browser checks.
 - [Frontend architecture](.documents/frontend.md) maps workspaces, client state and streams.
 - [Engineering review](.documents/review.md) records findings, verification and release criteria.
@@ -59,7 +60,7 @@ npm.cmd run dev -- -H 127.0.0.1 -p 3000
 
 Open [the console](http://127.0.0.1:3000) or [the API reference](http://127.0.0.1:8000/docs). In Model Hub, upload a GGUF file. Start it under Runtime, check readiness and try Model Chat. For a first agent, choose a manual trigger and minimal tools. Review action history and Outputs after it runs.
 
-After setup, [devrun.ps1](devrun.ps1) and [run.ps1](run.ps1) start both services in development or production-build mode. Both default to loopback. Keep one API process. Each instance owns a scheduler.
+After setup, [devrun.ps1](devrun.ps1) and [run.ps1](run.ps1) start both services in development or production-build mode. Both default to loopback. Run one API process per database. Startup acquires a local lock and checks for interrupted runs before starting the scheduler.
 
 ## Focused verification
 
