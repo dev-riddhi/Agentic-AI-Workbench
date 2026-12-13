@@ -43,6 +43,29 @@ class Connections(WorkspaceFixture):
         with self.sessions() as db:
             return policy.dispatch(db, access, name, arguments)
 
+    def test_check_inventory_without_opening_files(self):
+        access = self.grant()
+        with patch.object(notes.Note, "content", side_effect=AssertionError("Read source")):
+            self.assertEqual(self.health(access.version)["status"], "ok")
+            self.note.unlink()
+            self.assertEqual(self.health(access.version)["missing"], 1)
+            with patch.object(notes, "scan", return_value=({}, True)):
+                self.assertEqual(self.health(access.version)["status"], "limited")
+            self.config.write_text("{}")
+            self.assertEqual(self.health(access.version)["status"], "folder")
+
+    def test_check_requires_owner_and_current_grant(self):
+        access = self.grant()
+        path = self.grant_url + "/check"
+        body = dict(version=str(access.version))
+        self.assertEqual(self.client.post(path, json=dict(body, resources=[self.key])).status_code, 422)
+        self.login("peer")
+        self.assertEqual(self.client.post(path, json=body).status_code, 404)
+        self.login("owner")
+        self.grant(read=False)
+        with patch.object(notes, "scan", side_effect=AssertionError("Stale grant")):
+            self.assertEqual(self.client.post(path, json=body).status_code, 409)
+
     def test_owner_scope_and_no_host_paths(self):
         self.grant()
         response = self.client.get("connections")

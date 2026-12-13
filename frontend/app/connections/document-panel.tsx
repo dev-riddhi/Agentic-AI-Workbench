@@ -5,7 +5,7 @@ import { useToast } from "@/context/toast-context";
 import type { Catalog, Grant } from "@/lib/api/connections";
 import { drive } from "@/lib/api/drive";
 import { accountError, type AccountStatus, type Selected } from "@/lib/api/account";
-import { formatDateTime } from "@/lib/utils/date";
+import { AgentAccess, schedule } from "./agent-access";
 import { DrivePicker } from "./drive-picker";
 
 import { notion } from "@/lib/api/notion";
@@ -18,7 +18,6 @@ const providers = {
 type Provider = keyof typeof providers;
 type Props = { provider: Provider; data: Catalog; reload: () => void };
 type Agent = Catalog["agents"][number];
-const schedule = (a: Agent) => a.next_run_at ? "Next run " + formatDateTime(a.next_run_at) : "No upcoming run";
 
 export function DocumentPanel({ provider, data, reload }: Props) {
   const { api, icon: Icon, label, service } = providers[provider];
@@ -107,16 +106,10 @@ export function DocumentPanel({ provider, data, reload }: Props) {
         <h3 className="wb-kicker">Agent access</h3>
         {assigned.map(a => {
           const grant = grants.find(g => g.agent_id === a.id)!;
-          return <div key={a.id} className="flex flex-wrap gap-3 items-center">
-            <div className="flex-1 min-w-36">
-              <Link href={`/agents/${a.id}`} className="wb-link">{a.name}</Link>
-              <p className="wb-muted text-xs leading-5">{a.has_tools || data.testing ? "Paused · " : ""}
-                {grant.resources.length} selected · {grant.actions.includes(provider + "_read") ? "Search and read" : "Titles only"}</p>
-              <p className="wb-muted text-xs">{schedule(a)}</p>
-            </div>
-            <button className="wb-button" disabled={busy || !status?.configured || data.testing} onClick={() => setSelected(a.id)}>Edit</button>
-            <button className="wb-icon" disabled={busy} onClick={() => remove(a)}>Revoke</button>
-          </div>;
+          return <AgentAccess key={grant.version} agent={a} grant={grant} busy={busy}
+            paused={a.has_tools || data.testing} canEdit={!!status?.configured && !data.testing}
+            summary={`${grant.resources.length} selected · ${grant.actions.includes(provider + "_read") ? "Search and read" : "Titles only"}`}
+            edit={() => setSelected(a.id)} revoke={() => remove(a)}/>;
         })}
       </div>}
       {id && status?.configured && !data.testing && <div className="border-t border-[var(--line)] p-5 sm:p-6 space-y-4">

@@ -12,6 +12,18 @@ class Unavailable(Exception):
     """Only static provider errors may cross the API."""
 
 
+class Configuration(Unavailable):
+    """Host setup or encrypted credentials need attention."""
+
+
+class Denied(Unavailable):
+    """The provider refused a request without confirming the resource is gone."""
+
+
+class Reauthorize(Unavailable):
+    """The provider rejected account authorization."""
+
+
 class Missing(Unavailable):
     """A resource can no longer be listed or read."""
 

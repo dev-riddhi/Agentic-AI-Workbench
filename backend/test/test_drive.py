@@ -113,6 +113,31 @@ class DriveTests(WorkspaceFixture):
     def read(self, access, key="doc", version="7"):
         return self.call(access, "drive_read", file_id=key, version=version, line=1)
 
+    def test_check_moved_and_missing_files_without_downloads(self):
+        self.connect()
+        access = self.grant(["plans/doc", "memo", "next"])
+        self.google.calls.clear()
+        self.assertEqual(self.health(access.version)["status"], "ok")
+        self.google.rows["doc"]["parents"] = ["root"]
+        del self.google.rows["memo"]
+        result = self.health(access.version)
+        self.assertEqual((result["status"], result["missing"]), ("missing", 2))
+        for method, url, params in self.google.calls:
+            if method == "GET":
+                self.assertTrue(url.startswith(oauth.DRIVE_API + "/files/"))
+                self.assertNotIn("alt", params)
+
+    def test_check_paused_agent_never_contacts_provider(self):
+        self.connect()
+        access = self.grant()
+        with patch.object(oauth, "request", side_effect=AssertionError("Unexpected request")):
+            with self.sessions.begin() as db:
+                db.get(Agent, self.agent).tools = ["web_search"]
+            self.assertEqual(self.health(access.version)["status"], "tools")
+            with self.sessions.begin() as db:
+                db.add(Setting(key="general", data={"is_testing": True}))
+            self.assertEqual(self.health(access.version)["status"], "testing")
+
     def test_provider_and_scope_binding(self):
         ticket = self.ticket()
         self.assertEqual(self.client.post("connections/gmail/finish", json=ticket).status_code, 409)

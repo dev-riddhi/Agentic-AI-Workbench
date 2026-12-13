@@ -30,12 +30,12 @@ def config(provider: str = "gmail"):
         client = os.environ[prefix + "_CLIENT_ID"].strip()
         secret = os.environ[prefix + "_CLIENT_SECRET"].strip()
         if provider == "drive" and client == os.getenv("GMAIL_CLIENT_ID", "").strip():
-            raise Unavailable("Use a dedicated Google Drive project.")
+            raise consent.Configuration("Use a dedicated Google Drive project.")
         if client and secret:
             return client, secret, Fernet(os.environ[prefix + "_TOKEN_KEY"].encode())
     except (KeyError, ValueError):
         pass
-    raise Unavailable("Google access is not configured on this host.")
+    raise consent.Configuration("Google access is not configured on this host.")
 
 
 def request(method: str, url: str, *, media: bool = False, **kwargs) -> dict | bytes:
@@ -46,8 +46,10 @@ def request(method: str, url: str, *, media: bool = False, **kwargs) -> dict | b
                 raise Missing("Google resource no longer available.")
             if response.status_code == 429:
                 raise Unavailable("Google rate limit reached. Try again later.")
-            if response.status_code in (400, 401, 403):
-                raise Unavailable("Google denied access. Check consent and reconnect.")
+            if response.status_code == 401 or (response.status_code == 400 and url == GOOGLE + "/token"):
+                raise consent.Reauthorize("Google denied access. Check consent and reconnect.")
+            if response.status_code == 403:
+                raise consent.Denied("Google denied access. Check permissions or try again later.")
             if response.status_code != 200:
                 raise Unavailable("Google request failed. Refresh and try again.")
             if url == GOOGLE + "/revoke":
@@ -85,7 +87,7 @@ def _tokens(provider: str, **params) -> dict:
     if not isinstance(data.get("access_token"), str) or not data["access_token"]:
         raise Unavailable("Google access token missing. Reconnect the account.")
     if data.get("scope", SCOPES[provider]) != SCOPES[provider]:
-        raise Unavailable("Unexpected Google permissions. Check the OAuth client.")
+        raise consent.Reauthorize("Unexpected Google permissions. Check the OAuth client.")
     return data
 
 
@@ -107,7 +109,7 @@ def credentials(item: Connection) -> dict:
             return data
     except (InvalidToken, ValueError, KeyError, TypeError):
         pass
-    raise Unavailable("Google credentials unavailable. Restore the original key or reconnect.")
+    raise consent.Configuration("Google credentials unavailable. Restore the original key or reconnect.")
 
 
 def finish(item: Connection, session: UUID, ticket: str):

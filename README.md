@@ -14,6 +14,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 - [Read-only Gmail pilot](.documents/gmail.md) covers optional Google consent, encrypted credentials, test accounts and agent permissions.
 - [Google Drive and Docs](.documents/drive.md) covers account setup, folder and file selection, text search and cited summaries.
 - [Read-only Notion](.documents/notion.md) covers workspace consent, selecting pages and database rows, and checking block citations.
+- [Connector health](.documents/connector-health.md) covers on-demand permission checks, recovery steps and browser regression tests.
 - [Design and connector roadmap](.documents/roadmap.md) covers local notes, Gmail, other services and future features.
 
 ## Windows quickstart

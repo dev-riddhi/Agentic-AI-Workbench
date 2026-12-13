@@ -1,0 +1,73 @@
+// Executed by playwright-cli against the disposable browser_connections fixture.
+async page => {
+  const phase = "__PHASE__";
+  const origin = "http://127.0.0.1:__PORT__";
+  page.setDefaultTimeout(8000);
+  const button = name => page.getByRole("button", { name, exact: true });
+  const row = page.getByRole("group", { name: "Access for Release notes" });
+  const checkbox = name => page.getByRole("checkbox", { name });
+  const radio = name => page.getByRole("radio", { name });
+  const visible = locator => locator.waitFor({ state: "visible" });
+
+  async function revoke() {
+    await button("Revoke").click();
+    await visible(page.getByText(/Schedules and saved/));
+    await button("Revoke access").click();
+    await row.waitFor({ state: "detached" });
+    await visible(page.getByRole("combobox", { name: "Agent", exact: true }));
+  }
+
+  if (phase === "permissions") {
+    await page.route("**/*", route => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin) return route.continue();
+      if (["http://localhost:8000", "http://127.0.0.1:8000"].includes(url.origin)) {
+        return route.continue({ url: "http://127.0.0.1:__API__" + url.pathname + url.search });
+      }
+      return route.abort();
+    });
+    await page.goto(origin + "/login");
+    await page.getByLabel("Email address").fill("owner@example.com");
+    await page.getByLabel("Password", { exact: true }).fill("__PASSWORD__");
+    await button("Sign in").click();
+    await page.waitForURL(origin + "/agents");
+    await page.goto(origin + "/connections");
+    for (const [tab, name] of [
+      ["Local notes", /Launch.md/], ["Gmail", /Also read one thread/],
+      ["Drive & Docs", /Team updates/], ["Notion", /Launch brief/],
+    ]) {
+      await button(tab).click();
+      const agent = page.getByRole("combobox", { name: "Agent", exact: true });
+      await agent.selectOption({ label: "Release notes" });
+      await checkbox(name).check();
+      if (tab === "Gmail") await radio(/Review milestones/).check();
+      else await radio("Search and read text").check();
+      await button("Save access").click();
+      await visible(row.getByText(/Next run/));
+      await visible(row.getByText(/Read thread|Search (and|&) read/));
+      await button("Check access").click();
+      await visible(row.getByText(/Selection available/));
+      await button("Edit").click();
+      if (tab === "Gmail") await checkbox(name).uncheck();
+      else await radio("Search titles only").check();
+      await button("Save access").click();
+      await visible(row.getByText(/Titles only|Search headers only/));
+      if (await row.getByText(/Selection available/).count()) throw Error("Stale check after editing");
+      if (tab !== "Notion") await revoke();
+    }
+  } else if (phase === "retry" || phase === "reauthorize") {
+    await button("Check access").click();
+    await visible(row.getByText(phase === "retry" ? /Wait a moment/ : /Authorization failed/));
+    if (await row.getByText(/Fixture error/).count()) throw Error("Provider message leaked");
+  } else {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button("Check access").click();
+    await visible(row.getByText(/1 of 1 unavailable/));
+    await visible(row.getByText(/Next run/));
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) {
+      throw Error("Horizontal overflow");
+    }
+    await revoke();
+  }
+  return "passed " + phase;
+}

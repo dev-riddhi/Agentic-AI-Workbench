@@ -128,6 +128,34 @@ class GmailTests(WorkspaceFixture):
         self.assertEqual(self.google.calls[-1][1], oauth.GOOGLE + "/revoke")
         self.assertFalse(self.dispatch(access, thread_id="ab12")["success"])
 
+    def test_check_thread_and_label_metadata_only(self):
+        self.connect()
+        access = self.grant()
+        self.google.calls.clear()
+        self.assertEqual(self.health(access.version)["status"], "ok")
+        self.google.messages[0]["labelIds"] = ["TRASH"]
+        self.assertEqual(self.health(access.version)["status"], "missing")
+        for method, url, args in self.google.calls:
+            if method == "GET":
+                self.assertIn(url, (oauth.API + "/labels", oauth.API + "/threads/ab12"))
+                self.assertNotIn("payload", args["params"]["fields"])
+        access = self.grant(read=False)
+        with patch("app.connectors.gmail.Mailbox.labels", return_value=[]):
+            self.assertEqual(self.health(access.version)["status"], "missing")
+
+    def test_check_distinguishes_host_authorization_and_provider_errors(self):
+        self.connect()
+        access = self.grant()
+        with patch.dict(os.environ, GMAIL_TOKEN_KEY="bad"):
+            self.assertEqual(self.health(access.version)["status"], "setup")
+        for code, expected in [(400, "reauthorize"), (401, "reauthorize"),
+                               (403, "denied"), (429, "retry"), (503, "retry")]:
+            @contextmanager
+            def stream(*args, **kwargs):
+                yield httpx.Response(code, content=b"PRIVATE")
+            with patch.object(oauth, "request", real_request), patch.object(httpx, "stream", stream):
+                self.assertEqual(self.health(access.version)["status"], expected)
+
     def test_denied_expired_and_replayed_consent(self):
         state = self.start()
         self.assertEqual(consent.callback(state, "", "gmail"), "denied")

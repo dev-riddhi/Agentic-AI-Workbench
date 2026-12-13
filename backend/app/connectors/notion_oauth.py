@@ -19,7 +19,7 @@ VERSION = "2026-12-01"
 _refresh_lock = Lock()
 
 
-class Unauthorized(Unavailable):
+class Unauthorized(consent.Reauthorize):
     pass
 
 
@@ -31,7 +31,7 @@ def config(provider="notion"):
             return client, secret, Fernet(os.environ["NOTION_TOKEN_KEY"].encode())
     except (KeyError, ValueError):
         pass
-    raise Unavailable("Notion is not configured on this host.")
+    raise consent.Configuration("Notion is not configured on this host.")
 
 
 def request(method, path, *, token=None, **kwargs):
@@ -44,6 +44,8 @@ def request(method, path, *, token=None, **kwargs):
     try:
         with httpx.stream(method, API + path, headers=headers, timeout=5, follow_redirects=False,
                           trust_env=False, **kwargs) as response:
+            if response.status_code == 400 and path == "/oauth/token":
+                raise consent.Reauthorize("Notion rejected authorization. Check consent and reconnect.")
             if response.status_code == 401:
                 raise Unauthorized("Notion authorization expired. Reconnect the workspace.")
             if response.status_code in (403, 404):
@@ -106,7 +108,7 @@ def credentials(item: Connection) -> dict:
             return data
     except (InvalidToken, ValueError, KeyError, TypeError):
         pass
-    raise Unavailable("Notion credentials unavailable. Restore the original key or reconnect.")
+    raise consent.Configuration("Notion credentials unavailable. Restore the original key or reconnect.")
 
 
 def finish(item: Connection, session: UUID, ticket: str):

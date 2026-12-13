@@ -107,6 +107,15 @@ class WorkspaceFixture(TemporaryDatabase):
                            filename="fixture.gguf", file_path="models/fixture.gguf"))
         self.payload = dict(name="Assistant", instructions="Summarize", model_id=str(self.model_id))
 
+    def health(self, version):
+        grant, = self.client.get("connections").json()["grants"]
+        path = f"connections/{grant['connection_id']}/grants/{grant['agent_id']}/check"
+        result = self.client.post(path, json={"version": str(version)})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertIn("no-store", result.headers["cache-control"])
+        self.assertEqual(set(result.json()), {"status", "checked_at", "next_run_at", "missing"})
+        return result.json()
+
     def login(self, name):
         result = self.client.post("users/login", json={"email": f"{name}@example.com", "password": self.password})
         self.assertEqual(result.status_code, 200, result.text)

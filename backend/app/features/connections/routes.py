@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.connectors import local_notes as notes
+from app.features.connections import health
 from app.features.settings.model import get_is_testing
 from app.features.user.controller import get_current_user
 from database.database import get_db
@@ -72,13 +73,18 @@ def catalog(db: Database, user: Actor):
             available = False
         connections.append(dict(id=item.id, alias=item.alias, provider=item.provider, available=available))
     grants = db.execute(
-        select(AgentGrant.agent_id, AgentGrant.connection_id, AgentGrant.resources, AgentGrant.actions)
+        select(AgentGrant.agent_id, AgentGrant.connection_id, AgentGrant.version, AgentGrant.resources, AgentGrant.actions)
         .join(Agent).join(Connection, Connection.id == AgentGrant.connection_id)
         .where(Agent.owner_id == user.id, Connection.owner_id == user.id)
     ).mappings().all()
     return dict(owner=user.id, testing=get_is_testing(db), agents=agents, grants=grants,
                 providers=[dict(id=notes.PROVIDER, aliases=sorted(notes.approved(user.id)),
                                 max_grant=notes.MAX_GRANT)], connections=connections)
+
+
+@router.post("/{connection_id}/grants/{agent_id}/check")
+def check_access(connection_id: UUID, agent_id: UUID, body: health.Check, db: Database, user: Actor) -> health.Result:
+    return health.check(db, user.id, connection_id, agent_id, body.version)
 
 
 @router.post("", status_code=201)
