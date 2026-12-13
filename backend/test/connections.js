@@ -34,7 +34,8 @@ async page => {
     await page.goto(origin + "/connections");
     for (const [tab, name] of [
       ["Local notes", /Launch.md/], ["Gmail", /Also read one thread/],
-      ["Drive & Docs", /Team updates/], ["Calendar", /Team meetings/], ["Notion", /Launch brief/],
+      ["Drive & Docs", /Team updates/], ["Calendar", /Team meetings/],
+      ["GitHub", /workbench Private/], ["Notion", /Launch brief/],
     ]) {
       await button(tab).click();
       const agent = page.getByRole("combobox", { name: "Agent", exact: true });
@@ -49,10 +50,20 @@ async page => {
         await page.setViewportSize({ width: 390, height: 844 });
         if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Calendar overflow");
         await page.setViewportSize({ width: 1366, height: 945 });
+      } else if (tab === "GitHub") {
+        if (!await radio("Metadata only").isChecked()) throw Error("Expected metadata-only default");
+        await page.getByLabel("Filter repositories").fill("design");
+        await checkbox(/design-system/).check();
+        await page.getByLabel("Filter repositories").clear();
+        await page.getByLabel("Recently updated").selectOption("7");
+        await radio("Include descriptions").check();
+        await page.setViewportSize({ width: 390, height: 844 });
+        if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("GitHub overflow");
+        await page.setViewportSize({ width: 1366, height: 945 });
       } else await radio("Search and read text").check();
       await button("Save access").click();
       await visible(row.getByText(/Next run/));
-      await visible(row.getByText(/Read thread|Search (and|&) read|2 selected · 3 days · Times and titles/));
+      await visible(row.getByText(/Read thread|Search (and|&) read|2 selected · 3 days · Times and titles|2 selected · Last 7 days · With descriptions/));
       await button("Check access").click();
       await visible(row.getByText(/Selection available/));
       await button("Edit").click();
@@ -62,9 +73,14 @@ async page => {
         await checkbox(/Design studio/).uncheck();
         await page.getByLabel("Rolling window").selectOption("1");
         await radio("Times only").check();
+      } else if (tab === "GitHub") {
+        if (!await checkbox(/design-system/).isChecked()) throw Error("Lost repository selection");
+        await checkbox(/design-system/).uncheck();
+        await page.getByLabel("Recently updated").selectOption("1");
+        await radio("Metadata only").check();
       } else await radio("Search titles only").check();
       await button("Save access").click();
-      await visible(row.getByText(/Titles only|Search headers only|1 selected · Today · Times only/));
+      await visible(row.getByText(/Titles only|Search headers only|1 selected · Today · Times only|1 selected · Last 24 hours · Metadata only/));
       if (await row.getByText(/Selection available/).count()) throw Error("Stale check after editing");
       if (tab !== "Notion") await revoke();
     }
@@ -82,6 +98,11 @@ async page => {
     }
     await revoke();
     await page.goto(origin + "__RUN__");
+    const pull = page.getByRole("link", { name: /workbench#8 · Pull request/ });
+    await visible(pull);
+    if (await pull.getAttribute("href") !== "https://github.com/studio/workbench/pull/8") {
+      throw Error("Incorrect GitHub citation");
+    }
     const event = page.getByRole("link", { name: /2026-03-08 C1.1 · Open event/ });
     await visible(event);
     if (await event.getAttribute("href") !== "https://calendar.google.com/calendar/event?eid=TOKEN") {

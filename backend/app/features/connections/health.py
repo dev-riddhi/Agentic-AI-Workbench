@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.connectors import calendar, consent, drive, gmail, local_notes as notes, notion
+from app.connectors import calendar, consent, drive, github, gmail, local_notes as notes, notion
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
 
@@ -37,6 +37,12 @@ def _verify(db: Session, item: Connection, refs: list[str]) -> tuple[Status, int
         missing = sum(key not in files for key in refs)
         if missing and limited:
             return "limited", 0
+    elif item.provider == github.PROVIDER:
+        selection = github.Selection.parse(refs)
+        found, limited = github.Projects(db, item).repositories()
+        missing = sum(key not in found for key in selection.keys)
+        if missing and limited:
+            return "retry", 0
     elif item.provider == calendar.PROVIDER:
         selection = calendar.Selection.parse(refs)
         found, limited = calendar.Schedule(db, item).calendars()

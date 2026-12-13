@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, CalendarDays, HardDrive, Mail, Folder, FolderPlus, NotebookText, RefreshCw, ShieldCheck } from "lucide-react";
+import { BookOpen, CalendarDays, GitPullRequest, HardDrive, Mail, Folder, FolderPlus, NotebookText, RefreshCw, ShieldCheck } from "lucide-react";
 import { connections, type Catalog } from "@/lib/api/connections";
 import { useToast } from "@/context/toast-context";
 import { gmail } from "@/lib/api/gmail";
@@ -9,11 +9,12 @@ import { drive } from "@/lib/api/drive";
 import { accountError } from "@/lib/api/account";
 import { notion } from "@/lib/api/notion";
 import { DocumentPanel } from "./document-panel";
-import { GooglePanel } from "./google-panel";
+import { AccountPanel } from "./account-panel";
+import { github } from "@/lib/api/github";
 import { calendar } from "@/lib/api/calendar";
 import { FolderAccess } from "./folder-access";
 
-const providers = { drive, gmail, notion, calendar };
+const providers = { drive, gmail, notion, calendar, github };
 
 const tabs = [
   { id: "notes", label: "Local notes", icon: NotebookText },
@@ -21,6 +22,7 @@ const tabs = [
   { id: "drive", label: "Drive & Docs", icon: HardDrive },
   { id: "notion", label: "Notion", icon: BookOpen },
   { id: "calendar", label: "Calendar", icon: CalendarDays },
+  { id: "github", label: "GitHub", icon: GitPullRequest },
 ] as const;
 
 export default function ConnectionsPage() {
@@ -99,7 +101,7 @@ export default function ConnectionsPage() {
       {data.testing && <p role="status" className="wb-panel p-4">Connection access is paused in Gemini testing mode. Ask an administrator to switch to local inference.</p>}
       {tab === "drive" || tab === "notion" ?
         <DocumentPanel key={tab} provider={tab} data={data} reload={reload}/> :
-        tab === "gmail" || tab === "calendar" ? <GooglePanel key={tab} provider={tab} data={data} reload={reload}/> : <div className="grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)] items-start">
+        tab !== "notes" ? <AccountPanel key={tab} provider={tab} data={data} reload={reload}/> : <div className="grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)] items-start">
         <aside className="wb-panel min-w-0 p-4 space-y-4">
           <div className="flex items-center gap-3">
             <span className="rounded-xl bg-[var(--tint)] text-[var(--accent)] p-2.5"><NotebookText size={21}/></span>

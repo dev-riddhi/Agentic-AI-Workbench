@@ -5,6 +5,7 @@ export interface AccountStatus {
   configured: boolean;
   id: string | null;
   email?: string | null;
+  login?: string | null;
   workspace?: string | null;
 }
 

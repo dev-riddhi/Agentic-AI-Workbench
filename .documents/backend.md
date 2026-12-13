@@ -19,6 +19,7 @@ flowchart TD
     API --> Grants[Connections and grants]
     Loop --> Grants --> Notes[Approved local notes]
     Grants --> Mail[Gmail read-only API]
+    Grants --> GitHub[GitHub issues and pull requests]
     Grants --> Calendar[Read-only Google Calendar agendas]
     Grants --> Notion[Notion pages and database rows]
     Grants --> Drive[Drive and Docs read-only APIs]
@@ -41,14 +42,14 @@ flowchart TD
     Hub --> DB
 ```
 
-Start in [main.py](../backend/main.py). The application lifespan calls `init_db()`, starts the scheduler and requests its shutdown on exit. Importing the runtime alone leaves the scheduler stopped. [app/router.py](../backend/app/router.py) mounts fourteen routers. Most features split HTTP handling, Pydantic schemas, controller logic and database queries across `routes.py`, `schemas.py`, `controller.py` and `model.py`. SQLAlchemy entities live in [database/models](../backend/database/models).
+Start in [main.py](../backend/main.py). The application lifespan calls `init_db()`, starts the scheduler and requests its shutdown on exit. Importing the runtime alone leaves the scheduler stopped. [app/router.py](../backend/app/router.py) mounts fifteen routers. Most features split HTTP handling, Pydantic schemas, controller logic and database queries across `routes.py`, `schemas.py`, `controller.py` and `model.py`. SQLAlchemy entities live in [database/models](../backend/database/models).
 
 Run commands from the backend directory. [database.py](../backend/database/database.py) upgrades the SQLite file at `database/app.db` through the [tracked revisions](../backend/alembic/revisions) in a write transaction. Read the [upgrade guide](access-and-scheduling.md) before starting a previous installation.
 
 | Data | Representation | Lifetime |
 | --- | --- | --- |
 | Identity | `users`, `refresh_tokens` | Password hashes, expiring and revocable sessions |
-| [Connections](connections.md) | `connections`, `agent_grants` | Owner, alias, folder identity digest or encrypted Google or Notion credentials, grant version, operations and selected IDs |
+| [Connections](connections.md) | `connections`, `agent_grants` | Owner, alias, folder identity digest or encrypted hosted account credentials, grant version, operations and selected IDs |
 | Configuration | `agents`, `agent_tools`, `agent_documents`, `settings` | Agent ownership, model reference, trigger, limits and associations. Settings rows hold JSON |
 | Catalog | `ai_models`, `documents` | File metadata, with model files under `AI_MODELS_DIR` (default `models`) and uploads under `UPLOAD_DIR` (default `uploads`) |
 | Execution | `schedule_claims`, `runtime`, `agent_actions`, `agent_outputs` | Durable occurrence claims, transient activity rows, historical prompts, results, tool calls and references to files under `backend/outputs` |
@@ -65,6 +66,7 @@ Use `http://127.0.0.1:8000/docs` and `/openapi.json` for exact request, validati
 | [Agents](../backend/app/features/agents/routes.py) | `GET, POST /agents/`, `GET, PUT, PATCH, DELETE /agents/{id}`, `GET /agents/tools`, `GET /agents/running`, `GET /agents/actions/latest`. Use `GET /agents/dashboard` for the filtered activity view and `GET /agents/{id}/actions/{action_id}` for one saved result. Under `/agents/{id}` use `GET` for `documents`, `thread-status` and `actions` or `POST` for `run`, `run/stream` and `stop` |
 | [Models](../backend/app/features/ai_model/routes.py) | `GET /models/`, `GET, DELETE /models/{id}`, `POST /models/upload`, `POST /models/download`, `GET /models/{id}/progress`, `GET /models/check` or `/models/status`. Under `/models/runtime` use `POST` for `start` and `stop` or `GET` for `status` and `logs` |
 | [Runtime](../backend/app/features/runtime/routes.py) | `GET /runtime/overview` and `/runtime/status`. Under `/runtime/models` use `GET` for `status` and `logs` or `POST` for `start`, `stop` and `test`. `GET /runtime/agents` and `/runtime/agents/status` show activity. The runtime status response includes the configured inference provider. `POST /runtime/agents/scheduler/start` and `/stop` control dispatch. The per-agent `/runtime/agents/{agent_id}/start` and `/stop` operations run the agent synchronously and request cancellation respectively |
+| [GitHub](../backend/app/features/connections/github_routes.py) | Under `/connections/github` use the shared account endpoints for consent, status and disconnect. Use `GET /{id}/repositories` for the inventory and `PUT, DELETE /{id}/grants/{agent_id}` to manage permissions. To save, supply `repositories` with one to three keys, `days` of 1, 7 or 30 and a boolean `descriptions` |
 | [Calendar](../backend/app/features/connections/calendar_routes.py) | Under `/connections/calendar` use the shared account endpoints for consent, status and disconnect. Use `GET /{id}/calendars` for the inventory and `PUT, DELETE /{id}/grants/{agent_id}` for the rolling agenda grant. To save, supply `calendars` with one to three keys, `days` of 1, 3 or 7 and a boolean `titles` |
 | [Notion](../backend/app/features/connections/notion_routes.py) | Under `/connections/notion` use shared account endpoints for status, consent and disconnect. Send `POST /{id}/browse` with optional `query`, `source` or `cursor`. Drive and Notion share [selection routes](../backend/app/features/connections/selection_routes.py) for `GET, PUT /{id}/grants/{agent_id}`. Use `DELETE` on the same path to revoke |
 | [Drive and Docs](../backend/app/features/connections/drive_routes.py) | Under `/connections/drive` use the [shared account endpoints](../backend/app/features/connections/account_routes.py) for status, consent and disconnect. Use `GET /{id}/files?parent=root` with optional `cursor` and `GET, PUT, DELETE /{id}/grants/{agent_id}` to review or change file access |
@@ -114,7 +116,7 @@ Example creation body using an illustrative UUID, to be replaced by the installe
 
 ## Tools and knowledge
 
-The [active registry](../backend/app/tools/__init__.py) contains 15 static tool names. [Local notes](connections.md) adds dynamic `notes_search` and `notes_read` schemas after checking grants for eligible local runs. The [Gmail pilot](gmail.md) uses the same policy for `gmail_search` and `gmail_get_thread`. [Drive and Docs](drive.md) adds `drive_search` and `drive_read` for explicitly selected files. [Notion](notion.md) adds `notion_search` and `notion_read` for selected pages and database rows. [Google Calendar](calendar.md) adds `calendar_agenda` with a bounded day offset, optional titles and event references. Each agent can have one connection. Legacy importable helpers and file format helpers are separate.
+The [active registry](../backend/app/tools/__init__.py) contains 15 static tool names. [Local notes](connections.md) adds dynamic `notes_search` and `notes_read` schemas after checking grants for eligible local runs. The [Gmail pilot](gmail.md) uses the same policy for `gmail_search` and `gmail_get_thread`. [Drive and Docs](drive.md) adds `drive_search` and `drive_read` for explicitly selected files. [Notion](notion.md) adds `notion_search` and `notion_read` for selected pages and database rows. [Google Calendar](calendar.md) adds `calendar_agenda` with a bounded day offset, optional titles and event references. [GitHub](github.md) adds `github_digest` and optional `github_read` for approved repositories. The [account registry](../backend/app/connectors/accounts.py) maps each hosted provider to its credential handler, display name and revocation token. Each agent can have one connection. Legacy importable helpers and file format helpers are separate.
 
 | Group | Registered functions |
 | --- | --- |

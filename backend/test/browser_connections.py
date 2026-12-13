@@ -14,12 +14,13 @@ from uuid import uuid4
 from cryptography.fernet import Fernet
 import uvicorn
 
-from app.connectors import consent, google_oauth, notion_oauth
+from app.connectors import consent, github_oauth, google_oauth, notion_oauth
 from database.models import Agent, AgentAction, AgentGrant, AgentTrigger, Connection
 from main import app
 from test.test_access_and_schedule import WorkspaceFixture
 from test.test_calendar import FakeCalendar
 from test.test_drive import FakeDrive
+from test.test_github import FakeGitHub
 from test.test_gmail import FakeGoogle
 from test.test_notion import FakeNotion, PAGE
 
@@ -45,6 +46,7 @@ class BrowserConnections(WorkspaceFixture):
             adapter = drive if refresh == "private-refresh" or url.startswith(google_oauth.DRIVE_API) else mail
             return adapter(method, url, **kwargs)
 
+        self.enterContext(patch.object(github_oauth, "request", FakeGitHub()))
         self.enterContext(patch.object(google_oauth, "request", google))
         self.enterContext(patch.object(notion_oauth, "request", self.notion))
         with self.sessions.begin() as db:
@@ -57,18 +59,22 @@ class BrowserConnections(WorkspaceFixture):
             db.flush()
             source = dict(citation="2026-03-08 C1.1", eid="TOKEN")
             call = dict(name="calendar_agenda", result=dict(success=True, calendar_sources=[source]))
+            repo = dict(repository="studio/workbench", number=8, kind="pull", updated="2026-03-08T08:00:00Z")
+            digest = dict(name="github_digest", result=dict(success=True, github_sources=[repo]))
             db.add(AgentAction(id=action_id, agent_id=agent_id, agent_name="Release notes",
                                execution_id=str(uuid4()), status="completed", final_output="See 2026-03-08 C1.1",
-                               tool_calls_count=1, tool_calls=json.dumps([call])))
-            for provider in ("notion", "drive", "gmail", "calendar"):
-                prefix = provider.upper()
+                               tool_calls_count=2, tool_calls=json.dumps([call, digest])))
+            for provider in ("notion", "drive", "gmail", "calendar", "github"):
+                prefix = "WORKBENCH_GITHUB" if provider == "github" else provider.upper()
                 self.enterContext(patch.dict(os.environ, {
                     prefix + "_CLIENT_ID": provider, prefix + "_CLIENT_SECRET": "fixture",
                     prefix + "_TOKEN_KEY": Fernet.generate_key().decode(),
                 }))
                 item = Connection(id=uuid4(), owner_id=self.owner, provider=provider,
                                   alias=provider.title(), binding="oauth")
-                if provider == "notion":
+                if provider == "github":
+                    github_oauth._exchange(item, code="fixture")
+                elif provider == "notion":
                     notion_oauth._store(item, self.notion("POST", "/oauth/token", json={"grant_type": "fixture"}))
                 else:
                     token = {"drive": "private-refresh", "gmail": "fake-refresh",
