@@ -84,6 +84,7 @@ async page => {
     await page.goto(origin + "__SEARCH_RUN__");
     await button("[D1:L2] Launch plan.md").click();
     await visible(page.getByText(/This version is unavailable/));
+    await visible(page.getByText(/Unknown execution details/));
     await page.setViewportSize({ width: 1366, height: 945 });
     await page.goto(origin + "/connections");
     await page.getByRole("link", { name: "Document search" }).click();
@@ -197,6 +198,13 @@ async page => {
     }
     await revoke();
     await page.goto(origin + "__RUN__");
+    const facts = page.getByRole("region", { name: "Execution details" });
+    await visible(facts.getByText("fixture.gguf", { exact: true }));
+    await visible(facts.getByText("Recurring schedule"));
+    await visible(page.getByRole("alert").filter({ hasText: /could not be saved or linked/ }));
+    await facts.getByText(/Instruction revision/).click();
+    await visible(facts.getByText(/^[0-9a-f]{64}$/));
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Run overflow");
     const pull = page.getByRole("link", { name: /workbench#8 · Pull request/ });
     await visible(pull);
     if (await pull.getAttribute("href") !== "https://github.com/studio/workbench/pull/8") {
@@ -207,6 +215,19 @@ async page => {
     if (await event.getAttribute("href") !== "https://calendar.google.com/calendar/event?eid=TOKEN") {
       throw Error("Incorrect Calendar citation");
     }
+    await page.setViewportSize({ width: 1366, height: 945 });
+    await page.route("**/agents/*/run/stream", route => route.fulfill({
+      contentType: "text/event-stream",
+      headers: { "Access-Control-Allow-Origin": origin },
+      body: "data: " + JSON.stringify({
+        type: "error", status: "history_failed", error: "History save unconfirmed.",
+        response: "Keep this synthetic answer."
+      }) + "\n\ndata: [DONE]\n\n"
+    }));
+    await page.getByRole("link", { name: "Open agent" }).click();
+    await page.getByPlaceholder(/Optional: Enter extra task/).press("Control+Enter");
+    await visible(page.getByText(/Keep this synthetic answer/));
+    if (await page.getByText(/Mission executed successfully/).count()) throw Error("False success");
   }
   return "passed " + phase;
 }

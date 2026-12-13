@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.connectors import calendar, drive, github, gmail, notion, uploads
 from app.connectors.local_notes import Source
 from app.datetime_utils import UTCDateTime
+from app.runtime.run_history import RunContext
 from database.models import Agent, AgentAction, AgentOutput, AgentTrigger, Runtime
 
 
@@ -57,6 +58,7 @@ class Artifact(BaseModel):
 
 
 class RunDetail(Run):
+    run_context: RunContext | None
     execution_id: str | None
     prompt: str | None
     final_output: str
@@ -186,7 +188,7 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
     )
     return RunDetail(
         id=action.id, agent_id=agent_id, name=action.agent_name or action.agent.name,
-        status=action.status, created_at=action.created_at, execution_id=action.execution_id,
+        run_context=action.run_context, status=action.status, created_at=action.created_at, execution_id=action.execution_id,
         execution_time_seconds=action.execution_time_seconds, prompt=action.prompt,
         final_output=action.final_output, tools=tools, sources=sources, tool_calls_count=action.tool_calls_count,
         document_sources=document_sources,

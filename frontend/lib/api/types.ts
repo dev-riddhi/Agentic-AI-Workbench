@@ -197,7 +197,19 @@ export interface AgentRunRequest {
   auto_restart?: boolean;
 }
 
+export interface RunContext {
+  provider: "llama.cpp" | "gemini" | "custom";
+  requested_model: string | null;
+  models: string[];
+  trigger: AgentTrigger;
+  scheduled_for: string | null;
+  instruction_revision: string;
+  execution_status: string;
+}
+
 export interface AgentRunResponse {
+  run_context: RunContext | null;
+  error?: string | null;
   execution_id: string;
   agent_id: string;
   status: string;
@@ -220,6 +232,7 @@ export interface AgentStopResponse {
 }
 
 export interface AgentStreamEvent {
+  run_context?: RunContext;
   execution_id?: string;
   type:
     | 'agent_started'
@@ -292,6 +305,7 @@ export interface SettingsUpdatePayload {
 }
 
 export interface AgentActionRecord {
+  run_context: RunContext | null;
   id: string;
   agent_id?: string | null;
   agent_name?: string | null;

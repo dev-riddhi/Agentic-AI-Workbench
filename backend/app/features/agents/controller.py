@@ -173,6 +173,8 @@ def run_agent_controller(
         execution_id=exec_result["execution_id"],
         agent_id=agent.id,
         status=exec_result["status"],
+        run_context=exec_result.get("run_context"),
+        error=exec_result.get("error"),
         response=exec_result["response"],
         tool_calls=exec_result.get("tool_calls", []),
         completed_at=datetime.now(timezone.utc),
@@ -314,28 +316,7 @@ def get_agent_actions_controller(
             detail="Agent not found",
         )
     actions = model.get_agent_actions(db=db, agent_id=agent_id, limit=limit)
-    res = []
-    for a in actions:
-        t_calls = None
-        if a.tool_calls:
-            try:
-                t_calls = json.loads(a.tool_calls) if isinstance(a.tool_calls, str) else a.tool_calls
-            except Exception:
-                t_calls = []
-        res.append({
-            "id": a.id,
-            "agent_id": a.agent_id,
-            "agent_name": a.agent_name,
-            "execution_id": a.execution_id,
-            "prompt": a.prompt,
-            "final_output": a.final_output,
-            "status": a.status,
-            "tool_calls_count": a.tool_calls_count,
-            "tool_calls": t_calls,
-            "execution_time_seconds": a.execution_time_seconds,
-            "created_at": a.created_at,
-        })
-    return res
+    return _action_history(actions)
 
 
 def get_latest_agent_actions_controller(
@@ -344,6 +325,10 @@ def get_latest_agent_actions_controller(
     limit: int = 50,
 ) -> list[dict[str, Any]]:
     actions = model.get_latest_agent_actions(db=db, owner_id=owner_id, limit=limit)
+    return _action_history(actions)
+
+
+def _action_history(actions):
     res = []
     for a in actions:
         t_calls = None
@@ -357,6 +342,7 @@ def get_latest_agent_actions_controller(
             "agent_id": a.agent_id,
             "agent_name": a.agent_name,
             "execution_id": a.execution_id,
+            "run_context": a.run_context,
             "prompt": a.prompt,
             "final_output": a.final_output,
             "status": a.status,

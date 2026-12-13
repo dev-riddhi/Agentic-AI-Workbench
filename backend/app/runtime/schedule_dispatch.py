@@ -16,11 +16,12 @@ class Occurrence(NamedTuple):
     agent_id: UUID
     schedule: str
     due: datetime
+    trigger: AgentTrigger
 
 
 def due_occurrences(db: Session, now: datetime, limit: int = 32) -> list[Occurrence]:
     statement = (
-        select(Agent.id, Agent.schedule, Agent.next_run_at)
+        select(Agent.id, Agent.schedule, Agent.next_run_at, Agent.trigger)
         .join(User, User.id == Agent.owner_id)
         .where(
             Agent.trigger.in_([AgentTrigger.ONETIME, AgentTrigger.SCHEDULE]),
@@ -42,6 +43,7 @@ def claim(db: Session, item: Occurrence, now: datetime, execution_id: UUID) -> b
             Agent.id == item.agent_id,
             Agent.next_run_at == item.due,
             Agent.schedule == item.schedule,
+            Agent.trigger == item.trigger,
             Agent.trigger != AgentTrigger.MANUAL,
         )
         .values(next_run_at=following_run(item.schedule, item.due, now))

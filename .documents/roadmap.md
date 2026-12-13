@@ -23,7 +23,7 @@ Apply policy at the API and worker boundary. Back local-only deployments with ne
 
 ### 1. Make status trustworthy
 
-- The workspace now reports the configured provider and runtime health. Next, persist the actual provider and model on every action so history remains accurate after settings change.
+- The workspace reports the configured provider and runtime health. [Run history](run-history.md) preserves the provider route, responding model changes, trigger and instruction revision. The next reliability step is to reconcile interrupted runs with schedule claims.
 - In Documents, use `Stored`, `Extracting`, `Searchable` and `Failed` only as corresponding operations become real. Filename, measured size and upload time are visible. Next add linked agents and a preview. Explain whether a file can be read automatically.
 - The builder filters known tools by the server registry. Group by read, write and external action. Mark account requirements and unavailable tools. Show a preview of the next three occurrences with the explicit timezone. Concurrency and retries are disabled and marked as planned.
 - Use the existing zinc surfaces and Geist typography. Reserve cyan for primary actions, emerald for confirmed success, amber for attention and red for destructive actions or failure. Give each state a text label and icon. Remove persistent animation from idle states.

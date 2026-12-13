@@ -6,6 +6,7 @@ import { ArrowLeft, Download, FileText, Wrench } from "lucide-react";
 import { getRun, type RunDetail } from "@/lib/api/dashboard";
 import { DocumentSources } from "@/components/document-sources";
 import { NoteSources } from "@/components/note-sources";
+import { RunFacts } from "@/components/run-context";
 import { RunStatus } from "@/components/run-status";
 import { outputsApi } from "@/lib/api/outputs";
 import { useToast } from "@/context/toast-context";
@@ -33,6 +34,9 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
         <article className="wb-panel p-5 sm:p-7 space-y-6">
           <div className="flex gap-3 items-center"><RunStatus status={run.status}/>
             {run.execution_time_seconds != null && <span className="wb-muted">{run.execution_time_seconds.toFixed(1)} seconds</span>}</div>
+          {run.status === "output_failed" && <p role="alert" className="rounded-lg p-3 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            Run history saved. At least one output could not be saved or linked. Check files before retrying.
+          </p>}
           {run.prompt && <div><h2 className="font-semibold mb-2">Request</h2><p className="whitespace-pre-wrap leading-6">{run.prompt}</p></div>}
           <div><h2 className="font-semibold mb-2">{run.status === "completed" ? "Result" : "Outcome"}</h2>
             <p className="whitespace-pre-wrap leading-6">{run.final_output || "No response recorded."}</p></div>
@@ -81,9 +85,10 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
           </section>}
           {!!run.document_sources?.length && <DocumentSources sources={run.document_sources}/>}
           {!!run.sources?.length && <NoteSources sources={run.sources}/>}
-          {run.status !== "completed" && <p className="wb-muted">Check the provider, model and tool settings before retrying. Review any files already created.</p>}
+          {run.status !== "completed" && run.status !== "output_failed" && <p className="wb-muted">Check the provider, model and tool settings before retrying. Review any files already created.</p>}
         </article>
         <aside className="space-y-4">
+          <RunFacts context={run.run_context}/>
           <section className="wb-panel p-5 space-y-3"><h2 className="font-semibold flex items-center gap-2"><FileText size={16}/>Outputs ({run.outputs.length})</h2>
             {!run.outputs.length && <p className="wb-muted">No linked files.</p>}
             {run.outputs.map(file => <button className="wb-link flex gap-2 items-center text-left" key={file.id}

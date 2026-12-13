@@ -30,6 +30,7 @@ import {
   Presentation,
   Save,
 } from 'lucide-react';
+import { RunSummary } from '@/components/run-context';
 import { Agent, AIModelResponse, DocumentResponse, AgentTrigger, AgentActionRecord, AgentOutput } from '@/lib/api/types';
 import { agentsApi } from '@/lib/api/agents';
 import { modelsApi } from '@/lib/api/models';
@@ -347,6 +348,13 @@ export default function AgentWorkspacePage({
             setMessages((prev) =>
               prev.map((m) => (m.id === agentMsgId ? { ...m, toolCalls: [...liveToolCalls] } : m))
             );
+          } else if (event.type === 'error' && (event.status === 'history_failed' || event.status === 'output_failed')) {
+            setCurrentStep('idle');
+            setLiveStatusDetail(event.error || 'Unable to save results');
+            setMessages(prev => prev.map(message => message.id === agentMsgId ? {
+              ...message, status: 'failed', content: [event.error, event.response].filter(Boolean).join('\n\n'),
+            } : message));
+            setReload(v => v + 1);
           } else if (event.type === 'completed') {
             const elapsed = Math.round(performance.now() - startTime);
             setCurrentStep('done');
@@ -1670,7 +1678,7 @@ export default function AgentWorkspacePage({
                           }`}
                         >
                           {isCompleted ? <CheckCircle2 className="w-3 h-3" /> : <AlertCircle className="w-3 h-3" />}
-                          <span className="capitalize">{act.status}</span>
+                          <span className="capitalize">{act.status === 'output_failed' ? 'Output save failed' : act.status}</span>
                         </span>
                         <span className="text-xs text-zinc-600 dark:text-zinc-400 font-mono">
                           {act.tool_calls_count} {act.tool_calls_count === 1 ? 'Tool Call' : 'Tool Calls'}
@@ -1686,6 +1694,7 @@ export default function AgentWorkspacePage({
                       </span>
                     </div>
 
+                    <RunSummary context={act.run_context}/>
                     {act.prompt && (
                       <div className="space-y-1">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 font-mono">
