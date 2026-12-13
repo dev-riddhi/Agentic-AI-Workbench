@@ -22,7 +22,7 @@ Use a local agent to summarize recent issue and pull request activity across up 
 
 ## Prepare a daily digest
 
-1. Create a manual agent with ordinary tools disabled. Each agent can use one connection across all providers. Choose that agent under GitHub.
+1. Create a manual agent with ordinary tools disabled. You can also use an agent with Calendar access for a [combined briefing](combined-briefing.md). Choose that agent under GitHub.
 2. Filter repositories by name. Select up to three. The numbered list below the picker gives the order the agent sees. A new repository in the installation requires an explicit selection.
 3. Choose the last 24 hours, 7 days or 30 days. The rolling interval ends when the run starts. It applies to **last update time**, so older open issues and outstanding reviews can fall outside it.
 4. Save **Metadata only** for titles, issue and PR numbers, update times, states, draft flags, review decisions and outstanding request counts. **Include descriptions** also permits a bounded excerpt of the opening issue or PR description. This permission does not include comments, repository files or diffs. Descriptions can contain pasted code and sensitive text.

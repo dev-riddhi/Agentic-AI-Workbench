@@ -17,6 +17,8 @@ router, Current = account_router(calendar.PROVIDER)
 class Grant(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     calendars: list[Annotated[str, Field(pattern=calendar.KEY)]] = Field(min_length=1, max_length=calendar.MAX_CALENDARS)
+    companion_version: str | None = Field(default=None, min_length=36, max_length=36)
+    version: str | None = Field(default=None, min_length=36, max_length=36)
     days: Literal[1, 3, 7]
     titles: bool
 
@@ -41,4 +43,5 @@ def grant(item: Current, db: Database, agent_id: UUID, body: Grant):
     with local_mode(db):
         selection = calendar.Selection(tuple(body.calendars), body.days, body.titles)
         calendar.Schedule(db, item).resolve(selection.keys)
-        save_grant(db, item, agent_id, selection.refs(), ["calendar_agenda"])
+        save_grant(db, item, agent_id, selection.refs(), ["calendar_agenda"],
+                   companion_version=body.companion_version, version=body.version)

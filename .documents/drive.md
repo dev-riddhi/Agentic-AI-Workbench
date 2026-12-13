@@ -31,7 +31,7 @@ The pilot reuses the encrypted credential field introduced with Gmail. Upgrading
 
 ## Try a cited summary
 
-1. Create an agent with ordinary tools switched off. An agent can use one connection at a time. Revoke any previous grant first.
+1. Create an agent with ordinary tools switched off. Use a dedicated agent for Drive. Revoke any previous grants first.
 2. Select the agent in **Drive & Docs**. Browse **My Drive**. Check individual files or open a folder and click **Add this folder**. Review the selected names below the picker. Remove any files you do not want to share.
 3. **Search titles only** gives the agent names, IDs and version metadata. **Search and read text** also allows content matching and reading excerpts. Save the grant. It applies to manual and scheduled runs.
 4. Run a task like the one below. Open the saved run and compare the summary with **Drive sources read during this run**. These are successful tool reads. Review model citations for accuracy.

@@ -2,7 +2,7 @@
 
 [Review and release criteria](review.md) · [Backend](backend.md) · [Frontend](frontend.md)
 
-See [access and scheduling](access-and-scheduling.md), the [workspace redesign](workspace-redesign.md), [local notes](connections.md), the [Gmail pilot](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [connector health](connector-health.md), [Google Calendar](calendar.md) and [GitHub](github.md) for implementation status.
+See [access and scheduling](access-and-scheduling.md), the [workspace redesign](workspace-redesign.md), [local notes](connections.md), the [Gmail pilot](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [connector health](connector-health.md), [Google Calendar](calendar.md), [GitHub](github.md) and [combined briefings](combined-briefing.md) for implementation status.
 
 ## Product direction
 
@@ -129,5 +129,6 @@ sequenceDiagram
 7. [Read-only Notion](notion.md) merged in [PR #7](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/7). It adds workspace consent, explicit page and database row selection, bounded block reads and citations. Confirm live consent, revocation and page links with a dedicated test workspace.
 8. [Connector health](connector-health.md) merged in [PR #8](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/8). It adds on-demand checks beside each agent's next run. Owners can distinguish unavailable selections, setup problems, authorization failures and temporary provider errors. The browser regression exercises granting, checking, narrowing and revoking access across all four connectors.
 9. [Google Calendar](calendar.md) merged in [PR #9](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/9). It adds rolling read-only agendas, calendar-specific local dates, optional titles, event citations and scheduled briefings. Verify live consent, recurring instances, privacy and link behavior on synthetic calendars.
-10. [GitHub](github.md) adds read-only issue and PR digests, review request counts, optional description excerpts, repository health checks and citations. Verify app consent, installation visibility and revocation against dedicated test repositories.
-11. Next, pilot a combined morning briefing from Calendar and GitHub. Require explicit per-source grants and show the complete source list before saving. Preserve existing permissions during migration, keep ordinary tools off, recheck access for each source and distinguish unavailable data from an empty agenda or digest.
+10. [GitHub](github.md) merged in [PR #10](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/10). It adds read-only issue and PR digests, review request counts, optional description excerpts, repository health checks and citations. Verify app consent, installation visibility and revocation against dedicated test repositories.
+11. [Combined morning briefing](combined-briefing.md) lets one local agent use Calendar and GitHub with independent grants. Owners review both sources before saving. Completed answers show what the model checked, including missing and partial results. Verify live consent and citation quality before adding more pairs.
+12. Next, add a read-only briefing preview using synthetic data. Let owners compare a complete morning report with a provider outage and an empty day before granting access or enabling a schedule. Include a repeatable local model evaluation for source coverage and citations.

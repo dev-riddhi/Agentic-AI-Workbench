@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { BookMarked, Check, LockKeyhole, Search } from "lucide-react";
+import { BookMarked, LockKeyhole, Search } from "lucide-react";
 import { useToast } from "@/context/toast-context";
 import { accountError } from "@/lib/api/account";
 import { github, type RepositoryList } from "@/lib/api/github";
 import type { Catalog, Grant } from "@/lib/api/connections";
+import { SaveAccess, type Companion } from "./save-access";
 import { schedule } from "./agent-access";
 
 function selection(grant?: Grant) {
@@ -15,11 +16,15 @@ function selection(grant?: Grant) {
 }
 
 export function githubSummary(grant: Grant) {
-  const { days, descriptions, keys } = selection(grant);
+  return summary(selection(grant));
+}
+
+function summary({ days, descriptions, keys }: ReturnType<typeof selection>) {
   return `${keys.length} selected · Last ${days === 1 ? "24 hours" : days + " days"} · ${descriptions ? "With descriptions" : "Metadata only"}`;
 }
 
-export function GitHubPermissions({ id, agent, grant, list, reload }: {
+export function GitHubPermissions({ id, agent, grant, list, reload, companion }: {
+  companion?: Companion;
   id: string; agent: Catalog["agents"][number]; grant?: Grant; list: RepositoryList; reload: () => void;
 }) {
   const { toast } = useToast();
@@ -32,7 +37,7 @@ export function GitHubPermissions({ id, agent, grant, list, reload }: {
   async function save() {
     setSaving(true);
     try {
-      await github.save(id, agent.id, keys, choice.days, choice.descriptions);
+      await github.save(id, agent.id, keys, choice.days, choice.descriptions, grant?.version, companion?.grant.version);
       toast.success(`GitHub access saved for ${agent.name}`);
       reload();
     } catch (error) {
@@ -94,9 +99,10 @@ export function GitHubPermissions({ id, agent, grant, list, reload }: {
           {descriptions ? "Include descriptions" : "Metadata only"}
         </label>)}
       </fieldset>
-      <button className="wb-button wb-primary" disabled={!keys.length || saving} onClick={save}>
-        <Check size={16}/>{saving ? "Saving…" : "Save access"}
-      </button>
     </div>
+    <SaveAccess key={companion?.grant.version} choice={JSON.stringify(choice)} companion={companion}
+      current={"GitHub · " + summary({ ...choice, keys })}
+      names={keys.map(key => list.entries.find(item => item.key === key)!.name)}
+      saving={saving} save={save}/>
   </>;
 }

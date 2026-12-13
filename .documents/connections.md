@@ -55,4 +55,4 @@ The [adapter](../backend/app/connectors/local_notes.py) bounds each scan to 2,04
 
 Run the [focused checks](../README.md#focused-verification). The [connector suite](../backend/test/test_connections.py) uses disposable SQLite, generated accounts and a scripted model in the real runtime. It checks isolation, title-only access, Unicode, repeated names, empty and invalid files, stale revisions, selection changes, bounded reads, deletion, switching mode, revoked grants between turns and citation history. Browser checks used a production frontend and synthetic data, including a seeded citation. Validate the prompt with your chosen GGUF before scheduling a workflow.
 
-See the [Gmail pilot](gmail.md) for Google consent, credential storage and provider limits. Use separate agents for notes, mail, Drive, Notion, Calendar and GitHub. No send or draft operation is included.
+See the [Gmail pilot](gmail.md) for Google consent, credential storage and provider limits. Use separate agents for notes, mail, Drive and Notion. [Calendar and GitHub](combined-briefing.md) can share an agent. No send or draft operation is included.

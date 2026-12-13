@@ -14,6 +14,8 @@ from app.connectors.accounts import ACCOUNTS
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
 
+BRIEFING = frozenset({calendar.PROVIDER, github.PROVIDER})
+
 TOOLS = {
     "github_digest": ("List recent issue and pull request updates. Start at slot 1 and follow next_slot.", github.Digest),
     "github_read": ("Read a description using the exact slot, number and updated timestamp from github_digest.", github.Read),
@@ -40,6 +42,7 @@ class Access:
     provider: str
     thread: str | None = None
     started_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    resource_count: int = 0
 
     def tools(self):
         return [
@@ -50,20 +53,46 @@ class Access:
         ]
 
 
-def _current(db: Session, owner: UUID, agent: UUID):
-    return db.execute(
+def _grants(db: Session, owner: UUID, agent: UUID):
+    rows = db.execute(
         select(Connection, AgentGrant).join(AgentGrant).join(Agent)
-        .where(Agent.id == agent, Agent.owner_id == owner, ~Agent.agent_tools.any(),
-               Connection.owner_id == owner,
-               Connection.provider.in_([notes.PROVIDER, *ACCOUNTS]))
-    ).first()
+        .where(Agent.id == agent, Agent.owner_id == owner, ~Agent.agent_tools.any())
+        .execution_options(populate_existing=True)
+    ).all()
+    providers = {item.provider for item, _ in rows}
+    if any(item.owner_id != owner for item, _ in rows) or not providers.issubset({notes.PROVIDER, *ACCOUNTS}):
+        return []
+    if len(rows) > 1 and (len(rows) != 2 or providers != BRIEFING):
+        return []
+    return rows
+
+
+def _current(db: Session, access: Access):
+    return next((row for row in _grants(db, access.owner, access.agent)
+                 if row[0].id == access.connection), None)
+
+
+def snapshot_all(db: Session, owner: UUID, agent: UUID, execution: UUID) -> tuple[Access, ...]:
+    rows = _grants(db, owner, agent)
+    started_at = datetime.now(timezone.utc)
+    snapshots = []
+    for connection, grant in rows:
+        access = _snapshot(owner, agent, execution, connection, grant, started_at)
+        if access:
+            snapshots.append(access)
+        elif len(rows) == 2:
+            # Keep the missing source visible in the report without exposing any tools.
+            snapshots.append(Access(owner, agent, execution, connection.id, grant.version, (),
+                                    connection.provider, started_at=started_at))
+    return tuple(snapshots)
 
 
 def snapshot(db: Session, owner: UUID, agent: UUID, execution: UUID) -> Access | None:
-    row = _current(db, owner, agent)
-    if not row:
-        return None
-    connection, grant = row
+    sources = snapshot_all(db, owner, agent, execution)
+    return sources[0] if len(sources) == 1 else None
+
+
+def _snapshot(owner, agent, execution, connection, grant, started_at):
     thread = None
     try:
         if connection.provider in ACCOUNTS:
@@ -89,7 +118,8 @@ def snapshot(db: Session, owner: UUID, agent: UUID, execution: UUID) -> Access |
     except (notes.Unavailable, consent.Unavailable):
         return None
     return Access(owner, agent, execution, connection.id, grant.version,
-                  tuple(name for name in grant.actions if name in allowed), connection.provider, thread)
+                  tuple(name for name in grant.actions if name in allowed), connection.provider,
+                  thread, started_at, len(grant.resources))
 
 
 def _mail(db, connection, resources, request):
@@ -131,7 +161,7 @@ def _notion(db, connection, grant, request):
 def _recheck(db: Session, access: Access):
     # Access may have changed during a provider request.
     db.expire_all()
-    current = _current(db, access.owner, access.agent)
+    current = _current(db, access)
     if (not current or current[0].id != access.connection or current[0].provider != access.provider
             or current[1].version != access.version or get_is_testing(db)):
         raise consent.Unavailable("Connection access changed during the request.")
@@ -139,7 +169,7 @@ def _recheck(db: Session, access: Access):
 
 def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
     try:
-        row = _current(db, access.owner, access.agent)
+        row = _current(db, access)
         if not row or get_is_testing(db):
             raise notes.Unavailable
         connection, grant = row

@@ -20,6 +20,7 @@ export const github = {
   async list(id: string, signal: AbortSignal) {
     return (await apiClient.get<RepositoryList>(`${base}/${id}/repositories`, { signal })).data;
   },
-  save: (id: string, agent: string, repositories: string[], days: number, descriptions: boolean) =>
-    apiClient.put(`${base}/${id}/grants/${agent}`, { repositories, days, descriptions }),
+  save: (id: string, agent: string, repositories: string[], days: number, descriptions: boolean,
+         version?: string, companion_version?: string) =>
+    apiClient.put(`${base}/${id}/grants/${agent}`, { repositories, days, descriptions, version, companion_version }),
 };

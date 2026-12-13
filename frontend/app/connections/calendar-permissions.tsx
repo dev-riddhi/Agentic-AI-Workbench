@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Check } from "lucide-react";
 import { useToast } from "@/context/toast-context";
 import { accountError } from "@/lib/api/account";
 import { calendar, type CalendarList } from "@/lib/api/calendar";
 import type { Catalog, Grant } from "@/lib/api/connections";
+import { SaveAccess, type Companion } from "./save-access";
 import { schedule } from "./agent-access";
 
 function selection(grant?: Grant) {
@@ -15,12 +15,16 @@ function selection(grant?: Grant) {
 }
 
 export function calendarSummary(grant: Grant) {
-  const { days, titles, keys } = selection(grant);
+  return summary(selection(grant));
+}
+
+function summary({ days, titles, keys }: ReturnType<typeof selection>) {
   const window = days === 1 ? "Today" : `${days} days`;
   return `${keys.length} selected · ${window} · ${titles ? "Times and titles" : "Times only"}`;
 }
 
-export function CalendarPermissions({ id, agent, grant, list, reload }: {
+export function CalendarPermissions({ id, agent, grant, list, reload, companion }: {
+  companion?: Companion;
   id: string; agent: Catalog["agents"][number]; grant?: Grant; list: CalendarList; reload: () => void;
 }) {
   const { toast } = useToast();
@@ -31,7 +35,7 @@ export function CalendarPermissions({ id, agent, grant, list, reload }: {
   async function save() {
     setSaving(true);
     try {
-      await calendar.save(id, agent.id, keys, choice.days, choice.titles);
+      await calendar.save(id, agent.id, keys, choice.days, choice.titles, grant?.version, companion?.grant.version);
       toast.success(`Calendar access saved for ${agent.name}`);
       reload();
     } catch (error) {
@@ -81,9 +85,10 @@ export function CalendarPermissions({ id, agent, grant, list, reload }: {
           {titles ? "Times and titles" : "Times only"}
         </label>)}
       </fieldset>
-      <button className="wb-button wb-primary" disabled={!keys.length || saving} onClick={save}>
-        <Check size={16}/>{saving ? "Saving…" : "Save access"}
-      </button>
     </div>
+    <SaveAccess key={companion?.grant.version} choice={JSON.stringify(choice)} companion={companion}
+      current={"Calendar · " + summary({ ...choice, keys })}
+      names={keys.map(key => list.entries.find(item => item.key === key)!.name)}
+      saving={saving} save={save}/>
   </>;
 }

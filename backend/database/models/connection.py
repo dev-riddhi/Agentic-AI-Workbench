@@ -22,9 +22,8 @@ class Connection(Base):
 class AgentGrant(Base):
     __tablename__ = "agent_grants"
 
-    # One connection per agent across providers.
     agent_id: Mapped[UUID] = mapped_column(ForeignKey("agents.id"), primary_key=True)
-    connection_id: Mapped[UUID] = mapped_column(ForeignKey("connections.id"), index=True)
+    connection_id: Mapped[UUID] = mapped_column(ForeignKey("connections.id"), primary_key=True, index=True)
     version: Mapped[UUID] = mapped_column(default=uuid4)
     actions: Mapped[list[str]] = mapped_column(JSON)
     resources: Mapped[list[str]] = mapped_column(JSON)

@@ -17,6 +17,8 @@ router, Current = account_router(github.PROVIDER)
 class Grant(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     repositories: list[Annotated[str, Field(pattern=github.KEY)]] = Field(min_length=1, max_length=github.MAX_REPOS)
+    companion_version: str | None = Field(default=None, min_length=36, max_length=36)
+    version: str | None = Field(default=None, min_length=36, max_length=36)
     days: Literal[1, 7, 30]
     descriptions: bool
 
@@ -42,4 +44,5 @@ def grant(item: Current, db: Database, agent_id: UUID, body: Grant):
         selection = github.Selection(tuple(body.repositories), body.days)
         github.Projects(db, item).resolve(selection.keys)
         actions = ["github_digest", "github_read"] if body.descriptions else ["github_digest"]
-        save_grant(db, item, agent_id, selection.refs(), actions)
+        save_grant(db, item, agent_id, selection.refs(), actions,
+                   companion_version=body.companion_version, version=body.version)

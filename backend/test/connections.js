@@ -57,6 +57,10 @@ async page => {
         await page.getByLabel("Filter repositories").clear();
         await page.getByLabel("Recently updated").selectOption("7");
         await radio("Include descriptions").check();
+        await visible(page.getByText(/Calendar · 1 selected · Today · Times only/));
+        await visible(page.getByText("Team meetings", { exact: true }));
+        if (await button("Save access").isEnabled()) throw Error("Missing confirmation");
+        await checkbox(/Allow this agent to combine/).check();
         await page.setViewportSize({ width: 390, height: 844 });
         if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("GitHub overflow");
         await page.setViewportSize({ width: 1366, height: 945 });
@@ -77,12 +81,25 @@ async page => {
         if (!await checkbox(/design-system/).isChecked()) throw Error("Lost repository selection");
         await checkbox(/design-system/).uncheck();
         await page.getByLabel("Recently updated").selectOption("1");
+        await checkbox(/Allow this agent to combine/).check();
         await radio("Metadata only").check();
+        if (await button("Save access").isEnabled()) throw Error("Stale confirmation");
+        await checkbox(/Allow this agent to combine/).check();
       } else await radio("Search titles only").check();
       await button("Save access").click();
-      await visible(row.getByText(/Titles only|Search headers only|1 selected · Today · Times only|1 selected · Last 24 hours · Metadata only/));
+      await visible(row.getByText(tab === "GitHub"
+        ? /GitHub · 1 selected · Last 24 hours · Metadata only/
+        : /Titles only|Search headers only|1 selected · Today · Times only/));
       if (await row.getByText(/Selection available/).count()) throw Error("Stale check after editing");
-      if (tab !== "Notion") await revoke();
+      if (tab !== "Notion" && tab !== "Calendar") await revoke();
+      if (tab === "GitHub") {
+        await button("Calendar").click();
+        await visible(row.getByText(/Calendar · 1 selected · Today · Times only/));
+        if (await row.getByText(/GitHub/).count()) throw Error("Revoked grant still shown");
+        await button("Check access").click();
+        await visible(row.getByText(/Selection available/));
+        await revoke();
+      }
     }
   } else if (phase === "retry" || phase === "reauthorize") {
     await button("Check access").click();

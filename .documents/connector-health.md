@@ -2,7 +2,7 @@
 
 [Connections](connections.md) · [Backend](backend.md) · [Frontend](frontend.md) · [Roadmap](roadmap.md)
 
-Use **Connections → provider → Agent access → Check access** to verify one agent's saved selection before a run. For local notes, choose a connected folder first. The row shows the permission, next run and time of the last check in your browser's time zone. Check each affected agent separately. Two agents using the same account can have different permissions and results.
+Use **Connections → provider → Agent access → Check access** to verify one agent's saved selection before a run. For local notes, choose a connected folder first. The row shows the permission, next run and time of the last check in your browser's time zone. Check each affected agent separately. For [combined briefings](combined-briefing.md), check each source from its own tab. Two agents using the same account can have different permissions and results.
 
 ![A scheduled agent's successful Notion access check using synthetic data](output/playwright/health.png)
 
@@ -54,4 +54,4 @@ Set-Location backend
 uv run python -m unittest test.browser_connections
 ```
 
-The fixture starts Next.js and FastAPI on temporary loopback ports with a disposable SQLite database and scheduler startup disabled. [Playwright](../backend/test/connections.js) redirects browser API traffic to the fixture and blocks other origins. The test grants, checks, narrows and revokes permissions for all six providers. It also checks error handling for a temporary outage, rejected authorization and a missing Notion page at phone width. It checks the mobile Calendar and GitHub pickers and both kinds of saved links. The fixture uses synthetic accounts and simulated providers. Live consent and model output quality remain separate checks.
+The fixture starts Next.js and FastAPI on temporary loopback ports with a disposable SQLite database and scheduler startup disabled. [Playwright](../backend/test/connections.js) redirects browser API traffic to the fixture and blocks other origins. The test grants, checks, narrows and revokes permissions for all six providers. It also checks error handling for a temporary outage, rejected authorization and a missing Notion page at phone width. It confirms a paired grant, checks that changing scope requires confirmation again and verifies that Calendar still works after GitHub revocation. It checks the mobile Calendar and GitHub pickers and both kinds of saved links. The fixture uses synthetic accounts and simulated providers. Live consent and model output quality remain separate checks.
