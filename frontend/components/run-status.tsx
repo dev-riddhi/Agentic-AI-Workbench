@@ -10,6 +10,6 @@ export function RunStatus({ status }: { status?: string }) {
         ? [CircleDashed, state ? "Cancelled" : "No runs", "wb-muted bg-zinc-100 dark:bg-zinc-800"] as const
         : state === "timed_out" || state === "tool_limit"
           ? [Clock3, state === "timed_out" ? "Timed out" : "Tool limit", "text-amber-800 bg-amber-50 dark:bg-amber-400/10 dark:text-amber-300"] as const
-          : [CircleX, state === "failed" ? "Failed" : status, "text-rose-700 bg-rose-50 dark:bg-rose-400/10 dark:text-rose-300"] as const;
+          : [CircleX, state === "output_failed" ? "Output save failed" : state === "failed" ? "Failed" : status, "text-rose-700 bg-rose-50 dark:bg-rose-400/10 dark:text-rose-300"] as const;
   return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${color}`}><Icon size={13}/>{title}</span>;
 }

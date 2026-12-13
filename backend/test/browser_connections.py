@@ -1,5 +1,6 @@
 """Opt-in browser regression. Build frontend first, then run python -m unittest test.browser_connections."""
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -79,7 +80,11 @@ class BrowserConnections(WorkspaceFixture):
             repo = dict(repository="studio/workbench", number=8, kind="pull", updated="2026-03-08T08:00:00Z")
             digest = dict(name="github_digest", result=dict(success=True, github_sources=[repo]))
             db.add(AgentAction(id=action_id, agent_id=agent_id, agent_name="Release notes",
-                               execution_id=str(uuid4()), status="completed", final_output="See 2026-03-08 C1.1",
+                               execution_id=str(uuid4()), status="output_failed", final_output="See 2026-03-08 C1.1",
+                               run_context=dict(provider="llama.cpp", requested_model="Fixture",
+                                                models=["fixture.gguf"], trigger="schedule",
+                                                scheduled_for="2026-03-08T11:15:00Z", execution_status="completed",
+                                                instruction_revision=sha256(b"Summarize").hexdigest()),
                                tool_calls_count=2, tool_calls=json.dumps([call, digest])))
             for provider in ("notion", "drive", "gmail", "calendar", "github"):
                 prefix = "WORKBENCH_GITHUB" if provider == "github" else provider.upper()

@@ -4,6 +4,7 @@ from datetime import datetime
 from uuid import UUID
 
 from app.datetime_utils import UTCDateTime
+from app.runtime.run_history import RunContext
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from app.features.ai_model.schemas import AIModelResponse
@@ -195,6 +196,8 @@ class AgentRunRequest(BaseModel):
 
 
 class AgentRunResponse(BaseModel):
+    run_context: RunContext | None = None
+    error: str | None = None
     execution_id: UUID
     agent_id: UUID
     status: str
@@ -216,6 +219,7 @@ class AgentStopResponse(BaseModel):
 
 
 class AgentActionResponse(BaseModel):
+    run_context: RunContext | None = None
     id: UUID
     agent_id: UUID | None = None
     agent_name: str | None = None

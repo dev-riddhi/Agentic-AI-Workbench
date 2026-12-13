@@ -90,7 +90,7 @@ Bearer access tokens have a 30-minute lifetime. Refresh tokens have a seven-day 
 2. Send `{"prompt":"Summarize the selected notes"}` to the agent run or stream operation. The synchronous controller executes inline. The streaming controller uses a daemon worker, a queue and a cancellation event. Scheduled runs also use daemon threads. Pausing scheduling allows manual work and leaves already dispatched work running.
 3. [AgentRuntime](../backend/app/runtime/agent_runtime.py) loads the configuration, selects the local or Gemini provider once for the run, filters the tool registry and builds the prompt. The local adapter requires one advertised model matching the catalog name, filename or filename stem.
 4. The loop requests text, parses a JSON tool call or final answer, checks assignment, calls the handler and appends the result to the next turn. It checks the elapsed time and tool budget between turns. A blocking provider or tool call may finish after the deadline. `concurrency` and `retries` are stored configuration fields.
-5. The runtime clears activity rows, attempts to save the action and links generated outputs by execution ID. A completed response can generate a Markdown deliverable when a tool has produced no file. Failure or cancellation skips that fallback. Already written files may remain. Storage errors are logged and file writes and database updates are separate operations.
+5. The runtime clears activity rows and [saves the run](run-history.md) with its provider, model responses, trigger and instruction fingerprint. File tools stage metadata until the final action transaction. A completed response can generate a Markdown deliverable when a tool has produced no file. Failure or cancellation skips that fallback. The database transaction covers the action and linked output records. Files written to disk may remain after a rollback.
 
 Example creation body using an illustrative UUID, to be replaced by the installed model ID.
 
@@ -107,7 +107,7 @@ Example creation body using an illustrative UUID, to be replaced by the installe
 }
 ```
 
-`max_execution_time` is measured in minutes. The SSE stream carries `agent_started`, `reasoning_step`, `model_output` and optional `tool_call` / `tool_result` events. The opening and terminal events share `execution_id`. The terminal event type is `completed` on success or `error` with a status of `failed`, `timed_out`, `tool_limit` or `cancelled`. Setup errors may precede assignment of an ID. Ignore heartbeat comments. `data: [DONE]` ends the transport and conveys no outcome.
+`max_execution_time` is measured in minutes. The SSE stream carries `agent_started`, `reasoning_step`, `model_output` and optional `tool_call` / `tool_result` events. The opening and terminal events share `execution_id`. The terminal event type is `completed` on success or `error` with a status of `failed`, `timed_out`, `tool_limit`, `cancelled`, `output_failed` or `history_failed`. Preserve the `response` alongside any storage warning. Setup errors may precede assignment of an ID. Ignore heartbeat comments. `data: [DONE]` ends the transport and conveys no outcome.
 
 ## Models and chat
 

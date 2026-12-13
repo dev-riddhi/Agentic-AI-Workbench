@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
@@ -34,6 +34,8 @@ class AgentAction(Base):
         nullable=True,
         index=True,
     )
+
+    run_context: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
     prompt: Mapped[str | None] = mapped_column(
         Text,

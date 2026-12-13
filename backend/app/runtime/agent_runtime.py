@@ -28,7 +28,13 @@ def record_tool_generated_output(
     output_type: str | None = None,
     content_preview: str | None = None,
 ) -> dict[str, Any] | None:
-    """Helper invoked by file creation tools to immediately record generated outputs in agent_outputs."""
+    """Defer agent outputs until the action is saved. Standalone tools still register immediately."""
+    ctx = current_execution_context.get() or {}
+    if "pending_outputs" in ctx:
+        ctx["pending_outputs"][file_path] = dict(
+            title=title, output_type=output_type, content_preview=content_preview,
+        )
+        return None
     try:
         from app.tools.file.file_security import resolve_output_path
         import mimetypes
@@ -39,7 +45,6 @@ def record_tool_generated_output(
         if not p.exists() or not p.is_file():
             return None
 
-        ctx = current_execution_context.get() or {}
         agent_id = ctx.get("agent_id")
         agent_name = ctx.get("agent_name")
         execution_id = ctx.get("execution_id")
@@ -117,6 +122,7 @@ if callable(reconfigure_err):
 
 from app.features.agents import model
 from app.runtime.schedule_dispatch import Occurrence, claim, due_occurrences
+from app.runtime.run_history import RunContext, SAVE_ERRORS, save_run
 from app.connectors import uploads
 from app.features.connections import policy
 from app.features.connections.briefing import Briefing, briefing_instructions
@@ -573,11 +579,12 @@ class AgentRuntime:
         model_name: str | None,
         is_testing: bool,
         model_filename: str | None = None,
+        run_context: RunContext | None = None,
     ) -> str:
         """Keep the provider selected at run start for every turn."""
         if is_testing:
             from app.llm import gemini
-            gemini_model = getattr(gemini, "HARDCODED_MODEL", "gemini-2.5-flash")
+            gemini_model = model_name or gemini.HARDCODED_MODEL
             logger.info(
                 "is_testing is True (from settings): routing agent model invocation to Gemini model '%s'",
                 gemini_model,
@@ -611,6 +618,13 @@ class AgentRuntime:
                 system_prompt=system_prompt,
                 stream=False,
             )
+
+        if run_context is not None:
+            served = getattr(resp, "model", None)
+            if isinstance(served, str) and served.strip():
+                run_context.responded(served)
+            elif not is_testing:
+                run_context.responded(chosen_model)
 
         if isinstance(resp, str):
             return resp
@@ -656,7 +670,7 @@ class AgentRuntime:
                         return {"success": False, "status": "skipped"}
             return self._execute_agent(
                 execution_id, agent_id, initial_prompt, print_to_terminal,
-                custom_model_caller, event_callback, cancel_event,
+                custom_model_caller, event_callback, occurrence, cancel_event,
             )
         finally:
             with self._thread_lock:
@@ -670,6 +684,7 @@ class AgentRuntime:
         print_to_terminal: bool = True,
         custom_model_caller: Any = None,
         event_callback: Any = None,
+        occurrence: Occurrence | None = None,
         cancel_event: threading.Event | None = None,
     ) -> dict[str, Any]:
         """Executes an agent run lifecycle:
@@ -821,6 +836,12 @@ class AgentRuntime:
 
         provider_label = f"Google Gemini ({target_model_name})" if is_testing else f"llama.cpp ({target_model_name or 'local'})"
 
+        provider = "gemini" if is_testing else "llama.cpp"
+        if custom_model_caller is not None:
+            provider = "custom"
+            provider_label = "Custom caller"
+        run_context = RunContext.capture(provider, target_model_name, instructions, occurrence)
+
         def _emit_event(ev_data: dict[str, Any]):
             if event_callback is not None:
                 try:
@@ -862,7 +883,9 @@ class AgentRuntime:
 
         action_id = uuid4()
         agent_id_uuid = agent_id if isinstance(agent_id, UUID) else UUID(str(agent_id))
+        pending_outputs = {}
         ctx_token = current_execution_context.set({
+            "pending_outputs": pending_outputs,
             "owner_id": owner_id,
             "agent_id": agent_id_uuid,
             "agent_name": agent_name,
@@ -918,6 +941,7 @@ class AgentRuntime:
                         model_response_text = self._call_model(
                             is_testing=is_testing,
                             model_filename=model_filename,
+                            run_context=run_context,
                             messages=history,
                             system_prompt=system_prompt,
                             model_name=target_model_name,
@@ -1090,154 +1114,33 @@ class AgentRuntime:
             if briefing and run_status == "completed":
                 final_answer = f"{final_answer}\n\n{briefing.summary()}"
 
-            # Record final output in agent_actions and agent_outputs tables
-            saved_outputs_info = []
+            from database.models import AgentAction
 
+            run_context.execution_status = run_status
+            snapshot = run_context.model_dump(mode="json")
             try:
+                action = AgentAction(
+                    id=action_id, agent_id=agent_id_uuid, agent_name=agent_name,
+                    execution_id=execution_id_str, run_context=snapshot,
+                    prompt=initial_prompt, final_output=final_answer or "Execution concluded.",
+                    status=run_status, tool_calls_count=tool_call_count,
+                    tool_calls=json.dumps(executed_tool_calls, default=str),
+                    execution_time_seconds=round(time.time() - start_time, 2),
+                    created_at=datetime.now(timezone.utc),
+                )
                 with SessionLocal() as db:
-                    from database.models.agent_action import AgentAction
-                    from database.models.agent_output import AgentOutput
-                    from app.tools.file.file_security import get_outputs_dir, resolve_output_path
-                    import mimetypes
-
-                    action_record = AgentAction(
-                        id=action_id,
-                        agent_id=agent_id_uuid,
-                        agent_name=agent_name,
-                        execution_id=execution_id_str,
-                        prompt=initial_prompt,
-                        final_output=final_answer or "Execution concluded.",
-                        status=run_status,
-                        tool_calls_count=tool_call_count,
-                        tool_calls=json.dumps(executed_tool_calls, default=str),
-                        execution_time_seconds=round(time.time() - start_time, 2),
-                        created_at=datetime.now(timezone.utc),
+                    run_status, saved_outputs_info = save_run(
+                        db, action, pending_outputs, executed_tool_calls, detected_target_format or "md",
                     )
-                    db.add(action_record)
+            except Exception:
+                logger.error("Could not confirm history commit for execution %s", execution_id_str)
+                run_status, saved_outputs_info = "history_failed", []
+            finally:
+                current_execution_context.reset(ctx_token)
 
-                    # Inspect executed tool calls for created/modified output files (e.g. PDF, CSV, Excel, TXT)
-                    seen_files = set()
-                    for call in executed_tool_calls:
-                        if call["name"] not in {"create_file", "write_create_file", "edit_file", "create_pdf_from_markdown"}:
-                            continue
-                        res = call.get("result")
-                        if not isinstance(res, dict) or not res.get("success", True):
-                            continue
-
-                        candidate_paths = [res.get("file_path"), res.get("output_path")]
-                        for cand in candidate_paths:
-                            if not isinstance(cand, str) or not cand:
-                                continue
-                            try:
-                                p = resolve_output_path(cand)
-                                if p.exists() and p.is_file():
-                                    norm = str(p.resolve())
-                                    if norm not in seen_files:
-                                        seen_files.add(norm)
-                                        f_size = p.stat().st_size
-                                        f_ext = p.suffix.lower().lstrip(".")
-                                        m_type = mimetypes.guess_type(str(p))[0]
-                                        output_type = f_ext if f_ext else "file"
-                                        existing = db.query(AgentOutput).filter_by(
-                                            execution_id=execution_id_str, file_path=str(p)
-                                        ).first()
-                                        out_rec = existing or AgentOutput(
-                                            id=uuid4(),
-                                            agent_id=agent_id_uuid,
-                                            agent_name=agent_name,
-                                            execution_id=execution_id_str,
-                                            action_id=action_id,
-                                            title=p.name,
-                                            output_type=output_type,
-                                            file_path=str(p),
-                                            file_size=f_size,
-                                            mime_type=m_type,
-                                            content_preview=None,
-                                            created_at=datetime.now(timezone.utc),
-                                        )
-                                        db.add(out_rec)
-                                        saved_outputs_info.append({
-                                            "id": str(out_rec.id),
-                                            "title": out_rec.title,
-                                            "output_type": out_rec.output_type,
-                                            "file_path": out_rec.file_path,
-                                            "file_size": out_rec.file_size,
-                                        })
-                                        logger.info("Recorded agent output file '%s' (type: %s, size: %d bytes)", p.name, output_type, f_size)
-                            except Exception as parse_err:
-                                logger.warning("Could not process candidate output file '%s': %s", cand, parse_err)
-
-                    # If no dedicated file was created by tools, persist the final response into the requested deliverable format
-                    if run_status == "completed" and final_answer.strip():
-                        if not saved_outputs_info:
-                            try:
-                                target_fmt = detected_target_format or "md"
-                                outputs_dir = get_outputs_dir()
-                                outputs_dir.mkdir(parents=True, exist_ok=True)
-                                safe_slug = re.sub(r"[^\w\-]", "_", agent_name.lower())[:30]
-                                out_filename = f"{safe_slug}_{execution_id_str[:8]}.{target_fmt}"
-
-                                from app.tools.file.create_file import create_file
-                                file_title = f"{agent_name} Deliverable"
-                                create_res = create_file(
-                                    file_path=out_filename,
-                                    content=final_answer,
-                                    file_type=target_fmt,
-                                    title=file_title,
-                                )
-
-                                created_p = outputs_dir / out_filename
-                                if isinstance(create_res, dict) and create_res.get("file_path"):
-                                    created_p = Path(create_res["file_path"])
-
-                                if created_p.exists():
-                                    f_size = created_p.stat().st_size
-                                    m_type = mimetypes.guess_type(str(created_p))[0] or "application/octet-stream"
-                                    out_type = (create_res.get("created_format") if isinstance(create_res, dict) else None) or target_fmt
-
-                                    existing = db.query(AgentOutput).filter_by(
-                                        execution_id=execution_id_str, file_path=str(created_p)
-                                    ).first()
-                                    if not existing:
-                                        text_rec = AgentOutput(
-                                            id=uuid4(),
-                                            agent_id=agent_id_uuid,
-                                            agent_name=agent_name,
-                                            execution_id=execution_id_str,
-                                            action_id=action_id,
-                                            title=out_filename,
-                                            output_type=out_type,
-                                            file_path=str(created_p),
-                                            file_size=f_size,
-                                            mime_type=m_type,
-                                            content_preview=final_answer[:500],
-                                            created_at=datetime.now(timezone.utc),
-                                        )
-                                        db.add(text_rec)
-                                        saved_outputs_info.append({
-                                            "id": str(text_rec.id),
-                                            "title": text_rec.title,
-                                            "output_type": text_rec.output_type,
-                                            "file_path": text_rec.file_path,
-                                            "file_size": text_rec.file_size,
-                                        })
-                                    else:
-                                        saved_outputs_info.append({
-                                            "id": str(existing.id),
-                                            "title": existing.title,
-                                            "output_type": existing.output_type,
-                                            "file_path": existing.file_path,
-                                            "file_size": existing.file_size,
-                                        })
-                                    logger.info("Recorded final deliverable '%s' (type: %s) in agent_outputs", out_filename, out_type)
-                            except Exception as text_err:
-                                logger.warning("Could not persist final deliverable: %s", text_err)
-
-                    db.commit()
-                    logger.info("Recorded agent final output in agent_actions table (ID: %s)", action_record.id)
-            except Exception as action_err:
-                logger.error("Failed to record agent action or outputs for agent %s: %s", agent_id, action_err)
-
+            error = SAVE_ERRORS.get(run_status)
+            if run_status != "completed" and not error:
+                error = final_answer
 
             if print_to_terminal:
                 elapsed = round(time.time() - start_time, 2)
@@ -1249,7 +1152,8 @@ class AgentRuntime:
                 "type": "completed" if run_status == "completed" else "error",
                 "status": run_status,
                 "execution_id": execution_id_str,
-                **({"error": final_answer} if run_status != "completed" else {}),
+                "run_context": snapshot,
+                **({"error": error} if error else {}),
                 "agent_id": str(agent_id),
                 "agent_name": agent_name,
                 "response": final_answer or "Execution concluded.",
@@ -1261,13 +1165,9 @@ class AgentRuntime:
                 "timestamp": datetime.now().isoformat(),
             })
 
-            if ctx_token:
-                try:
-                    current_execution_context.reset(ctx_token)
-                except Exception:
-                    pass
-
         return {
+            "run_context": snapshot,
+            **({"error": error} if error else {}),
             "success": run_status == "completed",
             "status": run_status,
             "execution_id": execution_id_str,

@@ -79,7 +79,8 @@ class GeminiResponseChoice:
 class GeminiResponseWrapper:
     """Unified response object compatible with both OpenAI and GenAI accessor patterns."""
 
-    def __init__(self, text: str, raw_response: Any = None):
+    def __init__(self, text: str, raw_response: Any = None, model: str | None = None):
+        self.model = model
         self.text: str = text
         self.raw_response: Any = raw_response
         self.choices: list[GeminiResponseChoice] = [GeminiResponseChoice(text)]
@@ -259,7 +260,9 @@ def request_model(
                 config=config,
             )
             full_text = getattr(response, "text", "") or ""
-            return GeminiResponseWrapper(text=full_text, raw_response=response)
+            version = getattr(response, "model_version", None)
+            served = version if isinstance(version, str) and version.strip() else target_model
+            return GeminiResponseWrapper(text=full_text, raw_response=response, model=served)
 
         except errors.APIError as exc:
             last_error = exc

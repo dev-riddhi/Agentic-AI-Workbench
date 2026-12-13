@@ -7,6 +7,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 ## Project guides
 
 - [Backend architecture and API](.documents/backend.md) covers inference paths, scheduler, registered tools, file storage and API groups.
+- [Run history](.documents/run-history.md) explains model and instruction details, output warnings and recovery.
 - [Workspace redesign](.documents/workspace-redesign.md) covers the dashboard, run history and browser checks.
 - [Frontend architecture](.documents/frontend.md) maps workspaces, client state and streams.
 - [Engineering review](.documents/review.md) records findings, verification and release criteria.
@@ -65,6 +66,7 @@ From the repository root run the following checks. Other scripts in `backend/tes
 Set-Location backend
 uv run python -m unittest test.test_document_search test.test_preview test.test_briefing test.test_github test.test_calendar test.test_notion test.test_drive test.test_gmail test.test_connections test.test_access_and_schedule test.test_run_outcomes test.test_model_runtime_cli
 uv run python -m test.test_all_new_tools
+uv run python -m unittest test.test_run_history
 Set-Location ../frontend
 npx.cmd tsc --noEmit --incremental false
 npm.cmd run lint

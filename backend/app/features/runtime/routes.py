@@ -125,7 +125,11 @@ def start_agent(
     db: Session = Depends(get_db),
 ):
     result = run_agent_controller(db, agent_id, AgentRunRequest(prompt=req.prompt if req else None))
-    return {"success": result.status == "completed", "message": result.response, "execution_id": result.execution_id}
+    return {
+        "success": result.status == "completed", "message": result.error or result.response,
+        "execution_id": result.execution_id, "status": result.status, "response": result.response,
+        "error": result.error, "run_context": result.run_context,
+    }
 
 
 @router.post("/agents/{id}/stop", status_code=status.HTTP_200_OK)

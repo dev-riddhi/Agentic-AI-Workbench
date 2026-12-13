@@ -4,7 +4,7 @@ import type { NotionSource } from "./notion";
 import type { DriveSource } from "./drive";
 import type { DocumentSource } from "./document-search";
 import type { Source } from "./connections";
-import type { AgentTrigger } from "./types";
+import type { AgentTrigger, RunContext } from "./types";
 
 export interface Run {
   id: string;
@@ -16,6 +16,7 @@ export interface Run {
 }
 
 export interface RunDetail extends Run {
+  run_context: RunContext | null;
   execution_id: string | null;
   prompt: string | null;
   final_output: string;
