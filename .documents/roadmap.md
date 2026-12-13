@@ -2,7 +2,7 @@
 
 [Review and release criteria](review.md) · [Backend](backend.md) · [Frontend](frontend.md)
 
-See [access and scheduling](access-and-scheduling.md), the [workspace redesign](workspace-redesign.md), [local notes](connections.md), the [Gmail pilot](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md) and [connector health](connector-health.md) for implementation status.
+See [access and scheduling](access-and-scheduling.md), the [workspace redesign](workspace-redesign.md), [local notes](connections.md), the [Gmail pilot](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [connector health](connector-health.md) and [Google Calendar](calendar.md) for implementation status.
 
 ## Product direction
 
@@ -127,5 +127,6 @@ sequenceDiagram
 5. [Gmail pilot](gmail.md) merged in [PR #5](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/5). It adds optional read-only OAuth, header searches and selected thread summaries. Validate live consent using a dedicated test account before wider use.
 6. [Google Drive and Docs](drive.md) merged in [PR #6](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/6). It adds explicit file selections, folder snapshots, local text search and versioned references. Check live consent and model citation accuracy using synthetic documents.
 7. [Read-only Notion](notion.md) merged in [PR #7](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/7). It adds workspace consent, explicit page and database row selection, bounded block reads and citations. Confirm live consent, revocation and page links with a dedicated test workspace.
-8. [Connector health](connector-health.md) adds on-demand checks beside each agent's next run. Owners can distinguish unavailable selections, setup problems, authorization failures and temporary provider errors. The browser regression exercises granting, checking, narrowing and revoking access across all four connectors.
-9. Next, pilot read-only Google Calendar for a daily agenda. Let owners select calendars and a short date window. Verify time zones, recurring events, cancellations, private events, citations and revocation. Keep invitations and event changes outside the pilot.
+8. [Connector health](connector-health.md) merged in [PR #8](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/8). It adds on-demand checks beside each agent's next run. Owners can distinguish unavailable selections, setup problems, authorization failures and temporary provider errors. The browser regression exercises granting, checking, narrowing and revoking access across all four connectors.
+9. [Google Calendar](calendar.md) adds rolling read-only agendas, calendar-specific local dates, optional titles, event citations and scheduled briefings. Verify live consent, recurring instances, privacy and link behavior on synthetic calendars.
+10. Next, pilot read-only GitHub issues and pull requests for a project digest. Select repositories explicitly, separate metadata and body permissions, limit the date range and cite source links. Include access checks and revocation. Keep code execution, comments, approvals and merges outside the pilot.

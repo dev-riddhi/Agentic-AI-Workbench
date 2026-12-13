@@ -31,7 +31,7 @@ def local_mode(db):
 
 def account_router(provider: str):
     oauth = notion_oauth if provider == "notion" else google_oauth
-    label = {"gmail": "Gmail", "drive": "Drive", "notion": "Notion"}[provider]
+    label = {"gmail": "Gmail", "drive": "Drive", "notion": "Notion", "calendar": "Calendar"}[provider]
     router = APIRouter(prefix=f"/connections/{provider}", dependencies=[Depends(prevent_caching)])
 
     def account(db: Database, user: Actor):

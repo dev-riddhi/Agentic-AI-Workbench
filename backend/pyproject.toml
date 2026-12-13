@@ -21,6 +21,7 @@ dependencies = [
     "python-pptx>=1.0.2",
     "reportlab>=5.0.1",
     "sqlalchemy",
+    "tzdata>=2026.6",
 ]
 
 [project.scripts]

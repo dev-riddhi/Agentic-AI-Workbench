@@ -19,7 +19,13 @@ SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 GOOGLE = "https://oauth2.googleapis.com"
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
 DRIVE_API = "https://www.googleapis.com/drive/v3"
-SCOPES = {"gmail": SCOPE, "drive": "https://www.googleapis.com/auth/drive.readonly"}
+CALENDAR_API = "https://www.googleapis.com/calendar/v3"
+SCOPES = {
+    "gmail": SCOPE,
+    "drive": "https://www.googleapis.com/auth/drive.readonly",
+    "calendar": ("https://www.googleapis.com/auth/calendar.calendarlist.readonly "
+                 "https://www.googleapis.com/auth/calendar.events.readonly"),
+}
 
 
 def config(provider: str = "gmail"):
@@ -31,6 +37,10 @@ def config(provider: str = "gmail"):
         secret = os.environ[prefix + "_CLIENT_SECRET"].strip()
         if provider == "drive" and client == os.getenv("GMAIL_CLIENT_ID", "").strip():
             raise consent.Configuration("Use a dedicated Google Drive project.")
+        if provider == "calendar" and client in {
+            os.getenv("GMAIL_CLIENT_ID", "").strip(), os.getenv("DRIVE_CLIENT_ID", "").strip()
+        }:
+            raise consent.Configuration("Use a dedicated Google Calendar project.")
         if client and secret:
             return client, secret, Fernet(os.environ[prefix + "_TOKEN_KEY"].encode())
     except (KeyError, ValueError):
@@ -86,7 +96,8 @@ def _tokens(provider: str, **params) -> dict:
     data = request("POST", GOOGLE + "/token", data=dict(client_id=client, client_secret=secret, **params))
     if not isinstance(data.get("access_token"), str) or not data["access_token"]:
         raise Unavailable("Google access token missing. Reconnect the account.")
-    if data.get("scope", SCOPES[provider]) != SCOPES[provider]:
+    scopes = data.get("scope", SCOPES[provider])
+    if not isinstance(scopes, str) or set(scopes.split()) != set(SCOPES[provider].split()):
         raise consent.Reauthorize("Unexpected Google permissions. Check the OAuth client.")
     return data
 
@@ -117,14 +128,18 @@ def finish(item: Connection, session: UUID, ticket: str):
     data = _tokens(item.provider, grant_type="authorization_code", code=flow.code,
                    redirect_uri=redirect(item.provider), code_verifier=flow.verifier)
     refresh = data.get("refresh_token")
-    if data.get("scope") != SCOPES[item.provider] or not isinstance(refresh, str) or not refresh:
+    if not data.get("scope") or not isinstance(refresh, str) or not refresh:
         raise Unavailable("Read-only offline access was not granted. Reconnect the account.")
     headers = {"Authorization": "Bearer " + data["access_token"]}
     if item.provider == "drive":
         profile = request("GET", DRIVE_API + "/about", headers=headers, params={"fields": "user(emailAddress)"}).get("user", {})
+        email = profile.get("emailAddress")
+    elif item.provider == "calendar":
+        profile = request("GET", CALENDAR_API + "/users/me/calendarList/primary", headers=headers,
+                          params={"fields": "id,primary"})
+        email = profile.get("id") if profile.get("primary") is True else None
     else:
-        profile = request("GET", API + "/profile", headers=headers)
-    email = profile.get("emailAddress")
+        email = request("GET", API + "/profile", headers=headers).get("emailAddress")
     if not isinstance(email, str) or not re.fullmatch(r"[^@\s]+@[^@\s]+", email):
         raise Unavailable("Could not verify Google account.")
     item.encrypted_credentials = seal(item, email, refresh)

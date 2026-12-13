@@ -34,24 +34,37 @@ async page => {
     await page.goto(origin + "/connections");
     for (const [tab, name] of [
       ["Local notes", /Launch.md/], ["Gmail", /Also read one thread/],
-      ["Drive & Docs", /Team updates/], ["Notion", /Launch brief/],
+      ["Drive & Docs", /Team updates/], ["Calendar", /Team meetings/], ["Notion", /Launch brief/],
     ]) {
       await button(tab).click();
       const agent = page.getByRole("combobox", { name: "Agent", exact: true });
       await agent.selectOption({ label: "Release notes" });
       await checkbox(name).check();
       if (tab === "Gmail") await radio(/Review milestones/).check();
-      else await radio("Search and read text").check();
+      else if (tab === "Calendar") {
+        if (!await radio("Times only").isChecked()) throw Error("Expected times-only default");
+        await checkbox(/Design studio/).check();
+        await page.getByLabel("Rolling window").selectOption("3");
+        await radio("Times and titles").check();
+        await page.setViewportSize({ width: 390, height: 844 });
+        if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Calendar overflow");
+        await page.setViewportSize({ width: 1366, height: 945 });
+      } else await radio("Search and read text").check();
       await button("Save access").click();
       await visible(row.getByText(/Next run/));
-      await visible(row.getByText(/Read thread|Search (and|&) read/));
+      await visible(row.getByText(/Read thread|Search (and|&) read|2 selected · 3 days · Times and titles/));
       await button("Check access").click();
       await visible(row.getByText(/Selection available/));
       await button("Edit").click();
       if (tab === "Gmail") await checkbox(name).uncheck();
-      else await radio("Search titles only").check();
+      else if (tab === "Calendar") {
+        if (!await checkbox(/Design studio/).isChecked()) throw Error("Lost calendar selection");
+        await checkbox(/Design studio/).uncheck();
+        await page.getByLabel("Rolling window").selectOption("1");
+        await radio("Times only").check();
+      } else await radio("Search titles only").check();
       await button("Save access").click();
-      await visible(row.getByText(/Titles only|Search headers only/));
+      await visible(row.getByText(/Titles only|Search headers only|1 selected · Today · Times only/));
       if (await row.getByText(/Selection available/).count()) throw Error("Stale check after editing");
       if (tab !== "Notion") await revoke();
     }
@@ -68,6 +81,12 @@ async page => {
       throw Error("Horizontal overflow");
     }
     await revoke();
+    await page.goto(origin + "__RUN__");
+    const event = page.getByRole("link", { name: /2026-03-08 C1.1 · Open event/ });
+    await visible(event);
+    if (await event.getAttribute("href") !== "https://calendar.google.com/calendar/event?eid=TOKEN") {
+      throw Error("Incorrect Calendar citation");
+    }
   }
   return "passed " + phase;
 }

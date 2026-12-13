@@ -35,6 +35,14 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
           {run.prompt && <div><h2 className="font-semibold mb-2">Request</h2><p className="whitespace-pre-wrap leading-6">{run.prompt}</p></div>}
           <div><h2 className="font-semibold mb-2">{run.status === "completed" ? "Result" : "Outcome"}</h2>
             <p className="whitespace-pre-wrap leading-6">{run.final_output || "No response recorded."}</p></div>
+          {!!run.calendar_sources?.length && <section>
+            <h2 className="font-semibold mb-2">Google Calendar events</h2>
+            {run.calendar_sources.map(({ citation, eid }) => <a key={citation + eid} target="_blank" rel="noopener noreferrer"
+              className="wb-link block py-1" href={`https://calendar.google.com/calendar/event?eid=${encodeURIComponent(eid)}`}>
+              {citation} · Open event ↗
+            </a>)}
+            <p className="wb-muted text-xs">Links open current events using your signed-in Google account.</p>
+          </section>}
           {!!run.notion_sources?.length && <section>
             <h2 className="font-semibold mb-2">Notion pages read during this run</h2>
             {run.notion_sources.map((source, index) => <a key={index} target="_blank" rel="noopener noreferrer"

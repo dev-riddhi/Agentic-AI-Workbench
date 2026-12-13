@@ -21,6 +21,7 @@ export interface RunDetail extends Run {
   tools: string[];
   sources: Source[];
   gmail_threads: string[];
+  calendar_sources: { citation: string; eid: string }[];
   drive_sources: DriveSource[];
   notion_sources: NotionSource[];
   outputs: { id: string; title: string; output_type: string }[];

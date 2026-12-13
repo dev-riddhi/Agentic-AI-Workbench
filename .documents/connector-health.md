@@ -29,6 +29,7 @@ Checks leave schedules and permissions intact. Pause a schedule separately if it
 | [Local notes](connections.md) | Verify the approved folder identity and match saved path digests against a bounded directory scan. Note bodies remain unopened. A limited scan can leave some paths unverified. |
 | [Gmail](gmail.md) | Verify the label and, when saved, thread membership using message IDs, thread IDs and labels. An unavailable label also prevents checking its thread. No message bodies or attachments are requested. |
 | [Drive and Docs](drive.md) | Check file identity, trash status, supported type, size and download capability. For folder selections, verify the original parent. No media download or Docs content request runs. |
+| [Calendar](calendar.md) | Verify selected calendar identities, visibility, time zones and event access roles using the calendar list. No events are requested. |
 | [Notion](notion.md) | Check page metadata, trash state and data source membership for rows. Metadata responses can contain titles and properties. The check makes no block reads. |
 
 Hosted checks contact the provider and can renew credentials. No check invokes a model, writes a run record, or starts background polling. Opening the regular picker can still load its usual inventory. The check response omits names, IDs, provider error text, credentials and source content.
@@ -43,7 +44,7 @@ A completed check returns `status`, `missing`, `checked_at` and `next_run_at`. I
 
 ## Repeatable verification
 
-Run the [focused backend and frontend checks](../README.md#focused-verification) first. The backend tests use synthetic fixtures to cover all four providers, metadata-only requests, inaccessible selections, owner isolation, configuration, authorization, temporary failures, paused access, stale versions and changes during a request.
+Run the [focused backend and frontend checks](../README.md#focused-verification) first. The backend tests use synthetic fixtures to cover all five providers, metadata-only requests, inaccessible selections, owner isolation, configuration, authorization, temporary failures, paused access, stale versions and changes during a request.
 
 The [browser fixture](../backend/test/browser_connections.py) requires a production frontend build configured for the loopback API on port 8000, Node, Playwright CLI on PATH and its browser installed. From the repository root, run the following after building the frontend.
 
@@ -52,4 +53,4 @@ Set-Location backend
 uv run python -m unittest test.browser_connections
 ```
 
-The fixture starts Next.js and FastAPI on temporary loopback ports with a disposable SQLite database and scheduler startup disabled. [Playwright](../backend/test/connections.js) redirects browser API traffic to the fixture and blocks other origins. The test grants, checks, narrows and revokes permissions for all four providers. It also checks error handling for a temporary outage, rejected authorization and a missing Notion page at phone width. The fixture uses synthetic accounts and simulated providers. Live consent and model output quality remain separate checks.
+The fixture starts Next.js and FastAPI on temporary loopback ports with a disposable SQLite database and scheduler startup disabled. [Playwright](../backend/test/connections.js) redirects browser API traffic to the fixture and blocks other origins. The test grants, checks, narrows and revokes permissions for all five providers. It also checks error handling for a temporary outage, rejected authorization and a missing Notion page at phone width. The fixture uses synthetic accounts and simulated providers. Live consent and model output quality remain separate checks.

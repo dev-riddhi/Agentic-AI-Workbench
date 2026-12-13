@@ -1,6 +1,7 @@
 """Grant snapshots cap a run. Fresh database and host checks can only narrow it."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import re
 from uuid import UUID
 
@@ -8,11 +9,12 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.connectors import consent, drive, gmail, google_oauth as oauth, local_notes as notes, notion, notion_oauth
+from app.connectors import calendar, consent, drive, gmail, google_oauth as oauth, local_notes as notes, notion, notion_oauth
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
 
 TOOLS = {
+    "calendar_agenda": ("List one local day of selected events. Start at day 0 and follow next_day.", calendar.Agenda),
     "notion_search": ("Find selected Notion pages by title or permitted text. Check next_page.", notion.Search),
     "notion_read": ("Read selected Notion text using the page_id, edited and line from search.", notion.Read),
     "drive_search": ("Find selected Drive files by title and, with read permission, by text. Check next_page.", drive.Search),
@@ -34,6 +36,7 @@ class Access:
     actions: tuple[str, ...]
     provider: str
     thread: str | None = None
+    started_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def tools(self):
         return [
@@ -48,7 +51,9 @@ def _current(db: Session, owner: UUID, agent: UUID):
     return db.execute(
         select(Connection, AgentGrant).join(AgentGrant).join(Agent)
         .where(Agent.id == agent, Agent.owner_id == owner, ~Agent.agent_tools.any(),
-               Connection.owner_id == owner, Connection.provider.in_([notes.PROVIDER, gmail.PROVIDER, drive.PROVIDER, notion.PROVIDER]))
+               Connection.owner_id == owner,
+               Connection.provider.in_([notes.PROVIDER, gmail.PROVIDER, drive.PROVIDER,
+                                        notion.PROVIDER, calendar.PROVIDER]))
     ).first()
 
 
@@ -59,7 +64,11 @@ def snapshot(db: Session, owner: UUID, agent: UUID, execution: UUID) -> Access |
     connection, grant = row
     thread = None
     try:
-        if connection.provider == notion.PROVIDER:
+        if connection.provider == calendar.PROVIDER:
+            oauth.credentials(connection)
+            calendar.Selection.parse(grant.resources)
+            allowed = {"calendar_agenda"}
+        elif connection.provider == notion.PROVIDER:
             notion_oauth.credentials(connection)
             allowed = {"notion_search", "notion_read"}
         elif connection.provider == drive.PROVIDER:
@@ -129,7 +138,10 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
             raise notes.Unavailable
         request = TOOLS[name][1].model_validate(arguments)
         if connection.provider != notes.PROVIDER:
-            if connection.provider == notion.PROVIDER:
+            if connection.provider == calendar.PROVIDER:
+                selection = calendar.Selection.parse(grant.resources)
+                result = calendar.Schedule(db, connection).agenda(selection, request, access.started_at)
+            elif connection.provider == notion.PROVIDER:
                 result = _notion(db, connection, grant, request)
             elif connection.provider == drive.PROVIDER:
                 result = _drive(db, connection, grant, request)
@@ -163,6 +175,8 @@ def audit(output: dict, access: Access | None) -> dict:
     result = {"success": output.get("success", False)}
     if access:
         result.update(connection_id=str(access.connection), execution_id=str(access.execution))
+    if "calendar_sources" in output:
+        result["calendar_sources"] = output["calendar_sources"]
     if "source" in output:
         result["source"] = output["source"]
     if "thread_id" in output:

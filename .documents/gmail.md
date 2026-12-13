@@ -2,7 +2,7 @@
 
 [Connections](connections.md) · [Backend](backend.md) · [Roadmap](roadmap.md)
 
-Use a dedicated Google test account containing synthetic messages. Gmail is optional and disabled without host configuration. Workbench sends mailbox requests to Google and runs the agent on the local model. One Workbench account can connect one Gmail account. An agent can have one grant across Gmail, [Drive and Docs](drive.md), [Notion](notion.md) and local notes. Use a separate Google Cloud project for Drive so revocation stays independent.
+Use a dedicated Google test account containing synthetic messages. Gmail is optional and disabled without host configuration. Workbench sends mailbox requests to Google and runs the agent on the local model. One Workbench account can connect one Gmail account. An agent can have one grant across Gmail, [Drive and Docs](drive.md), [Notion](notion.md), [Google Calendar](calendar.md) and local notes. Use separate Google Cloud projects for Drive and Calendar so revocation stays independent.
 
 ![Synthetic account with a selected Gmail thread](output/playwright/gmail.png)
 
