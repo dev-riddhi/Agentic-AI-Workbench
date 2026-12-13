@@ -10,7 +10,9 @@ import { AgentAccess, schedule } from "../connections/agent-access";
 type Props = { docs: DocumentResponse[]; close: () => void };
 
 function eligible(doc: DocumentResponse) {
-  return doc.status === "stored" && doc.size_bytes !== null && doc.size_bytes <= 128 * 1024 && /\.(md|txt)$/i.test(doc.name);
+  if (doc.status !== "stored" || doc.size_bytes === null) return false;
+  if (/\.pdf$/i.test(doc.name)) return doc.size_bytes <= 4 * 1024 * 1024;
+  return doc.size_bytes <= 128 * 1024 && /\.(md|txt)$/i.test(doc.name);
 }
 
 function Highlight({ text, query }: { text: string; query: string }) {
@@ -121,11 +123,11 @@ export function DocumentSearch({ docs, close }: Props) {
           <h2 className="font-semibold">Source files</h2>
           <span className="text-xs wb-muted">{selected.length} of 8 selected</span>
         </div>
-        <p className="wb-muted text-xs leading-5">UTF-8 .md and .txt files up to 128 KiB each. The short ID distinguishes duplicate filenames.</p>
+        <p className="wb-muted text-xs leading-5">UTF-8 .md and .txt up to 128 KiB. Text PDFs up to 4 MiB and 50 pages. PDF references use page and extracted line numbers.</p>
         <input type="search" className="wb-input" aria-label="Filter sources" placeholder="Filter sources" value={filter}
           onChange={e => setFilter(e.target.value)}/>
         <div className="max-h-80 overflow-auto rounded-xl border border-[var(--line)]">
-          {!visible.length && <p className="wb-muted p-4">{choices.length ? "No matching files." : "Upload a Markdown or text file to begin."}</p>}
+          {!visible.length && <p className="wb-muted p-4">{choices.length ? "No matching files." : "Upload a Markdown, text or PDF file to begin."}</p>}
           {visible.map(doc => {
             const index = selected.indexOf(doc.id);
             return <label key={doc.id} className="flex items-center gap-3 cursor-pointer p-3 has-checked:bg-[var(--tint)] border-b last:border-0 border-[var(--line)]">
@@ -149,8 +151,14 @@ export function DocumentSearch({ docs, close }: Props) {
           </form>
           {error && <p role="alert" className="text-amber-800 dark:text-amber-300">{error}</p>}
           <p className="wb-muted text-xs" role="status">{results
-            ? results.hits.length ? `Matching lines ${offset + 1}–${offset + results.hits.length}` : "Insufficient evidence. No matching lines in these files."
+            ? results.hits.length ? `Matching lines ${offset + 1}–${offset + results.hits.length}` : "Insufficient evidence. No matching lines in the searchable text."
             : "Select files and search for literal text. Capitalization is ignored."}</p>
+          {results && Object.entries(results.skipped_pages ?? {}).map(([slot, pages]) =>
+            <p key={slot} role="status" className="rounded-lg bg-amber-100/70 p-3 text-xs leading-5 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+              <strong>{slot} · No searchable text on {pages.length === 1 ? "page" : "pages"} {pages.join(", ")}.</strong>{" "}
+              Scanned pages may need OCR.
+            </p>
+          )}
           {results?.hits.map(hit => <div key={hit.citation} className="border-t border-[var(--line)] pt-3">
             <div className="flex gap-2 items-center text-xs mb-2"><FileText size={15} className="shrink-0"/>
               <span className="font-semibold">{hit.title}</span><code className="text-[var(--accent)]">{hit.citation}</code>

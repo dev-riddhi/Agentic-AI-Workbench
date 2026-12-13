@@ -33,6 +33,11 @@ async page => {
     await page.waitForURL(origin + "/agents");
     await page.goto(origin + "/documents");
     await button("Search contents").click();
+    await checkbox(/Scan.pdf/).check();
+    await page.getByLabel("Find text").fill("launch");
+    await button("Search").click();
+    await visible(page.getByText(/No searchable text in this PDF/));
+    await checkbox(/Scan.pdf/).uncheck();
     await checkbox(/Launch plan.md/).check();
     await checkbox(/Team handbook.txt/).check();
     await page.getByLabel("Find text").fill("missing");
@@ -43,6 +48,10 @@ async page => {
     await visible(page.getByText("[D1:L2]", { exact: true }));
     await visible(page.getByText("[D2:L2]", { exact: true }));
     if (await page.locator("mark").count() !== 3) throw Error("Missing match highlights");
+    await checkbox(/Atlas brief.pdf/).check();
+    await button("Search").click();
+    await visible(page.getByText("[D3:P2:L1]", { exact: true }));
+    await visible(page.getByText(/No searchable text on page 3/));
     await page.getByRole("combobox", { name: "Agent", exact: true }).selectOption({ label: "Release notes" });
     await button("Save access").click();
     await visible(page.getByText(/Manual and scheduled runs can search all lines/));
@@ -52,6 +61,7 @@ async page => {
     await visible(row.getByText(/Verified the saved file versions/));
     await button("Edit").click();
     await checkbox(/Team handbook.txt/).uncheck();
+    await checkbox(/Atlas brief.pdf/).uncheck();
     if (await button("Replace access").isEnabled()) throw Error("Stale file versions");
     await button("Search").click();
     await visible(page.getByText("[D1:L2]", { exact: true }));
@@ -64,6 +74,9 @@ async page => {
     await page.goto(origin + "__SEARCH_RUN__");
     await button("[D1:L2] Launch plan.md").click();
     await visible(page.getByText("The launch window opens Friday at 09:30."));
+    await button("[D2:P2:L1] Atlas brief.pdf · Page 2").click();
+    await visible(page.getByText("Design signs off before the launch window."));
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("PDF overflow");
     await page.goto(origin + "/documents");
     await button("Delete Launch plan.md").click();
     await button("Delete").click();

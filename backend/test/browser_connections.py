@@ -24,6 +24,7 @@ from test.test_github import FakeGitHub
 from test.test_gmail import FakeGoogle
 from test.test_notion import FakeNotion, PAGE
 from test.test_preview import local_model
+from test.test_pdf_search import sample_pdf
 
 
 class BrowserConnections(WorkspaceFixture):
@@ -37,7 +38,11 @@ class BrowserConnections(WorkspaceFixture):
         self.client.post("documents/", files={"file": ("Team handbook.txt",
             b"Weekly routine\nPublish launch notes after the final check.")}).raise_for_status()
         self.client.post("documents/", files={"file": ("Archive.md", b"Prior milestones")}).raise_for_status()
-        evidence = self.client.post("documents/search", json=dict(document_ids=[guide.json()["id"]], query="window"))
+        brief = self.client.post("documents/", files={"file": ("Atlas brief.pdf", sample_pdf())})
+        brief.raise_for_status()
+        self.client.post("documents/", files={"file": ("Scan.pdf", sample_pdf([None]))}).raise_for_status()
+        evidence = self.client.post("documents/search", json=dict(
+            document_ids=[guide.json()["id"], brief.json()["id"]], query="window"))
         evidence.raise_for_status()
         folder = self.root / "project"
         folder.mkdir()

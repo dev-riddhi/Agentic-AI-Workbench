@@ -88,7 +88,7 @@ export default function DocumentsPage() {
   return <div className="space-y-6 text-sm">
     <div className="flex flex-wrap gap-3 justify-between items-center">
       <div><h1 className="wb-title">Documents</h1>
-        <p className="wb-muted mt-1">Search selected text files and choose which local agents can use them.</p>
+        <p className="wb-muted mt-1">Search selected PDFs and text files and choose which local agents can use them.</p>
       </div>
       <button className="wb-button" disabled={loading || error || progress !== null} onClick={() => setSearching(true)}>
         <Search size={16}/>Search contents

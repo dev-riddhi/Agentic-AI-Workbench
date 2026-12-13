@@ -27,7 +27,7 @@ export function DocumentSources({ sources }: { sources: DocumentSource[] }) {
       <button className="wb-link flex w-full items-center gap-2 py-3 text-left" aria-expanded={active === index}
         onClick={() => setActive(active === index ? undefined : index)}>
         <FileText size={16} className="shrink-0"/>
-        [D{source.slot}:L{source.line}] {source.title}
+        [D{source.slot}{source.page && `:P${source.page}`}:L{source.line}] {source.title}{source.page && ` · Page ${source.page}`}
         <ChevronDown size={16} className="ml-auto shrink-0"/>
       </button>
       {active === index && <Line source={source}/>}

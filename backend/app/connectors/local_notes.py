@@ -84,6 +84,33 @@ def resolve(owner: UUID, alias: str, binding: str | None = None) -> tuple[Path, 
         raise Unavailable from exc
 
 
+def read_bytes(path: Path, limit: int) -> bytes:
+    """Read a single regular, unlinked workspace file within its format limit."""
+    try:
+        info = path.lstat()
+        if (blocked(path, info) or not stat.S_ISREG(info.st_mode)
+                or info.st_nlink != 1 or path.resolve(strict=True) != path):
+            raise Unavailable
+        with path.open("rb") as handle:
+            if not os.path.samestat(info, os.fstat(handle.fileno())):
+                raise Unavailable
+            raw = handle.read(limit + 1)
+        if len(raw) > limit:
+            raise Unavailable
+        return raw
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise Unavailable from exc
+
+
+def decode(raw: bytes) -> list[str]:
+    if b"\0" in raw:
+        raise Unavailable
+    try:
+        return raw.decode("utf-8-sig").splitlines() or [""]
+    except UnicodeDecodeError as exc:
+        raise Unavailable from exc
+
+
 @dataclass(frozen=True)
 class Note:
     id: str
@@ -91,20 +118,8 @@ class Note:
     path: Path
 
     def content(self) -> tuple[list[str], str]:
-        try:
-            info = self.path.lstat()
-            if (blocked(self.path, info) or not stat.S_ISREG(info.st_mode)
-                    or info.st_nlink != 1 or self.path.resolve(strict=True) != self.path):
-                raise Unavailable
-            with self.path.open("rb") as handle:
-                if not os.path.samestat(info, os.fstat(handle.fileno())):
-                    raise Unavailable
-                raw = handle.read(MAX_BYTES + 1)
-            if len(raw) > MAX_BYTES or b"\0" in raw:
-                raise Unavailable
-            return raw.decode("utf-8-sig").splitlines() or [""], sha256(raw).hexdigest()
-        except (OSError, RuntimeError, ValueError) as exc:
-            raise Unavailable from exc
+        raw = read_bytes(self.path, MAX_BYTES)
+        return decode(raw), sha256(raw).hexdigest()
 
 
 def scan(root: Path, connection_id: UUID) -> tuple[dict[str, Note], bool]:

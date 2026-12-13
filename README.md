@@ -2,7 +2,7 @@
 
 Run a local GGUF model, chat with it, or configure an agent to use tools and produce files. A Next.js console talks to a FastAPI service that supervises llama.cpp, schedules work and stores history in SQLite.
 
-**Deployment scope** is a trusted single workstation with non-sensitive data. Google Drive, Gmail, Notion, Google Calendar and GitHub connections, Gemini testing mode, model downloads and web tools can communicate externally. Document search supports explicitly selected Markdown and text uploads with line references. Review the [current limitations](.documents/review.md) before using private data, enabling scheduled actions or sharing an installation.
+**Deployment scope** is a trusted single workstation with non-sensitive data. Google Drive, Gmail, Notion, Google Calendar and GitHub connections, Gemini testing mode, model downloads and web tools can communicate externally. Document search supports selected Markdown, text and PDF uploads with line and page references. Review the [remaining work and release requirements](.documents/remaining-work.md) before using private data, enabling scheduled actions or sharing an installation.
 
 ## Project guides
 
@@ -20,6 +20,8 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 - [Briefing preview](.documents/briefing-preview.md) compares synthetic reports and checks a local model before you connect accounts.
 - [Combined briefing](.documents/combined-briefing.md) shows how to give one local agent separate Calendar and GitHub permissions for a scheduled report.
 - [Connector health](.documents/connector-health.md) covers on-demand permission checks, recovery steps and browser regression tests.
+- [PDF search](.documents/pdf-search.md) explains page citations, extraction limits and how to interpret missing text.
+- [Remaining work](.documents/remaining-work.md) prioritizes reliability, security, design, scaling and upcoming integrations.
 - [Design and connector roadmap](.documents/roadmap.md) covers local notes, Gmail, other services and future features.
 
 ## Windows quickstart
@@ -63,7 +65,7 @@ From the repository root run the following checks. Other scripts in `backend/tes
 
 ```powershell
 Set-Location backend
-uv run python -m unittest test.test_document_search test.test_preview test.test_briefing test.test_github test.test_calendar test.test_notion test.test_drive test.test_gmail test.test_connections test.test_access_and_schedule test.test_run_outcomes test.test_model_runtime_cli
+uv run python -m unittest test.test_pdf_search test.test_document_search test.test_preview test.test_briefing test.test_github test.test_calendar test.test_notion test.test_drive test.test_gmail test.test_connections test.test_access_and_schedule test.test_run_outcomes test.test_model_runtime_cli
 uv run python -m test.test_all_new_tools
 Set-Location ../frontend
 npx.cmd tsc --noEmit --incremental false

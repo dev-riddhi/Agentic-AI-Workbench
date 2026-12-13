@@ -191,7 +191,7 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
                 files = uploads.selected(db, access.owner, grant.resources)
                 result = uploads.search(files, request)
                 # Drop results if a file disappeared or changed while we searched.
-                uploads.selected(db, access.owner, grant.resources)
+                uploads.verify(db, access.owner, grant.resources)
             elif connection.provider == github.PROVIDER:
                 selection = github.Selection.parse(grant.resources)
                 result = github.Projects(db, connection).execute(
@@ -232,6 +232,8 @@ def audit(output: dict, access: Access | None) -> dict:
         result.update(connection_id=str(access.connection), execution_id=str(access.execution))
     if "document_sources" in output:
         result["document_sources"] = output["document_sources"]
+        if output.get("skipped_pages"):
+            result["skipped_pages"] = output["skipped_pages"]
     if "github_sources" in output:
         result["github_sources"] = output["github_sources"]
     if "calendar_sources" in output:
