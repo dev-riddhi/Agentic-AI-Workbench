@@ -18,6 +18,7 @@ export interface RunDetail extends Run {
   tool_calls_count: number;
   tools: string[];
   sources: Source[];
+  gmail_threads: string[];
   outputs: { id: string; title: string; output_type: string }[];
 }
 

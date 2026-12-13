@@ -35,6 +35,14 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
           {run.prompt && <div><h2 className="font-semibold mb-2">Request</h2><p className="whitespace-pre-wrap leading-6">{run.prompt}</p></div>}
           <div><h2 className="font-semibold mb-2">{run.status === "completed" ? "Result" : "Outcome"}</h2>
             <p className="whitespace-pre-wrap leading-6">{run.final_output || "No response recorded."}</p></div>
+          {!!run.gmail_threads?.length && <section>
+            <h2 className="font-semibold mb-2">Gmail threads read during this run</h2>
+            {run.gmail_threads.map(thread => <a key={thread} target="_blank" rel="noopener noreferrer"
+              className="wb-link block py-1" href={`https://mail.google.com/mail/u/0/#all/${thread}`}>
+              Open thread {thread} in Gmail ↗
+            </a>)}
+            <p className="wb-muted text-xs">Use the connected Google account. Gmail shows the full conversation.</p>
+          </section>}
           {!!run.sources?.length && <NoteSources sources={run.sources}/>}
           {run.status !== "completed" && <p className="wb-muted">Check the provider, model and tool settings before retrying. Review any files already created.</p>}
         </article>

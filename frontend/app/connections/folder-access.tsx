@@ -80,7 +80,7 @@ export function FolderAccess({ item, data, limit, reload }: Props) {
           <option value="">Choose an agent</option>
           {data.agents.map(a => {
             const elsewhere = data.grants.some(g => g.agent_id === a.id && g.connection_id !== item.id);
-            return <option key={a.id} value={a.id} disabled={elsewhere}>{a.name}{elsewhere ? " · Uses another folder" : a.has_tools ? " · Tools enabled" : ""}</option>;
+            return <option key={a.id} value={a.id} disabled={elsewhere}>{a.name}{elsewhere ? " · Uses another connection" : a.has_tools ? " · Tools enabled" : ""}</option>;
           })}
         </select>
       </label>
