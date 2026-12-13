@@ -172,7 +172,7 @@ def get_active_agents(db: Session, owner_id: UUID) -> list[ActiveAgentRuntimeIte
 def get_agent_runtime_status(db: Session, owner_id: UUID) -> AgentRuntimeStatusResponse:
     from app.runtime.agent_runtime import agent_runtime
 
-    st = agent_runtime.get_status(db=db)
+    st = agent_runtime.get_status()
     active_agents = get_active_agents(db, owner_id)
     return AgentRuntimeStatusResponse(
         running=st["running"],
@@ -198,7 +198,10 @@ def stop_agent_scheduler(db: Session, owner_id: UUID) -> AgentRuntimeStatusRespo
 
 
 def get_runtime_status(db: Session, owner_id: UUID) -> RuntimeStatusResponse:
+    from app.features.settings.model import get_is_testing
+
     return RuntimeStatusResponse(
+        provider="gemini" if get_is_testing(db) else "llama.cpp",
         model_runtime=ModelRuntimeStatusResponse(**get_model_status()),
         agent_runtime=get_agent_runtime_status(db, owner_id),
     )

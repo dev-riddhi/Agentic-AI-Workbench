@@ -159,3 +159,63 @@ html {
 .animate-pulse-slow {
   animation: pulse-slow 4s ease-in-out infinite;
 }
+
+/* Shared workspace surfaces */
+:root {
+  --canvas: #f6f8fa;
+  --surface: #fff;
+  --line: #e2e6eb;
+  --hint: #5e697a;
+  --accent: #00746e;
+  --tint: #def6f2;
+}
+.dark {
+  --canvas: #101115;
+  --surface: #191b21;
+  --line: #30333c;
+  --hint: #acb5c5;
+  --accent: #63e6d8;
+  --tint: #123635;
+  color-scheme: dark;
+}
+button:enabled, select { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+:where(button, a, select, input, textarea, summary):focus-visible, .wb-icon:focus-within {
+  outline: 3px solid #0bb4aa;
+  outline-offset: 2px;
+}
+.wb-sidebar { display: none; flex-shrink: 0; border-right: 1px solid var(--line); }
+@media (min-width: 64rem) { .wb-sidebar { display: block; } }
+.wb-muted { color: var(--hint); }
+.wb-kicker { color: var(--hint); font-size: .6875rem; text-transform: uppercase; font-weight: 600; letter-spacing: .105em; }
+.wb-panel, .wb-button, .wb-input {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 2px 3px #12253404;
+}
+.wb-button, .wb-input, .wb-icon {
+  font-size: .875rem;
+  border-radius: 9px;
+  padding: .5rem .875rem;
+  min-height: 2.375rem;
+}
+.wb-button, .wb-icon {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 500;
+  transition: background-color .15s;
+}
+.wb-icon { padding: .5rem; color: var(--hint); min-width: 2.375rem; }
+.wb-input { min-width: 0; width: 100%; }
+.wb-icon:hover, .wb-button:hover { background-color: color-mix(in srgb, var(--hint) 9%, var(--surface)); }
+.wb-button.wb-primary { background: #00746e; border-color: #00675f; color: white; box-shadow: 0 2px 3px #00525018; }
+.wb-button.wb-primary:hover { background: #005b56; }
+.wb-title { font-size: clamp(1.625rem, 2vw, 2rem); letter-spacing: -.04em; font-weight: 620; line-height: 1.25; }
+.wb-link { color: var(--accent); font-weight: 550; }
+.wb-link:hover { text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

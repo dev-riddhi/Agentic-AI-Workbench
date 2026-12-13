@@ -20,6 +20,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { AIModelResponse, LlamaServerStatusResponse } from '@/lib/api/types';
+import { useRuntime } from '@/context/runtime-context';
 import { modelsApi } from '@/lib/api/models';
 import { useToast } from '@/context/toast-context';
 import { Button } from '@/components/ui/button';
@@ -65,6 +66,7 @@ export default function ModelsPage() {
   const { toast, confirm } = useToast();
   const [activeTab, setActiveTab] = useState<'downloaded' | 'upload' | 'hf'>('downloaded');
   const [models, setModels] = useState<AIModelResponse[]>([]);
+  const { status: runtime } = useRuntime();
   const [serverStatus, setServerStatus] = useState<LlamaServerStatusResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -99,30 +101,26 @@ export default function ModelsPage() {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const loadModelsData = async () => {
-    setIsLoading(true);
-    try {
-      const data = await modelsApi.checkLlamaStatus();
-      setServerStatus(data);
-      setModels(data.models || []);
-    } catch {
-      try {
-        const fallbackData = await modelsApi.getModels();
-        setModels(fallbackData || []);
-      } catch (err: unknown) {
-        const detail =
-          (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-          'Failed to fetch models from backend API.';
-        toast.error(detail, 'API Error');
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
+  const [version, setVersion] = useState(0);
   useEffect(() => {
-    void loadModelsData();
-  }, []);
+    let active = true;
+    modelsApi.checkLlamaStatus()
+      .then(data => {
+        if (active) {
+          setServerStatus(data);
+          setModels(data.models || []);
+        }
+      })
+      .catch(async () => {
+        if (!active) return;
+        setServerStatus(null);
+        const models = await modelsApi.getModels();
+        if (active) setModels(models);
+      })
+      .catch(() => { if (active) toast.error("Could not load the model catalog."); })
+      .finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
+  }, [version, toast]);
 
   const handleDelete = async (id: string, name: string) => {
     const ok = await confirm({
@@ -323,22 +321,12 @@ export default function ModelsPage() {
   });
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 pb-12 wrap-anywhere">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-h-[52px]">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-white flex items-center gap-2.5">
-            <span>Local Model Hub</span>
-            <Badge variant="cyan" size="sm" className="font-mono">
-              {models.length} Models
-            </Badge>
-            <Badge variant="active" size="sm" className="font-mono">
-              Air-Gapped GGUF
-            </Badge>
-          </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            Zero-egress quantized language model repository powering local llama-server reasoning
-          </p>
+          <h1 className="wb-title">Model hub</h1>
+          <p className="text-sm wb-muted mt-1">Manage local GGUF files or download a model from Hugging Face.</p>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
@@ -346,7 +334,8 @@ export default function ModelsPage() {
             variant="secondary"
             size="sm"
             onClick={() => {
-              void loadModelsData();
+              setIsLoading(true);
+              setVersion(v => v + 1);
             }}
             isLoading={isLoading}
             leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />}
@@ -365,7 +354,7 @@ export default function ModelsPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-zinc-900/60 border border-zinc-200/90 dark:border-zinc-800/80 backdrop-blur-md shadow-sm">
           <span className="text-[10px] font-mono text-zinc-500 uppercase block">Registered Models</span>
-          <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100 font-mono mt-0.5 block">{models.length} Binaries</span>
+          <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100 font-mono mt-0.5 block">{models.length}</span>
         </div>
         <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-zinc-900/60 border border-zinc-200/90 dark:border-zinc-800/80 backdrop-blur-md shadow-sm">
           <span className="text-[10px] font-mono text-zinc-500 uppercase block">Disk Footprint</span>
@@ -374,14 +363,14 @@ export default function ModelsPage() {
         <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-zinc-900/60 border border-zinc-200/90 dark:border-zinc-800/80 backdrop-blur-md shadow-sm">
           <span className="text-[10px] font-mono text-zinc-500 uppercase block">Server Engine</span>
           <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5 block">
-            {serverStatus?.installed ? 'llama.cpp Ready' : 'Standby'}
+            {!serverStatus ? 'Unknown' : serverStatus.installed ? 'Installed' : 'Not installed'}
           </span>
         </div>
         <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-zinc-900/60 border border-zinc-200/90 dark:border-zinc-800/80 backdrop-blur-md shadow-sm">
           <span className="text-[10px] font-mono text-zinc-500 uppercase block">Local Runtime</span>
           <span className="text-sm font-bold text-zinc-800 dark:text-zinc-200 font-mono mt-0.5 flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            127.0.0.1:8080
+            {!runtime ? 'Unknown' : runtime.model_runtime.running ? 'Port ' + runtime.model_runtime.port : 'Stopped'}
           </span>
         </div>
       </div>
@@ -472,8 +461,8 @@ export default function ModelsPage() {
                 {serverStatus.installed ? 'llama.cpp Server Binary Verified' : serverStatus.message || 'llama.cpp is not installed'}
               </span>
               <span className="hidden sm:inline text-zinc-400 dark:text-zinc-600">|</span>
-              <span className="text-zinc-500 dark:text-zinc-400 font-mono text-[11px] truncate max-w-md">
-                {serverStatus.server_path || '/backend/llama.cpp/bin/Release/llama-server.exe'}
+              <span className="text-zinc-500 dark:text-zinc-400 font-mono text-[11px] wrap-anywhere max-w-md">
+                {serverStatus.server_path || 'Install llama.cpp to run models locally.'}
               </span>
             </div>
           </div>
@@ -541,7 +530,7 @@ export default function ModelsPage() {
                           {m.repo_id || 'Local Binary Ingestion'}
                         </p>
                       </div>
-                      <Badge variant="cyan">{m.quantization || 'Q4_K_M'}</Badge>
+                      <Badge variant="cyan">{m.quantization || 'Unknown'}</Badge>
                     </div>
 
                     <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800/80 text-xs font-mono space-y-1.5 text-zinc-600 dark:text-zinc-400">
@@ -795,7 +784,7 @@ export default function ModelsPage() {
 
           {/* Preset GGUF Cards */}
           <div className="space-y-2">
-            <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block font-medium">
+            <span className="wrap-anywhere text-[11px] font-mono text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block font-medium">
               Curated Open-Weight Models (1-Click Auto-Fill)
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

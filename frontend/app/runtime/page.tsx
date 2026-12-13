@@ -21,18 +21,15 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import {
-  ActiveAgentRuntimeItem,
-  AgentRuntimeStatus,
   AIModelResponse,
-  ModelRuntimeStatus,
   RuntimeOverviewResponse,
 } from '@/lib/api/types';
+import { useRuntime } from '@/context/runtime-context';
 import { runtimeApi } from '@/lib/api/runtime';
 import { modelsApi } from '@/lib/api/models';
 import { parseUTCDate } from '@/lib/utils/date';
 import { useToast } from '@/context/toast-context';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 
 const KV_CACHE_OPTIONS = [
   { value: '', label: 'Default / None ("")' },
@@ -49,19 +46,20 @@ const KV_CACHE_OPTIONS = [
 
 export default function RuntimePage() {
   const { toast, confirm } = useToast();
+  const { status: live, failed: unavailable, refresh } = useRuntime();
   const [activeTab, setActiveTab] = useState<'agent' | 'model'>('agent');
   const [isRefreshing, setIsRefreshing] = useState(false);
   
   // Overview & Agent Runtime state
   const [overview, setOverview] = useState<RuntimeOverviewResponse | null>(null);
-  const [agentRuntime, setAgentRuntime] = useState<AgentRuntimeStatus | null>(null);
-  const [activeAgents, setActiveAgents] = useState<ActiveAgentRuntimeItem[]>([]);
+  const agentRuntime = live?.agent_runtime;
+  const activeAgents = agentRuntime?.active_agents ?? [];
+  const modelRuntime = live?.model_runtime;
   const [isLoadingAgents, setIsLoadingAgents] = useState(true);
   const [isStoppingAgentId, setIsStoppingAgentId] = useState<string | null>(null);
   const [isTogglingAgentRuntime, setIsTogglingAgentRuntime] = useState(false);
 
   // Model Runtime state
-  const [modelRuntime, setModelRuntime] = useState<ModelRuntimeStatus | null>(null);
   const [availableModels, setAvailableModels] = useState<AIModelResponse[]>([]);
   const [selectedRuntimeModel, setSelectedRuntimeModel] = useState<string>('');
   const [runtimePort, setRuntimePort] = useState<number>(8080);
@@ -110,11 +108,6 @@ export default function RuntimePage() {
 
         if (active && ov.status === 'fulfilled' && ov.value) {
           setOverview(ov.value);
-          setModelRuntime(ov.value.model_runtime);
-          setActiveAgents(ov.value.active_agents || []);
-          if (ov.value.agent_runtime) {
-            setAgentRuntime(ov.value.agent_runtime);
-          }
           if (ov.value.model_runtime.model_name) {
             const runningName = ov.value.model_runtime.model_name;
             setSelectedRuntimeModel((prev) => prev || runningName);
@@ -140,28 +133,7 @@ export default function RuntimePage() {
 
     loadAll();
 
-    // Regular polling ticker for agent runtime and model status
-    const interval = setInterval(() => {
-      runtimeApi.getAgentRuntimeStatus()
-        .then((st) => {
-          if (active && st) {
-            setAgentRuntime(st);
-            setActiveAgents(st.active_agents || []);
-          }
-        })
-        .catch(() => {});
-
-      runtimeApi.getModelStatus()
-        .then((st) => {
-          if (active && st) setModelRuntime(st);
-        })
-        .catch(() => {});
-    }, 5000);
-
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
+    return () => { active = false; };
   }, []);
 
   const refreshOverview = async () => {
@@ -169,14 +141,7 @@ export default function RuntimePage() {
     try {
       const ov = await runtimeApi.getOverview();
       setOverview(ov);
-      setModelRuntime(ov.model_runtime);
-      setActiveAgents(ov.active_agents || []);
-      if (ov.agent_runtime) {
-        setAgentRuntime(ov.agent_runtime);
-      } else {
-        const agSt = await runtimeApi.getAgentRuntimeStatus().catch(() => null);
-        if (agSt) setAgentRuntime(agSt);
-      }
+      refresh();
       toast.success('Runtime status synchronized.', 'Status Refreshed');
     } catch {
       toast.error('Failed to sync runtime status with backend.', 'Sync Failed');
@@ -188,9 +153,8 @@ export default function RuntimePage() {
   const handleStartAgentRuntime = async () => {
     setIsTogglingAgentRuntime(true);
     try {
-      const st = await runtimeApi.startAgentScheduler();
-      setAgentRuntime(st);
-      setActiveAgents(st.active_agents || []);
+      await runtimeApi.startAgentScheduler();
+      refresh();
       toast.success('Agent Runtime scheduler loop is now running.', 'Agent Runtime Started');
     } catch (err: unknown) {
       const detail =
@@ -215,9 +179,8 @@ export default function RuntimePage() {
 
     setIsTogglingAgentRuntime(true);
     try {
-      const st = await runtimeApi.stopAgentScheduler();
-      setAgentRuntime(st);
-      setActiveAgents(st.active_agents || []);
+      await runtimeApi.stopAgentScheduler();
+      refresh();
       toast.info('Agent Runtime scheduler stopped. Periodic tasks paused.', 'Agent Runtime Stopped');
     } catch (err: unknown) {
       const detail =
@@ -249,7 +212,7 @@ export default function RuntimePage() {
         cache_type_v: runtimeCacheV.trim() || undefined,
         wait_ready: true,
       });
-      setModelRuntime(status);
+      refresh();
       toast.success(`llama-server online on port ${status.port} running "${status.model_name}"`, 'Server Ready');
       fetchLogs();
     } catch (err: unknown) {
@@ -274,8 +237,8 @@ export default function RuntimePage() {
 
     setIsStoppingRuntime(true);
     try {
-      const status = await runtimeApi.stopModel();
-      setModelRuntime(status);
+      await runtimeApi.stopModel();
+      refresh();
       toast.info('llama-server process stopped.', 'Server Stopped');
       fetchLogs();
     } catch (err: unknown) {
@@ -291,7 +254,7 @@ export default function RuntimePage() {
   const handleStopAgentWorker = async (agentId: string, agentName: string) => {
     const ok = await confirm({
       title: 'Stop Agent Worker',
-      message: `Terminate execution thread for agent "${agentName}"?`,
+      message: `Request cancellation for agent "${agentName}"?`,
       confirmText: 'Stop Worker',
       cancelText: 'Cancel',
       danger: true,
@@ -301,8 +264,8 @@ export default function RuntimePage() {
     setIsStoppingAgentId(agentId);
     try {
       await runtimeApi.stopAgent(agentId);
-      setActiveAgents((prev) => prev.filter((a) => a.agent_id !== agentId));
-      toast.success(`Agent worker "${agentName}" stopped.`, 'Worker Stopped');
+      refresh();
+      toast.info(`Stop requested for "${agentName}". Check run history for the outcome.`);
     } catch (err: unknown) {
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
@@ -344,25 +307,21 @@ export default function RuntimePage() {
     return `${(bytes / (1024 * 1024)).toFixed(0)} MB`;
   };
 
+  if (unavailable) {
+    return <div className="wb-panel p-6 space-y-3" role="status">
+      <h1 className="wb-title">Runtime unavailable</h1>
+      <p>Could not verify the model or scheduler. Check the API connection.</p>
+      <button className="wb-button" onClick={refresh}>Retry</button>
+    </div>;
+  }
+  if (!modelRuntime) return <p role="status">Checking runtime…</p>;
   return (
     <div className="space-y-6 pb-12">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-h-[52px]">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-white flex items-center gap-2.5">
-            <span>Operations &amp; Engine Runtime</span>
-            <Badge variant={modelRuntime?.ready ? 'active' : 'cyan'} size="sm" className="font-mono">
-              {modelRuntime?.ready ? 'Engine Ready' : modelRuntime?.running ? 'Loading' : 'Offline'}
-            </Badge>
-            {activeAgents.length > 0 && (
-              <Badge variant="active" pulse size="sm" className="font-mono">
-                {activeAgents.length} Active {activeAgents.length === 1 ? 'Worker' : 'Workers'}
-              </Badge>
-            )}
-          </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            Supervise on-premise execution loops, llama-server daemon, and deterministic agent threads
-          </p>
+          <h1 className="wb-title">Runtime</h1>
+          <p className="text-sm wb-muted mt-1">Manage the scheduler, active agents and local model server.</p>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
@@ -477,10 +436,10 @@ export default function RuntimePage() {
           <div className="min-w-0">
             <div className="text-[10px] font-mono text-zinc-500 uppercase">llama.cpp Engine</div>
             <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-              {overview?.llama_installed ? 'llama.cpp Ready' : 'llama.cpp Standby'}
+              {!overview ? 'Unknown' : overview.llama_installed ? 'Installed' : 'Not installed'}
             </div>
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-              Binary: /usr/local/bin
+              {overview?.llama_server_path || 'No verified path'}
             </div>
           </div>
         </div>
@@ -491,9 +450,9 @@ export default function RuntimePage() {
             <Shield className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="text-[10px] font-mono text-zinc-500 uppercase">Security Boundary</div>
-            <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">Air-Gapped Node</div>
-            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">Egress: 0.0 KB (Local)</div>
+            <div className="text-[10px] font-mono text-zinc-500 uppercase">Inference provider</div>
+            <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{live?.provider ?? 'Unknown'}</div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">{!live ? 'Waiting for status' : live.provider === 'gemini' ? 'Hosted testing mode' : 'Configured llama.cpp server'}</div>
           </div>
         </div>
       </div>
@@ -803,8 +762,7 @@ export default function RuntimePage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    const st = await runtimeApi.getModelStatus();
-                    setModelRuntime(st);
+                    refresh();
                     fetchLogs();
                   }}
                   className="p-2 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer shadow-xs"

@@ -17,7 +17,11 @@ class DocumentResponse(DocumentBase):
     id: UUID
     file_path: str
     created_at: datetime
-    status: str = "indexed"
+    @computed_field
+    @property
+    def status(self) -> str:
+        return "stored" if self.size_bytes is not None else "unavailable"
+
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -28,10 +32,10 @@ class DocumentResponse(DocumentBase):
 
     @computed_field
     @property
-    def size_bytes(self) -> int:
+    def size_bytes(self) -> int | None:
         try:
-            if os.path.exists(self.file_path):
+            if os.path.isfile(self.file_path):
                 return os.path.getsize(self.file_path)
         except Exception:
             pass
-        return 0
+        return None

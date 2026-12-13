@@ -100,7 +100,7 @@ export default function NotFound() {
           {/* Diagnostic badge */}
           <div className="flex items-center gap-2 mt-8 text-xs font-mono text-zinc-500">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Air-Gapped Sovereign Node: 127.0.0.1 (0.0 KB Egress)</span>
+            <span>Agentic AI Workbench</span>
           </div>
         </motion.div>
 

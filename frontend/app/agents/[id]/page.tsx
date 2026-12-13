@@ -2,15 +2,15 @@
 
 import React, { useState, useEffect, use } from 'react';
 import Link from 'next/link';
+import { useTools } from '@/lib/use-tools';
+import { useRuntime } from '@/context/runtime-context';
 import { useSearchParams } from 'next/navigation';
 import {
   Bot,
   ArrowLeft,
-  Send,
   Square,
   Wrench,
   FileText,
-  Clock,
   Settings,
   AlertCircle,
   Play,
@@ -29,9 +29,8 @@ import {
   FileCode2,
   Presentation,
   Save,
-  Sparkles,
 } from 'lucide-react';
-import { Agent, AgentRunResponse, AIModelResponse, DocumentResponse, AgentTrigger, AgentActionRecord, AgentOutput } from '@/lib/api/types';
+import { Agent, AIModelResponse, DocumentResponse, AgentTrigger, AgentActionRecord, AgentOutput } from '@/lib/api/types';
 import { agentsApi } from '@/lib/api/agents';
 import { modelsApi } from '@/lib/api/models';
 import { documentsApi } from '@/lib/api/documents';
@@ -40,10 +39,7 @@ import { parseUTCDate } from '@/lib/utils/date';
 import { useToast } from '@/context/toast-context';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import {
-  WORKBENCH_TOOLS,
-  TOOL_CATEGORIES,
-} from '@/lib/constants/tools';
+
 
 interface ChatMessage {
   id: string;
@@ -68,6 +64,8 @@ export default function AgentWorkspacePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const { tools: availableTools, categories, loadingTools } = useTools();
+  const { status: runtime } = useRuntime();
   const { toast, confirm } = useToast();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get('tab');
@@ -79,49 +77,32 @@ export default function AgentWorkspacePage({
   );
 
   const [actions, setActions] = useState<AgentActionRecord[]>([]);
-  const [isLoadingActions, setIsLoadingActions] = useState(false);
-
-  const fetchActions = React.useCallback(async () => {
-    setIsLoadingActions(true);
-    try {
-      const data = await agentsApi.getAgentActions(id);
-      setActions(data || []);
-    } catch {
-      // ignore
-    } finally {
-      setIsLoadingActions(false);
-    }
-  }, [id]);
+  const [isLoadingActions, setIsLoadingActions] = useState(true);
 
   const [agentOutputs, setAgentOutputs] = useState<AgentOutput[]>([]);
-  const [isLoadingOutputs, setIsLoadingOutputs] = useState(false);
+  const [isLoadingOutputs, setIsLoadingOutputs] = useState(true);
   const [downloadingOutputId, setDownloadingOutputId] = useState<string | null>(null);
-
-  const fetchOutputs = React.useCallback(async () => {
-    setIsLoadingOutputs(true);
-    try {
-      const data = await outputsApi.getOutputs({ agent_id: id });
-      setAgentOutputs(data || []);
-    } catch {
-      // ignore
-    } finally {
-      setIsLoadingOutputs(false);
-    }
-  }, [id]);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
+    let active = true;
     if (activeTab === 'actions') {
-      fetchActions();
+      agentsApi.getAgentActions(id)
+        .then(data => { if (active) setActions(data); })
+        .catch(() => { if (active) toast.error("Could not load run history."); })
+        .finally(() => { if (active) setIsLoadingActions(false); });
     }
-    if (activeTab === 'outputs') {
-      fetchOutputs();
-    }
-  }, [activeTab, fetchActions, fetchOutputs]);
+    return () => { active = false; };
+  }, [id, activeTab, reload, toast]);
 
-  // Pre-load outputs count on mount
   useEffect(() => {
-    void fetchOutputs();
-  }, [fetchOutputs]);
+    let active = true;
+    outputsApi.getOutputs({ agent_id: id })
+      .then(data => { if (active) setAgentOutputs(data); })
+      .catch(() => { if (active) toast.error("Could not load outputs."); })
+      .finally(() => { if (active) setIsLoadingOutputs(false); });
+    return () => { active = false; };
+  }, [id, reload, toast]);
 
   const handleDownloadOutput = async (out: AgentOutput) => {
     setDownloadingOutputId(out.id);
@@ -155,7 +136,7 @@ export default function AgentWorkspacePage({
     {
       id: 'm-welcome',
       role: 'agent',
-      content: 'Autonomous Mission Console initialized. Ready to execute instructions against local GGUF weights and authorized system tools.',
+      content: 'Enter a task to start a run. Check the current provider and enabled tools before submitting.',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
@@ -166,7 +147,6 @@ export default function AgentWorkspacePage({
   const [liveStatusDetail, setLiveStatusDetail] = useState<string>('');
   const [lastHeartbeat, setLastHeartbeat] = useState<string | null>(null);
   const abortControllerRef = React.useRef<AbortController | null>(null);
-  const [executionLogs, setExecutionLogs] = useState<AgentRunResponse[]>([]);
   const [expandedToolCalls, setExpandedToolCalls] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -384,15 +364,7 @@ export default function AgentWorkspacePage({
 
             setMessages((prev) => prev.map((m) => (m.id === agentMsgId ? finalMsg : m)));
 
-            const runLog: AgentRunResponse = {
-              execution_id: event.execution_id ?? agentMsgId,
-              agent_id: id,
-              status: 'completed',
-              response: event.response || '',
-              tool_calls: event.tool_calls || [...liveToolCalls],
-              completed_at: new Date().toISOString(),
-            };
-            setExecutionLogs((prev) => [runLog, ...prev]);
+            setReload(v => v + 1);
             toast.success(`Mission executed successfully in ${elapsed}ms.`, 'Task Completed');
           }
         },
@@ -551,21 +523,26 @@ export default function AgentWorkspacePage({
   };
 
   // Toggle Tool in Tools Tab
+  const [savingTool, setSavingTool] = useState(false);
   const handleToggleTool = async (toolName: string) => {
+    if (savingTool) return;
+    setSavingTool(true);
     const nextTools = configTools.includes(toolName)
       ? configTools.filter((t) => t !== toolName)
       : [...configTools, toolName];
 
-    setConfigTools(nextTools);
     try {
       const updated = await agentsApi.updateAgent(id, { tools: nextTools });
       setAgent(updated);
+      setConfigTools(nextTools);
       toast.info(`Tool "${toolName}" ${nextTools.includes(toolName) ? 'granted' : 'revoked'}.`, 'Permissions Updated');
     } catch (err: unknown) {
       const detail =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
         'Failed to update tool permissions';
       toast.error(detail, 'Update Failed');
+    } finally {
+      setSavingTool(false);
     }
   };
 
@@ -574,7 +551,7 @@ export default function AgentWorkspacePage({
     if (!agent) return;
     const ok = await confirm({
       title: 'Unlink Document',
-      message: `Unlink "${docName || 'document'}" from this agent? The document remains safely stored in the Knowledge Vault.`,
+      message: `Unlink "${docName || 'document'}" from this agent? The document remains safely stored in Documents.`,
       confirmText: 'Yes, Unlink',
       cancelText: 'Cancel',
       danger: true,
@@ -627,12 +604,12 @@ export default function AgentWorkspacePage({
         <AlertCircle className="w-12 h-12 text-rose-400 mx-auto" />
         <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">Agent Not Found in Database</h3>
         <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-          The requested agent UUID does not exist or has been decommissioned from the fleet.
+          This agent is unavailable. Check your access and connection.
         </p>
         <Link href="/agents">
           <Button variant="secondary" size="sm" className="gap-2">
             <ArrowLeft className="w-4 h-4" />
-            <span>Return to Fleet Catalog</span>
+            <span>All agents</span>
           </Button>
         </Link>
       </div>
@@ -796,7 +773,7 @@ export default function AgentWorkspacePage({
 
 
           <div className="hidden lg:flex items-center gap-3 text-[11px] font-mono text-zinc-500">
-            <span>Air-Gapped: <strong className="text-emerald-500 dark:text-emerald-400">0.0 KB Egress</strong></span>
+            <span>Provider · {runtime?.provider ?? 'Unknown'}</span>
             <span>·</span>
             <span>Host: <strong className="text-zinc-700 dark:text-zinc-300">127.0.0.1:8000</strong></span>
           </div>
@@ -919,7 +896,7 @@ export default function AgentWorkspacePage({
               <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-zinc-500">
                 <span>Trigger: <strong className="text-zinc-700 dark:text-zinc-300 capitalize">{agent.trigger || 'manual'}</strong></span>
                 <span>·</span>
-                <span>Active Model: <strong className="text-cyan-600 dark:text-cyan-400">{agent.ai_model?.name || agent.model || 'Local Model'}</strong></span>
+                <span>Configured model: <strong className="text-cyan-600 dark:text-cyan-400">{agent.ai_model?.name || agent.model || 'Local Model'}</strong></span>
                 <span>·</span>
                 <span>Tools Enabled: <strong className="text-zinc-700 dark:text-zinc-300">{configTools.length}</strong></span>
               </div>
@@ -1346,26 +1323,26 @@ export default function AgentWorkspacePage({
               </div>
               <div>
                 <label className="block text-[11px] font-mono text-zinc-600 dark:text-zinc-400 mb-1">
-                  CONCURRENCY THREADS
+                  CONCURRENCY · PLANNED
                 </label>
                 <input
                   type="number"
                   min={1}
                   max={8}
-                  value={configConcurrency}
+                  disabled value={configConcurrency}
                   onChange={(e) => setConfigConcurrency(parseInt(e.target.value) || 1)}
                   className="w-full px-3 py-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 font-mono focus:outline-none focus:border-cyan-500"
                 />
               </div>
               <div>
                 <label className="block text-[11px] font-mono text-zinc-600 dark:text-zinc-400 mb-1">
-                  AUTOMATIC RETRIES
+                  AUTO RETRIES · PLANNED
                 </label>
                 <input
                   type="number"
                   min={0}
                   max={10}
-                  value={configRetries}
+                  disabled value={configRetries}
                   onChange={(e) => setConfigRetries(parseInt(e.target.value) || 0)}
                   className="w-full px-3 py-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 font-mono focus:outline-none focus:border-cyan-500"
                 />
@@ -1420,7 +1397,7 @@ export default function AgentWorkspacePage({
         </form>
       )}
 
-      {/* TAB 3: 19-TOOL PERMISSION MATRIX */}
+      {/* TAB 3: TOOL PERMISSIONS */}
       {activeTab === 'tools' && (
         <div className="glass-card p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-3">
@@ -1432,7 +1409,7 @@ export default function AgentWorkspacePage({
             </div>
             <div className="flex items-center gap-2">
               <Badge variant="cyan">
-                {configTools.length} of {WORKBENCH_TOOLS.length} Granted
+                {loadingTools ? 'Checking tools…' : availableTools.length ? configTools.filter(name => availableTools.some(t => t.name === name)).length + ' of ' + availableTools.length + ' enabled' : 'Tools unavailable'}
               </Badge>
             </div>
           </div>
@@ -1450,7 +1427,7 @@ export default function AgentWorkspacePage({
             >
               All Categories
             </button>
-            {TOOL_CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
@@ -1468,23 +1445,24 @@ export default function AgentWorkspacePage({
 
           {/* Tool Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            {WORKBENCH_TOOLS.filter(
+            {availableTools.filter(
               (t) => activeToolCategory === 'all' || t.category === activeToolCategory
             ).map((tool) => {
               const hasTool = configTools.includes(tool.name);
               const Icon = tool.icon;
 
               return (
-                <div
+                <button type="button" aria-pressed={hasTool}
                   key={tool.id}
+                  disabled={savingTool}
                   onClick={() => handleToggleTool(tool.name)}
-                  className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3 select-none ${
+                  className={`p-3.5 rounded-xl border text-left cursor-pointer transition-all flex items-start gap-3 select-none ${
                     hasTool
                       ? 'bg-cyan-50/80 dark:bg-cyan-500/10 border-cyan-300 dark:border-cyan-500/40 text-cyan-950 dark:text-cyan-200 shadow-xs'
                       : 'bg-white dark:bg-zinc-950/60 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700'
                   }`}
                 >
-                  <div
+                  <span
                     className={`w-4 h-4 mt-0.5 rounded border flex items-center justify-center shrink-0 transition-colors ${
                       hasTool
                         ? 'bg-cyan-500 border-cyan-500 text-zinc-950'
@@ -1492,16 +1470,16 @@ export default function AgentWorkspacePage({
                     }`}
                   >
                     <Check className="w-3 h-3 stroke-[3]" />
-                  </div>
+                  </span>
 
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-1 mb-1">
-                      <div className="flex items-center gap-1.5 truncate">
+                  <span className="flex-1 min-w-0">
+                    <span className="flex items-center justify-between gap-1 mb-1">
+                      <span className="flex items-center gap-1.5 truncate">
                         <Icon className={`w-3.5 h-3.5 shrink-0 ${hasTool ? 'text-cyan-600 dark:text-cyan-400' : 'text-zinc-500'}`} />
                         <span className="font-mono font-bold text-xs text-zinc-800 dark:text-zinc-200 truncate">
                           {tool.displayName}
                         </span>
-                      </div>
+                      </span>
                       <span
                         className={`text-[9px] font-mono px-1.5 py-0.2 rounded uppercase shrink-0 ${
                           hasTool
@@ -1511,15 +1489,15 @@ export default function AgentWorkspacePage({
                       >
                         {hasTool ? 'Granted' : 'Revoked'}
                       </span>
-                    </div>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                    </span>
+                    <span className="block text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
                       {tool.description}
-                    </p>
-                    <div className="text-[10px] font-mono text-zinc-500 truncate mt-1">
+                    </span>
+                    <span className="text-[10px] font-mono text-zinc-500 truncate mt-1">
                       args: {tool.parametersHint}
-                    </div>
-                  </div>
-                </div>
+                    </span>
+                  </span>
+                </button>
               );
             })}
           </div>
@@ -1533,12 +1511,12 @@ export default function AgentWorkspacePage({
             <div>
               <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Attached Knowledge Documents</h2>
               <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                Indexed technical manuals and files accessible for semantic RAG vector retrieval.
+                Reference stored files. Attachments require a compatible read tool.
               </p>
             </div>
             <Link href="/documents">
               <Button variant="ghost" size="sm" className="gap-1.5 text-xs text-cyan-600 dark:text-cyan-400">
-                <span>Knowledge Vault</span>
+                <span>Documents</span>
                 <ExternalLink className="w-3 h-3" />
               </Button>
             </Link>
@@ -1559,7 +1537,7 @@ export default function AgentWorkspacePage({
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">{doc.name}</div>
                         <div className="text-[10px] text-zinc-500 font-mono">
-                          {doc.mime_type || 'PDF Document'} · {doc.chunk_count || 12} vectors
+                          {doc.mime_type || 'File'}
                         </div>
                       </div>
                     </div>
@@ -1584,11 +1562,11 @@ export default function AgentWorkspacePage({
           {/* Attach from Vault */}
           <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
             <h3 className="text-xs font-bold font-mono text-zinc-700 dark:text-zinc-400 uppercase">
-              Available in Knowledge Vault
+              Available in Documents
             </h3>
             {allDocs.filter((d) => !agent.documents?.some((ad) => ad.id === d.id)).length === 0 ? (
               <div className="text-xs text-zinc-500 font-mono">
-                All indexed vault documents are currently attached, or no documents uploaded yet.
+                All available documents are currently attached, or no documents uploaded yet.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1635,7 +1613,7 @@ export default function AgentWorkspacePage({
             <Button
               variant="secondary"
               size="sm"
-              onClick={fetchActions}
+              onClick={() => { setIsLoadingActions(true); setReload(v => v + 1); }}
               disabled={isLoadingActions}
               leftIcon={<RotateCw className={`w-3.5 h-3.5 ${isLoadingActions ? 'animate-spin' : ''}`} />}
             >
@@ -1701,7 +1679,7 @@ export default function AgentWorkspacePage({
                         )}
                       </div>
                       <span className="text-[11px] text-zinc-500 font-mono">
-                        {parseUTCDate(act.created_at).toLocaleString()}
+                        <Link className="wb-link" href={`/agents/${id}/runs/${act.id}`}>View run · {parseUTCDate(act.created_at).toLocaleString()}</Link>
                       </span>
                     </div>
 
@@ -1778,7 +1756,7 @@ export default function AgentWorkspacePage({
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={fetchOutputs}
+                onClick={() => { setIsLoadingOutputs(true); setReload(v => v + 1); }}
                 disabled={isLoadingOutputs}
                 leftIcon={<RotateCw className={`w-3.5 h-3.5 ${isLoadingOutputs ? 'animate-spin' : ''}`} />}
               >

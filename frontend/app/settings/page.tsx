@@ -18,7 +18,6 @@ import { User } from '@/lib/api/types';
 import { usersApi } from '@/lib/api/users';
 import { settingsApi } from '@/lib/api/settings';
 import { useToast } from '@/context/toast-context';
-import { Badge } from '@/components/ui/badge';
 import { parseUTCDate } from '@/lib/utils/date';
 
 type SettingsTab = 'system' | 'profile' | 'users';
@@ -194,6 +193,7 @@ export default function SettingsPage() {
         extra_values,
       });
 
+      window.dispatchEvent(new Event("workbench:refresh"));
       // Keep local target synchronized
       localStorage.setItem('custom_api_url', apiUrl.trim());
 
@@ -215,25 +215,12 @@ export default function SettingsPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-h-[52px]">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-white flex items-center gap-2.5">
-            <span>Workbench Configuration</span>
-            <Badge variant="cyan" size="sm" className="font-mono">
-              Control Plane
-            </Badge>
-            <Badge variant="active" size="sm" className="font-mono">
-              {isAdmin ? 'Administrator' : 'Operator'}
-            </Badge>
-          </h1>
+          <h1 className="wb-title">Settings</h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
             {isAdmin ? 'Manage shared settings and operator accounts.' : 'View your signed-in account and role.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-zinc-900/80 border border-zinc-200/90 dark:border-zinc-800 text-xs font-mono text-zinc-600 dark:text-zinc-400 shadow-sm">
-            <span>Env: <strong className="text-cyan-600 dark:text-cyan-400 uppercase">{environment}</strong></span>
-          </div>
-        </div>
       </div>
 
       {/* Filter Tabs (Agent Page Style) */}
@@ -283,8 +270,6 @@ export default function SettingsPage() {
         </div>
 
         <div className="flex items-center gap-3 px-3 py-1 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-          <span>Env: <strong className="text-cyan-600 dark:text-cyan-400 uppercase">{environment}</strong></span>
-          <span>·</span>
           <span>Role: <strong className="text-emerald-600 dark:text-emerald-400">{isAdmin ? 'Administrator' : 'Operator'}</strong></span>
         </div>
       </div>
@@ -441,7 +426,7 @@ export default function SettingsPage() {
                   ? 'bg-purple-500/10 border-purple-500/30 text-purple-300' 
                   : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
               }`}>
-                {isTesting ? 'Google Gemini (Testing Mode)' : 'llama.cpp (Offline Native Models)'}
+                {isTesting ? 'Google Gemini (Testing Mode)' : 'llama.cpp server'}
               </span>
             </div>
             <div

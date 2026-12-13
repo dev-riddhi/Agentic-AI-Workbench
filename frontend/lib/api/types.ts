@@ -34,9 +34,8 @@ export interface DocumentResponse {
   filename: string;
   file_path: string;
   mime_type?: string | null;
-  size_bytes: number;
+  size_bytes: number | null;
   status: string;
-  chunk_count?: number;
   file_type?: string;
   created_at: string;
 }
@@ -105,6 +104,7 @@ export interface AgentRuntimeStatus {
 }
 
 export interface RuntimeStatusResponse {
+  provider: 'llama.cpp' | 'gemini';
   model_runtime: ModelRuntimeStatus;
   agent_runtime: AgentRuntimeStatus;
 }

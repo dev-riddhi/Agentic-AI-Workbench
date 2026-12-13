@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useTools } from '@/lib/use-tools';
+import { useRuntime } from '@/context/runtime-context';
 import {
   Bot,
   ArrowLeft,
@@ -25,8 +27,6 @@ import { useToast } from '@/context/toast-context';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
-  TOOL_CATEGORIES,
-  WORKBENCH_TOOLS,
   PROMPT_STARTERS,
   ToolDefinition,
 } from '@/lib/constants/tools';
@@ -63,19 +63,16 @@ const TRIGGER_OPTIONS: {
 
 export default function NewAgentPage() {
   const router = useRouter();
+  const { tools: availableTools, categories, loadingTools } = useTools();
+  const { status: runtime } = useRuntime();
   const { toast } = useToast();
 
   // Core Form State
-  const [name, setName] = useState('Industrial Diagnostic Specialist');
-  const [description, setDescription] = useState('Inspects equipment sensor logs, cross-references PDF manuals, and generates remediation reports.');
-  const [instructions, setInstructions] = useState(PROMPT_STARTERS[0].prompt);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [instructions, setInstructions] = useState('');
   const [modelId, setModelId] = useState('');
-  const [selectedTools, setSelectedTools] = useState<string[]>([
-    'parse_pdf',
-    'read_file',
-    'read_write_csv_excel_json_xml',
-    'python_execution',
-  ]);
+  const [selectedTools, setSelectedTools] = useState<string[]>([]);
   const [selectedDocs, setSelectedDocs] = useState<string[]>([]);
 
   // Trigger & Schedule State
@@ -125,10 +122,6 @@ export default function NewAgentPage() {
 
         if (docsData.status === 'fulfilled' && docsData.value && docsData.value.length > 0) {
           setDocuments(docsData.value);
-          // Auto-select first document if relevant
-          if (docsData.value.length > 0) {
-            setSelectedDocs([docsData.value[0].id]);
-          }
         }
       } catch {
         // Handled silently
@@ -188,8 +181,10 @@ export default function NewAgentPage() {
   };
 
   const applyPromptStarter = (starter: typeof PROMPT_STARTERS[0]) => {
+    setName(prev => prev || starter.title);
+    setDescription(prev => prev || starter.description);
     setInstructions(starter.prompt);
-    setSelectedTools((prev) => Array.from(new Set([...prev, ...starter.recommendedTools])));
+    setSelectedTools(starter.recommendedTools.filter(name => availableTools.some(tool => tool.name === name)));
     toast.info(`Applied template: ${starter.title}`, 'Starter Loaded');
   };
 
@@ -238,7 +233,7 @@ export default function NewAgentPage() {
         document_ids: selectedDocs,
       });
 
-      toast.success(`Autonomous Agent "${newAgent.name}" deployed to fleet!`, 'Agent Initialized');
+      toast.success(`Autonomous Agent "${newAgent.name}" created.`, 'Agent Initialized');
       router.push(`/agents/${newAgent.id}`);
     } catch (err: unknown) {
       const msg =
@@ -264,11 +259,10 @@ export default function NewAgentPage() {
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Autonomous Agent Builder</h1>
-              <Badge variant="cyan">Studio v2.4</Badge>
+              <h1 className="wb-title">New agent</h1>
             </div>
             <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-              Construct an air-gapped autonomous worker with deterministic tool permissions and local GGUF reasoning.
+              Choose instructions, an inference model and the tools your agent can use.
             </p>
           </div>
         </div>
@@ -292,12 +286,12 @@ export default function NewAgentPage() {
             {isSubmitting ? (
               <>
                 <span className="w-3.5 h-3.5 border-2 border-zinc-950/30 border-t-zinc-950 rounded-full animate-spin" />
-                <span>Deploying...</span>
+                <span>Creating…</span>
               </>
             ) : (
               <>
                 <Bot className="w-4 h-4" />
-                <span>Deploy to Fleet</span>
+                <span>Create agent</span>
               </>
             )}
           </Button>
@@ -322,15 +316,15 @@ export default function NewAgentPage() {
                 <div className="w-6 h-6 rounded-lg bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-300 dark:border-cyan-500/30 flex items-center justify-center text-cyan-700 dark:text-cyan-400 font-mono text-xs font-bold">
                   01
                 </div>
-                <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Identity & Operational Persona</h2>
+                <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Agent details</h2>
               </div>
-              <span className="text-[11px] font-mono text-zinc-500">Core Profile</span>
+              <span className="text-[11px] font-mono text-zinc-500"></span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5 sm:col-span-2">
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-200 uppercase tracking-wider font-mono">
-                  Agent Designation / Name <span className="text-rose-500 dark:text-rose-400">*</span>
+                  Agent name <span className="text-rose-500 dark:text-rose-400">*</span>
                 </label>
                 <input
                   type="text"
@@ -344,7 +338,7 @@ export default function NewAgentPage() {
 
               <div className="space-y-1.5 sm:col-span-2">
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider font-mono">
-                  Mission Description <span className="text-zinc-500 font-normal">(Optional)</span>
+                  Description <span className="text-zinc-500 font-normal">(Optional)</span>
                 </label>
                 <input
                   type="text"
@@ -388,7 +382,7 @@ export default function NewAgentPage() {
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-200 uppercase tracking-wider font-mono">
-                  System Instructions & Reasoning Directives <span className="text-rose-500 dark:text-rose-400">*</span>
+                  Instructions <span className="text-rose-500 dark:text-rose-400">*</span>
                 </label>
                 <span className="text-[10px] font-mono text-zinc-500">{instructions.length} chars</span>
               </div>
@@ -415,9 +409,9 @@ export default function NewAgentPage() {
                 <div className="w-6 h-6 rounded-lg bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-300 dark:border-cyan-500/30 flex items-center justify-center text-cyan-700 dark:text-cyan-400 font-mono text-xs font-bold">
                   02
                 </div>
-                <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Local GGUF Model Runtime</h2>
+                <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Model selection</h2>
               </div>
-              <span className="text-[11px] font-mono text-zinc-500">Air-Gapped LLM</span>
+              <span className="text-[11px] font-mono text-zinc-500">{runtime?.provider === 'gemini' ? 'Gemini testing mode' : runtime?.provider ?? 'Provider unknown'}</span>
             </div>
 
             {isLoading ? (
@@ -451,8 +445,8 @@ export default function NewAgentPage() {
                         </div>
 
                         <div className="flex items-center justify-between text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
-                          <span className="text-cyan-700 dark:text-cyan-400/90 font-medium">{m.quantization || 'Q4_K_M'}</span>
-                          <span className="text-zinc-500">{m.context_window || 4096} ctx</span>
+                          <span className="text-cyan-700 dark:text-cyan-400/90 font-medium">{m.quantization || 'Unknown'}</span>
+                          <span className="text-zinc-500">{m.context_window ? m.context_window + ' ctx' : ''}</span>
                         </div>
                       </button>
                     );
@@ -463,11 +457,11 @@ export default function NewAgentPage() {
                   <div className="p-3 rounded-xl bg-white dark:bg-zinc-950/90 border border-zinc-200 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2 text-xs font-mono shadow-2xs">
                     <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300">
                       <span className="text-zinc-500">File:</span>
-                      <span className="text-zinc-900 dark:text-zinc-200 truncate max-w-xs font-medium">{selectedModel.filename}</span>
+                      <span className="text-zinc-900 dark:text-zinc-200 wrap-anywhere font-medium">{selectedModel.filename}</span>
                     </div>
                     <div className="flex items-center gap-3 text-zinc-500 dark:text-zinc-400 text-[11px]">
-                      <span>Backend: <strong className="text-zinc-800 dark:text-zinc-200">llama.cpp</strong></span>
-                      <span>Loopback: <strong className="text-emerald-600 dark:text-emerald-400">127.0.0.1:8000</strong></span>
+                      <span>Backend: <strong className="text-zinc-800 dark:text-zinc-200">{runtime?.provider ?? 'Unknown'}</strong></span>
+                      <span>{runtime?.provider === 'gemini' ? 'Hosted inference' : runtime?.model_runtime.ready ? 'Local server ready' : 'Check runtime before starting'}</span>
                     </div>
                   </div>
                 )}
@@ -489,7 +483,7 @@ export default function NewAgentPage() {
                 <div className="w-6 h-6 rounded-lg bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-300 dark:border-cyan-500/30 flex items-center justify-center text-cyan-700 dark:text-cyan-400 font-mono text-xs font-bold">
                   03
                 </div>
-                <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Trigger Engine & Scheduler</h2>
+                <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Schedule</h2>
               </div>
               <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-400 font-semibold">{trigger.toUpperCase()}</span>
             </div>
@@ -607,7 +601,7 @@ export default function NewAgentPage() {
             )}
           </div>
 
-          {/* STEP 4: Comprehensive 19-Tool Permission Matrix */}
+          {/* STEP 4: Tool permissions */}
           <div className="glass-card p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800/80 pb-3">
               <div className="flex items-center gap-2">
@@ -615,15 +609,15 @@ export default function NewAgentPage() {
                   04
                 </div>
                 <div>
-                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Tool Permission Matrix (19 Tools)</h2>
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Tool permissions</h2>
                   <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                    Grant fine-grained capabilities to this agent. All calls execute deterministically.
+                    Choose the tools this agent may use. Web and API tools can send data outside your workspace.
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono text-cyan-700 dark:text-cyan-400 font-semibold">
-                  {selectedTools.length} of {WORKBENCH_TOOLS.length} Granted
+                  {loadingTools ? 'Checking tools…' : availableTools.length ? selectedTools.length + ' of ' + availableTools.length + ' enabled' : 'Tools unavailable'}
                 </span>
               </div>
             </div>
@@ -641,7 +635,7 @@ export default function NewAgentPage() {
               >
                 All Categories
               </button>
-              {TOOL_CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <button
                   key={cat.id}
                   type="button"
@@ -659,7 +653,7 @@ export default function NewAgentPage() {
 
             {/* Tool Groups Accordion */}
             <div className="space-y-4 pt-2">
-              {TOOL_CATEGORIES.filter(
+              {categories.filter(
                 (cat) => activeToolCategory === 'all' || activeToolCategory === cat.id
               ).map((category) => {
                 const allSelected = category.tools.every((t) => selectedTools.includes(t.name));
@@ -694,7 +688,7 @@ export default function NewAgentPage() {
                         const Icon = tool.icon;
 
                         return (
-                          <div
+                          <button type="button" aria-pressed={isChecked}
                             key={tool.id}
                             onClick={() => handleToolToggle(tool.name)}
                             className={`p-3 rounded-xl border text-left cursor-pointer transition-all flex items-start gap-3 select-none ${
@@ -703,7 +697,7 @@ export default function NewAgentPage() {
                                 : 'bg-white dark:bg-zinc-900/40 border-zinc-200 dark:border-zinc-800/70 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700'
                             }`}
                           >
-                            <div
+                            <span
                               className={`w-4 h-4 mt-0.5 rounded border flex items-center justify-center shrink-0 transition-colors ${
                                 isChecked
                                   ? 'bg-cyan-500 border-cyan-500 text-zinc-950'
@@ -711,14 +705,14 @@ export default function NewAgentPage() {
                               }`}
                             >
                               <CheckCircle2 className="w-3 h-3 stroke-[3]" />
-                            </div>
+                            </span>
 
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between gap-1 mb-1">
-                                <div className="flex items-center gap-1.5 truncate">
+                            <span className="flex-1 min-w-0">
+                              <span className="flex items-center justify-between gap-1 mb-1">
+                                <span className="flex items-center gap-1.5 truncate">
                                   <Icon className={`w-3.5 h-3.5 shrink-0 ${isChecked ? 'text-cyan-600 dark:text-cyan-400' : 'text-zinc-500'}`} />
                                   <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">{tool.displayName}</span>
-                                </div>
+                                </span>
                                 <span
                                   className={`text-[9px] font-mono px-1.5 py-0.2 rounded uppercase shrink-0 font-medium ${
                                     tool.riskLevel === 'safe'
@@ -730,15 +724,15 @@ export default function NewAgentPage() {
                                 >
                                   {tool.riskLevel}
                                 </span>
-                              </div>
-                              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug line-clamp-2">
+                              </span>
+                              <span className="block text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug line-clamp-2">
                                 {tool.description}
-                              </p>
-                              <div className="text-[10px] font-mono text-zinc-500 truncate mt-1">
+                              </span>
+                              <span className="text-[10px] font-mono text-zinc-500 truncate mt-1">
                                 args: {tool.parametersHint}
-                              </div>
-                            </div>
-                          </div>
+                              </span>
+                            </span>
+                          </button>
                         );
                       })}
                     </div>
@@ -748,7 +742,7 @@ export default function NewAgentPage() {
             </div>
           </div>
 
-          {/* STEP 5: Knowledge Vault & RAG Documents */}
+          {/* STEP 5: Documents */}
           <div className="glass-card p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800/80 pb-3">
               <div className="flex items-center gap-2">
@@ -756,9 +750,9 @@ export default function NewAgentPage() {
                   05
                 </div>
                 <div>
-                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Knowledge Vault (RAG Grounding)</h2>
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Documents</h2>
                   <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                    Attach ingested documents and technical manuals for semantic vector search.
+                    Reference uploaded files. A compatible read tool is required to access file contents.
                   </p>
                 </div>
               </div>
@@ -786,7 +780,7 @@ export default function NewAgentPage() {
                         <div className="min-w-0">
                           <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200 block truncate">{doc.name}</span>
                           <span className="text-[10px] font-mono text-zinc-500">
-                            {doc.chunk_count || 12} vectors · {doc.file_type || 'PDF'}
+                            {doc.mime_type || 'File'} · {doc.status}
                           </span>
                         </div>
                       </div>
@@ -803,7 +797,7 @@ export default function NewAgentPage() {
               </div>
             ) : (
               <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-dashed border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 font-mono text-center">
-                No indexed documents in Knowledge Vault. Upload PDF manuals in Knowledge Vault anytime.
+                No files yet. Upload a file in Documents.
               </div>
             )}
           </div>
@@ -875,32 +869,32 @@ export default function NewAgentPage() {
 
                 <div>
                   <label className="block text-[11px] font-mono text-zinc-600 dark:text-zinc-400 mb-1">
-                    CONCURRENCY THREADS
+                    CONCURRENCY · PLANNED
                   </label>
                   <input
                     type="number"
                     min={1}
                     max={8}
-                    value={concurrency}
+                    disabled value={concurrency}
                     onChange={(e) => setConcurrency(Math.max(1, parseInt(e.target.value) || 1))}
                     className="w-full px-3 py-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:outline-none focus:border-cyan-500"
                   />
-                  <span className="text-[10px] text-zinc-500 mt-0.5 block">Simultaneous runs allowed on queue.</span>
+                  <span className="text-[10px] text-zinc-500 mt-0.5 block">One active run per agent.</span>
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-mono text-zinc-600 dark:text-zinc-400 mb-1">
-                    AUTOMATIC ERROR RETRIES
+                    AUTO RETRIES · PLANNED
                   </label>
                   <input
                     type="number"
                     min={0}
                     max={10}
-                    value={retries}
+                    disabled value={retries}
                     onChange={(e) => setRetries(Math.max(0, parseInt(e.target.value) || 0))}
                     className="w-full px-3 py-2 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 font-mono text-xs focus:outline-none focus:border-cyan-500"
                   />
-                  <span className="text-[10px] text-zinc-500 mt-0.5 block">Re-attempts before marking run as Failed.</span>
+                  <span className="text-[10px] text-zinc-500 mt-0.5 block">Automatic retries are unavailable.</span>
                 </div>
               </div>
             )}
@@ -955,7 +949,7 @@ export default function NewAgentPage() {
               <div className="flex items-center justify-between p-2 rounded-lg bg-zinc-50 dark:bg-zinc-950/50 border border-zinc-200 dark:border-zinc-800/60">
                 <span className="text-zinc-500">ENABLED TOOLS</span>
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                  {selectedTools.length} of {WORKBENCH_TOOLS.length}
+                  {selectedTools.length} of {availableTools.length}
                 </span>
               </div>
 
@@ -1035,12 +1029,12 @@ export default function NewAgentPage() {
                 {isSubmitting ? (
                   <>
                     <span className="w-4 h-4 border-2 border-zinc-950/30 border-t-zinc-950 rounded-full animate-spin" />
-                    <span>Deploying to Fleet...</span>
+                    <span>Creating agent…</span>
                   </>
                 ) : (
                   <>
                     <Bot className="w-4 h-4" />
-                    <span>Deploy Agent to Fleet</span>
+                    <span>Create agent</span>
                   </>
                 )}
               </Button>

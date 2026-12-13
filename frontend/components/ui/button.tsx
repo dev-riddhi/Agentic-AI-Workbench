@@ -34,7 +34,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     // Variant styles
     const variantClasses = {
       primary:
-        "bg-cyan-500 hover:bg-cyan-400 text-zinc-950 font-semibold shadow-[0_0_20px_-3px_rgba(6,182,212,0.4)] hover:shadow-[0_0_24px_-2px_rgba(6,182,212,0.6)] focus-visible:ring-cyan-500 border border-cyan-400/40",
+        "bg-[#00746e] hover:bg-[#005b56] text-white font-semibold shadow-sm focus-visible:ring-teal-500 border border-teal-800/30",
       secondary:
         "bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-300 dark:bg-zinc-900/80 dark:hover:bg-zinc-800 dark:text-zinc-200 dark:border-zinc-700/60 hover:border-zinc-400 dark:hover:border-zinc-600 backdrop-blur-md focus-visible:ring-zinc-400 shadow-sm",
       danger:

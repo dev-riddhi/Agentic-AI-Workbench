@@ -1,465 +1,201 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import {
-  Bot,
-  Plus,
-  Trash2,
-  Settings,
-  ArrowRight,
-  Cpu,
-  Wrench,
-  FileText,
-  Search,
-  Zap,
-  Clock,
-  Calendar,
-  RefreshCw,
-} from "lucide-react";
-import { Agent } from "@/lib/api/types";
+import { useEffect, useRef, useState } from "react";
+import { Activity, ArrowRight, Bot, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, Clock3, Ellipsis, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { agentsApi } from "@/lib/api/agents";
+import { getDashboard, pageSize, type Dashboard, type Run } from "@/lib/api/dashboard";
 import { useToast } from "@/context/toast-context";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { SkeletonCard } from "@/components/ui/skeleton";
-import { ConfirmModal } from "@/components/ui/modal";
+import { useAuth } from "@/context/auth-context";
+import { useRuntime } from "@/context/runtime-context";
+import { RunStatus } from "@/components/run-status";
 
-type FilterTab = "all" | "running" | "scheduled" | "manual";
+function shortTime(value: string) {
+  return new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function runPath(run: Run) {
+  return `/agents/${run.agent_id}/runs/${run.id}`;
+}
+
+function Summary({ data }: { data: Dashboard }) {
+  const peak = Math.max(1, ...data.days.map(d => d.runs));
+  const count = data.days.reduce((total, d) => total + d.runs, 0);
+  const completed = data.days.reduce((total, d) => total + d.completed, 0);
+  const metrics = [
+    { label: "Total agents", value: data.total, icon: Bot, color: "bg-teal-50 text-teal-700 dark:bg-teal-400/10 dark:text-teal-300" },
+    { label: "Running", value: data.running, icon: Activity, color: "bg-blue-50 text-blue-700 dark:bg-blue-400/10 dark:text-blue-300" },
+    { label: "Scheduled", value: data.scheduled, icon: CalendarClock, color: "bg-violet-50 text-violet-700 dark:bg-violet-400/10 dark:text-violet-300" },
+  ];
+  return <section aria-label="Activity summary" className="wb-panel grid grid-cols-3 xl:grid-cols-[1fr_1fr_1fr_2fr]">
+    {metrics.map(({ label, value, icon: Icon, color }, index) => <div key={label}
+      className={`p-3 sm:p-5 flex flex-col justify-center gap-2 ${index ? "border-l border-[var(--line)]" : ""}`}>
+      <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm wb-muted font-medium">
+        <span className={`grid place-items-center size-8 rounded-lg ${color}`}><Icon size={17}/></span>{label}
+      </div>
+      <strong className="text-3xl font-semibold tracking-tight tabular-nums">{value}</strong>
+    </div>)}
+    <div className="col-span-3 xl:col-span-1 border-t xl:border-t-0 xl:border-l border-[var(--line)] flex items-center gap-4 p-4 sm:p-5">
+      <div className="min-w-fit">
+        <p className="wb-muted text-xs font-medium">Runs · 7 days</p>
+        <p className="text-3xl font-semibold tracking-tight">{count}</p>
+        <p className="text-xs wb-muted">{completed} completed</p>
+      </div>
+      <div aria-label="Daily runs in UTC" className="flex flex-1 items-end gap-1.5 h-20">
+        {data.days.map(item => <div key={item.day} title={`${item.day} UTC · ${item.runs} runs · ${item.completed} completed`}
+          className="flex flex-col justify-end items-center flex-1 h-full gap-1">
+          <span className="sr-only">{item.day}, {item.runs} runs</span>
+          <div className="rounded-t w-full max-w-7 bg-teal-600 dark:bg-teal-400" style={{ height: item.runs ? `${Math.max(5, 72 * item.runs / peak)}%` : 2, opacity: item.runs ? 1 : .18 }}/>
+          <span className="wb-muted text-[11px]">{new Date(item.day).toLocaleDateString("en", { weekday: "narrow", timeZone: "UTC" })}</span>
+        </div>)}
+      </div>
+    </div>
+  </section>;
+}
+
+function AgentMenu({ remove, disabled }: { remove: () => void; disabled: boolean }) {
+  const node = useRef<HTMLDetailsElement>(null);
+  return <details ref={node} className="relative" onKeyDown={event => {
+    if (event.key === "Escape" && node.current) {
+      node.current.open = false;
+      node.current.querySelector("summary")?.focus();
+    }
+  }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
+    <summary className="wb-icon list-none" aria-label="Agent options"><Ellipsis size={17}/></summary>
+    <div className="wb-panel absolute right-0 z-10 p-1 shadow-lg!">
+      <button className="wb-icon whitespace-nowrap text-rose-600! dark:text-rose-300!" disabled={disabled}
+        onClick={() => { if (node.current) node.current.open = false; remove(); }}>
+        <Trash2 size={15}/>Delete agent
+      </button>
+    </div>
+  </details>;
+}
 
 export default function AgentListPage() {
-  const { toast } = useToast();
-  const [agents, setAgents] = useState<Agent[]>([]);
-  const [runningAgentIds, setRunningAgentIds] = useState<Set<string>>(new Set());
+  const { user } = useAuth();
+  const { status, failed, refresh } = useRuntime();
+  const { toast, confirm } = useToast();
   const [search, setSearch] = useState("");
-  const [activeTab, setActiveTab] = useState<FilterTab>("all");
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  // Decommission confirmation state
-  const [decommissionTarget, setDecommissionTarget] = useState<{ id: string; name: string } | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
-
-  const loadAgents = async () => {
-    setIsRefreshing(true);
-    try {
-      const [agentList, runningList] = await Promise.all([
-        agentsApi.getAgents(),
-        agentsApi.getRunningAgents().catch(() => []),
-      ]);
-
-      const runningIds = new Set((runningList || []).map((r) => r.id || (r as unknown as { agent_id?: string }).agent_id || ""));
-      setRunningAgentIds(runningIds);
-      setAgents(agentList || []);
-    } catch (err: unknown) {
-      const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        "Failed to fetch agents from backend API.";
-      toast.error(detail, "API Error");
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  };
+  const [group, setGroup] = useState("all");
+  const [page, setPage] = useState(0);
+  const [version, setVersion] = useState(0);
+  const key = JSON.stringify([search, group, page, version]);
+  const [result, setResult] = useState<{ key: string; data?: Dashboard; error?: boolean }>();
+  const data = result?.data;
+  const pending = result?.key !== key;
+  const error = !pending && result?.error;
 
   useEffect(() => {
-    let active = true;
-    Promise.all([
-      agentsApi.getAgents(),
-      agentsApi.getRunningAgents().catch(() => []),
-    ]).then(([agentList, runningList]) => {
-      if (!active) return;
-      const runningIds = new Set((runningList || []).map((r) => r.id || (r as unknown as { agent_id?: string }).agent_id || ""));
-      setRunningAgentIds(runningIds);
-      setAgents(agentList || []);
-      setIsLoading(false);
-    }).catch((err: unknown) => {
-      if (!active) return;
-      const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        "Failed to fetch agents from backend API.";
-      toast.error(detail, "API Error");
-      setIsLoading(false);
-    });
-
-    const interval = setInterval(() => {
-      agentsApi
-        .getRunningAgents()
-        .then((runningList) => {
-          if (!active) return;
-          const runningIds = new Set((runningList || []).map((r) => r.id || (r as unknown as { agent_id?: string }).agent_id || ""));
-          setRunningAgentIds(runningIds);
-        })
-        .catch(() => {});
-    }, 6000);
-
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
-  }, [toast]);
-
-  const handleConfirmDelete = async () => {
-    if (!decommissionTarget) return;
-    setIsDeleting(true);
-    const { id, name } = decommissionTarget;
-
-    try {
-      await agentsApi.deleteAgent(id);
-      setAgents((prev) => prev.filter((a) => a.id !== id));
-      toast.success(`Agent "${name}" decommissioned successfully.`, "Agent Removed");
-      setDecommissionTarget(null);
-    } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        "Failed to decommission agent on backend.";
-      toast.error(msg, "Decommission Failed");
-    } finally {
-      setIsDeleting(false);
+    const request = new AbortController();
+    let next: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const data = await getDashboard(search, group, page, request.signal);
+        if (request.signal.aborted) return;
+        if (page && page * pageSize >= data.matched) setPage(Math.max(0, Math.ceil(data.matched / pageSize) - 1));
+        else setResult({ key, data });
+      } catch {
+        if (!request.signal.aborted) setResult({ key, error: true });
+      } finally {
+        if (!request.signal.aborted) next = setTimeout(load, 20000);
+      }
     }
-  };
+    next = setTimeout(load, search ? 250 : 0);
+    return () => { request.abort(); clearTimeout(next); };
+  }, [key, search, group, page]);
 
-  // Filtered & Searched Agents
-  const filteredAgents = useMemo(() => {
-    return agents.filter((agent) => {
-      // Tab filter
-      const isRunning = agent.is_running || runningAgentIds.has(agent.id);
-      if (activeTab === "running" && !isRunning) return false;
-      if (activeTab === "scheduled" && agent.trigger === "manual") return false;
-      if (activeTab === "manual" && agent.trigger !== "manual") return false;
+  function reload() {
+    refresh();
+    setVersion(v => v + 1);
+  }
 
-      // Search query
-      if (!search.trim()) return true;
-      const q = search.toLowerCase();
-      return (
-        agent.name.toLowerCase().includes(q) ||
-        (agent.description && agent.description.toLowerCase().includes(q)) ||
-        (agent.model && agent.model.toLowerCase().includes(q)) ||
-        (agent.tools && agent.tools.some((t) => t.name.toLowerCase().includes(q)))
-      );
-    });
-  }, [agents, runningAgentIds, activeTab, search]);
+  async function remove(agent: Dashboard["agents"][number]) {
+    if (!await confirm({
+      title: "Delete agent?",
+      message: `Deleting “${agent.name}” also removes its schedule, saved runs and output records. This cannot be undone.`,
+      danger: true, confirmText: "Delete agent",
+    })) return;
+    try {
+      await agentsApi.deleteAgent(agent.id);
+      toast.success("Agent deleted");
+      reload();
+    } catch {
+      toast.error("Could not delete this agent. Check for a running task and try again.");
+    }
+  }
 
-  const runningCount = agents.filter((a) => a.is_running || runningAgentIds.has(a.id)).length;
-  const scheduledCount = agents.filter((a) => a.trigger !== "manual").length;
-
-  return (
-    <div className="space-y-6 pb-12">
-      {/* Top Banner & Stats Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-h-[52px]">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-white flex items-center gap-2.5">
-            <span>Configured Fleet</span>
-            <Badge variant="cyan" size="sm" className="font-mono">
-              {agents.length} Total
-            </Badge>
-            {runningCount > 0 && (
-              <Badge variant="active" pulse size="sm" className="font-mono">
-                {runningCount} Active
-              </Badge>
-            )}
-          </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            Supervise on-premise autonomous agents and scheduled operational tasks
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 shrink-0">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={loadAgents}
-            disabled={isRefreshing}
-            leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />}
-          >
-            Sync
-          </Button>
-
-          <Link href="/agents/new">
-            <Button
-              variant="primary"
-              size="sm"
-              leftIcon={<Plus className="w-4 h-4" />}
-            >
-              Provision Agent
-            </Button>
-          </Link>
-        </div>
+  return <div className="space-y-6 text-sm">
+    <div className="flex flex-wrap gap-3 items-center justify-between">
+      <div><h1 className="wb-title">Agents</h1><p className="wb-muted mt-1">Manage your agents and review recent runs.</p></div>
+      <div className="flex gap-2">
+        <button className="wb-button px-3!" aria-label="Refresh agents" onClick={reload} disabled={pending}><RefreshCw size={16}/></button>
+        <Link href="/agents/new" className="wb-button wb-primary"><Plus size={17}/>New agent</Link>
       </div>
-
-      {/* Filter Tabs & Search Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-2 rounded-2xl bg-white/80 dark:bg-zinc-900/60 border border-zinc-200/90 dark:border-zinc-800/80 backdrop-blur-md shadow-sm">
-        {/* Category Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab("all")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
-              activeTab === "all"
-                ? "bg-cyan-50 dark:bg-cyan-500/15 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-500/30"
-                : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800/60"
-            }`}
-          >
-            <span>All Fleet</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-mono">
-              {agents.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("running")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
-              activeTab === "running"
-                ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30"
-                : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800/60"
-            }`}
-          >
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
-            </span>
-            <span>Running</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-mono">
-              {runningCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("scheduled")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
-              activeTab === "scheduled"
-                ? "bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30"
-                : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800/60"
-            }`}
-          >
-            <Clock className="w-3 h-3 text-amber-500 dark:text-amber-400" />
-            <span>Scheduled</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-mono">
-              {scheduledCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("manual")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
-              activeTab === "manual"
-                ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-700"
-                : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800/60"
-            }`}
-          >
-            <Zap className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
-            <span>On-Demand</span>
-          </button>
-        </div>
-
-        {/* Live Search Input */}
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 text-zinc-400 dark:text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter agents, models, tools..."
-            className="w-full pl-10 pr-4 py-1.5 rounded-xl bg-white dark:bg-zinc-950/80 border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-200 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-colors font-mono"
-          />
-        </div>
-      </div>
-
-      {/* Main Grid Content */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
-        </div>
-      ) : filteredAgents.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl glass-card border border-dashed border-zinc-300 dark:border-zinc-800 flex flex-col items-center">
-          <div className="w-14 h-14 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-400 dark:text-zinc-500 mb-4 shadow-inner">
-            <Bot className="w-7 h-7" />
-          </div>
-          <h3 className="text-base font-semibold text-zinc-800 dark:text-zinc-200">
-            {search ? "No matching agents found" : "No autonomous agents in fleet"}
-          </h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5 mb-6 max-w-sm leading-relaxed">
-            {search
-              ? "Try adjusting your search query or reset the filter tabs above."
-              : "Provision your first autonomous AI agent powered by local GGUF models and enterprise tools."}
-          </p>
-          <Link href="/agents/new">
-            <Button variant="primary" size="md" leftIcon={<Plus className="w-4 h-4" />}>
-              Deploy First Agent
-            </Button>
-          </Link>
-        </div>
-      ) : (
-        /* Agent Fleet Cards Grid */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredAgents.map((agent) => {
-            const isRunning = agent.is_running || runningAgentIds.has(agent.id);
-
-            return (
-              <div
-                key={agent.id}
-                className="group relative flex flex-col justify-between p-6 rounded-2xl glass-card hover:border-zinc-700/80 transition-all duration-200"
-              >
-                <div>
-                  {/* Card Header: Avatar, Status & Model Chip */}
-                  <div className="flex items-start justify-between gap-3 mb-3.5">
-                    <div className="relative">
-                      <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-cyan-500/15 via-blue-500/15 to-indigo-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 group-hover:scale-105 transition-transform shadow-[0_0_16px_rgba(6,182,212,0.15)]">
-                        <Bot className="w-5 h-5" />
-                      </div>
-                      {isRunning && (
-                        <span className="absolute -top-1 -right-1 flex h-3 w-3">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                          <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border-2 border-zinc-950" />
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-[65%]">
-                      {isRunning ? (
-                        <Badge variant="active" pulse size="sm">
-                          Executing
-                        </Badge>
-                      ) : (
-                        <Badge variant="offline" size="sm">
-                          Idle
-                        </Badge>
-                      )}
-
-                      <Badge variant="model" size="sm" title={agent.model || "GGUF Model"}>
-                        <Cpu className="w-3 h-3 text-cyan-400 shrink-0" />
-                        <span className="truncate max-w-[120px]">
-                          {agent.model || agent.ai_model?.name || "Local GGUF"}
-                        </span>
-                      </Badge>
-                    </div>
-                  </div>
-
-                  {/* Agent Identity */}
-                  <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-cyan-600 dark:group-hover:text-cyan-300 transition-colors mb-1.5 flex items-center gap-2">
-                    <span className="truncate">{agent.name}</span>
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-relaxed mb-4">
-                    {agent.description || "No description provided."}
-                  </p>
-
-                  {/* Trigger Chip & Capabilities */}
-                  <div className="space-y-2.5 mb-6">
-                    {/* Trigger Schedule Indicator */}
-                    <div className="flex items-center gap-1.5 text-xs">
-                      {agent.trigger === "schedule" ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
-                          <Clock className="w-3 h-3 text-amber-500 dark:text-amber-400" />
-                          <span>{agent.schedule || "Scheduled cron"}</span>
-                        </span>
-                      ) : agent.trigger === "onetime" ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-500/30">
-                          <Calendar className="w-3 h-3 text-violet-500 dark:text-violet-400" />
-                          <span>One-Time Run</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-mono bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800">
-                          <Zap className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
-                          <span>On-Demand Manual</span>
-                        </span>
-                      )}
-                    </div>
-
-                    {agent.trigger !== "manual" && (
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                        {agent.next_run_at
-                          ? "Next run " + new Date(agent.next_run_at).toUTCString()
-                          : "No upcoming run. Save a future schedule to activate."}
-                      </p>
-                    )}
-
-                    {/* Assigned Tools Badges */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {agent.tools && agent.tools.length > 0 ? (
-                        agent.tools.slice(0, 3).map((tool) => (
-                          <span
-                            key={tool.id || tool.name}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono bg-cyan-50 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-500/25"
-                          >
-                            <Wrench className="w-2.5 h-2.5" />
-                            {tool.name}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-[10px] text-zinc-400 dark:text-zinc-600 font-mono">No active tools</span>
-                      )}
-                      {agent.tools && agent.tools.length > 3 && (
-                        <span className="text-[10px] text-zinc-500 font-mono px-1">
-                          +{agent.tools.length - 3} more
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Knowledge Documents Count */}
-                    <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 font-mono pt-1">
-                      <FileText className="w-3 h-3 text-zinc-400" />
-                      <span>
-                        {agent.documents?.length || 0} Knowledge Document
-                        {agent.documents?.length === 1 ? "" : "s"} attached
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Card Action Footer */}
-                <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800/80 flex items-center justify-between">
-                  <div className="flex items-center gap-1">
-                    <Link
-                      href={`/agents/${agent.id}?tab=config`}
-                      title="Edit Agent Configuration"
-                      className="p-2 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors"
-                    >
-                      <Settings className="w-4 h-4" />
-                    </Link>
-
-                    <button
-                      type="button"
-                      title="Decommission Agent"
-                      onClick={() => setDecommissionTarget({ id: agent.id, name: agent.name })}
-                      className="p-2 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <Link href={`/agents/${agent.id}`}>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
-                    >
-                      Open Mission HQ
-                    </Button>
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Decommission Confirmation Modal */}
-      <ConfirmModal
-        isOpen={!!decommissionTarget}
-        onClose={() => setDecommissionTarget(null)}
-        onConfirm={handleConfirmDelete}
-        title="Decommission Autonomous Agent"
-        message={`Are you sure you want to decommission agent "${decommissionTarget?.name}"? This action will cancel any active executions and permanently purge the agent configuration from the database.`}
-        confirmText="Yes, Decommission"
-        cancelText="Cancel"
-        danger
-        isLoading={isDeleting}
-      />
     </div>
-  );
+    {(failed || error || status?.provider === "gemini" || (status && !status.agent_runtime.running)) &&
+      <div role="status" className="flex gap-2 items-center rounded-xl bg-amber-50 text-amber-900 dark:bg-amber-400/10 dark:text-amber-200 p-4">
+        <CircleAlert className="shrink-0" size={17}/>
+        <div>{error && <p>Could not load your agents. Check the API connection and refresh.</p>}
+          {failed && <p>Runtime status is unavailable. Check the API connection.</p>}
+          {status?.provider === "gemini" && <p>Testing mode is on. Inference requests go to Google Gemini.</p>}
+          {status && !status.agent_runtime.running && <p>The scheduler is paused. Scheduled runs will wait until it resumes.</p>}</div>
+      </div>}
+    {data && <Summary data={data}/>}
+    <section aria-label="Your agents" className="wb-panel" aria-busy={pending}>
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="flex flex-wrap gap-1">
+          {["all", "running", "scheduled", "manual"].map(value => <button key={value} aria-pressed={group === value}
+            className="px-1.5 sm:px-3 h-9 rounded-lg text-xs sm:text-sm font-medium capitalize wb-muted aria-pressed:bg-[var(--tint)] aria-pressed:text-[var(--accent)]! hover:underline"
+            onClick={() => { setGroup(value); setPage(0); }}>{value === "all" ? <>All<span className="hidden sm:inline"> agents</span></> : value}</button>)}
+        </div>
+        <label className="relative w-full md:w-64"><Search size={16} className="absolute left-3 top-3 wb-muted"/>
+          <input type="search" aria-label="Search agents and models" className="wb-input pl-9!" placeholder="Search agents or models" maxLength={100}
+            value={search} onChange={event => { setSearch(event.target.value); setPage(0); }}/>
+        </label>
+      </div>
+      {pending ? <p role="status" className="p-8 text-center wb-muted">Loading agents…</p>
+      : !data ? <div className="text-center p-8"><button className="wb-button" onClick={reload}>Try again</button></div>
+      : !data.agents.length ? <div className="py-12 px-5 text-center border-t border-[var(--line)]">
+        <Bot className="mx-auto mb-4 text-[var(--accent)]" size={38}/>
+        <h2 className="font-semibold text-lg">{data.total ? "No matching agents" : "Create your first agent"}</h2>
+        <p className="mx-auto mt-1 mb-5 max-w-md wb-muted">{data.total ? "Try a different name or filter." : "Choose a model, add instructions and run a task. Your results will appear here."}</p>
+        {data.total ? <button className="wb-button" onClick={() => { setSearch(""); setGroup("all"); setPage(0); }}>Clear filters</button>
+          : <div className="flex flex-wrap justify-center gap-3">{user?.is_admin && <Link className="wb-button" href="/models">Set up a model</Link>}
+            <Link href="/agents/new" className="wb-button wb-primary">Create agent <ArrowRight size={16}/></Link></div>}
+      </div> : <>
+        <div className="hidden md:grid grid-cols-[minmax(0,1.6fr)_1fr_1fr_6.5rem] bg-[var(--canvas)] border-t border-[var(--line)] px-5 py-3 wb-kicker">
+          <span>Agent / model</span><span>Last run</span><span>Next run · local time</span><span/>
+        </div>
+        {data.agents.map(agent => <div key={agent.id} className="grid grid-cols-2 md:grid-cols-[minmax(0,1.6fr)_1fr_1fr_6.5rem] gap-y-3 items-center px-4 md:px-5 py-4 border-t border-[var(--line)]">
+          <Link className="flex min-w-0 items-center gap-3 pr-3 col-span-2 md:col-span-1 group" href={`/agents/${agent.id}`}>
+            <span className="grid shrink-0 place-items-center size-10 rounded-xl bg-[var(--tint)] text-[var(--accent)]"><Bot size={21}/></span>
+            <span className="min-w-0"><strong className="block truncate font-semibold group-hover:underline" title={agent.name}>{agent.name}</strong>
+              <span className="block truncate text-xs wb-muted mt-1">{agent.model || "Model unavailable"}</span></span>
+          </Link>
+          <div>{agent.running ? <RunStatus status="running"/> : agent.last_run ?
+            <Link className="inline-block hover:underline" href={runPath(agent.last_run)}><RunStatus status={agent.last_run.status}/>
+              <span className="block text-xs wb-muted mt-1">{shortTime(agent.last_run.created_at)}</span></Link> : <RunStatus/>}</div>
+          <div className="text-xs wb-muted"><span className="md:hidden block font-medium mb-1">Next run</span>
+            {agent.next_run_at ? <time title={agent.next_run_at}>{shortTime(agent.next_run_at)}</time> : agent.trigger === "manual" ? "Manual" : "No upcoming run"}</div>
+          <div className="flex items-center justify-end gap-1 col-span-2 md:col-span-1">
+            <Link href={`/agents/${agent.id}`} className="wb-button min-h-8! py-1! text-xs!">Open</Link>
+            <AgentMenu disabled={agent.running} remove={() => remove(agent)}/>
+          </div>
+        </div>)}
+        {data.matched > pageSize && <div className="flex items-center justify-end gap-3 p-3 border-t border-[var(--line)]">
+          <span>Page {page + 1} of {Math.ceil(data.matched / pageSize)}</span>
+          <button className="wb-icon" aria-label="Previous page" disabled={!page} onClick={() => setPage(page - 1)}><ChevronLeft size={18}/></button>
+          <button className="wb-icon" aria-label="Next page" disabled={(page + 1) * pageSize >= data.matched} onClick={() => setPage(page + 1)}><ChevronRight size={18}/></button>
+        </div>}
+      </>}
+    </section>
+    {data && data.recent.length > 0 && <section className="wb-panel">
+      <h2 className="flex items-center gap-2 text-base font-semibold p-5"><Clock3 size={17} className="wb-muted"/>Recent runs</h2>
+      {data.recent.map(run => <Link key={run.id} href={runPath(run)} className="flex items-center gap-3 border-t border-[var(--line)] py-3 px-4 md:px-5 hover:bg-[var(--canvas)]">
+        <span className="flex-1 min-w-0 font-medium truncate">{run.name}<span className="block sm:inline sm:ml-4 text-xs wb-muted font-normal">{shortTime(run.created_at)}</span></span>
+        <span className="wb-muted hidden sm:block">{run.execution_time_seconds?.toFixed(1)}{run.execution_time_seconds !== null && "s"}</span>
+        <RunStatus status={run.status}/><ChevronRight className="wb-muted" size={16}/>
+      </Link>)}
+    </section>}
+  </div>;
 }

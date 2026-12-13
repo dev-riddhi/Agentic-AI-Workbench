@@ -24,7 +24,7 @@ from app.runtime.schedule_dispatch import claim, due_occurrences
 from app.runtime.schedule_parser import first_run, following_run
 from app.tools.file.file_security import get_outputs_dir, get_upload_dir, resolve_output_path
 from database import database
-from database.models import Agent, AgentTrigger, AIModel, RefreshToken, User
+from database.models import Agent, AgentAction, AgentTrigger, AIModel, RefreshToken, User
 from database.models.agent import ScheduleClaim
 from main import app
 
@@ -171,6 +171,8 @@ class WorkspaceTests(TemporaryDatabase):
         self.login("owner")
         doc = self.client.post("documents/", files={"file": ("note.txt", b"notes", "text/plain")})
         self.assertEqual(doc.status_code, 201, doc.text)
+        self.assertEqual(doc.json()["status"], "stored")
+        self.assertEqual(doc.json()["size_bytes"], 5)
         document = doc.json()["id"]
         payload = dict(self.payload, document_ids=[document])
         response = self.client.post("agents", json=payload)
@@ -301,6 +303,47 @@ class WorkspaceTests(TemporaryDatabase):
         with self.sessions.begin() as db:
             self.assertFalse(claim(db, item, due, uuid4()))
             self.assertIsNone(db.scalar(select(ScheduleClaim)))
+
+    def test_catalog_is_independent_of_runtime_installation(self):
+        self.login("peer")
+        with patch("app.features.ai_model.controller.Path.is_file", return_value=False):
+            response = self.client.get("models/status")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["installed"])
+        self.assertEqual(response.json()["models"][0]["id"], str(self.model_id))
+
+    def test_dashboard_and_run_links_are_owner_scoped(self):
+        key = self.add_due(datetime(2030, 1, 1, 9))
+        action = uuid4()
+        with self.sessions.begin() as db:
+            db.add(AgentAction(id=action, agent_id=key, final_output="Private text", tool_calls_count=1,
+                               tool_calls='[{"name":"read_file","arguments":{"path":"private"}}]'))
+            db.add(AgentAction(agent_id=key, final_output="Old", created_at=datetime(2020, 1, 1)))
+            db.add(Agent(id=uuid4(), name="Other", owner_id=self.owner, model_id=self.model_id, instructions="Test"))
+        with self.sessions() as db:
+            create_agent_output(db, title="Result", agent_id=key, action_id=action)
+        self.login("owner")
+        url = f"agents/{key}/actions/{action}"
+        result = self.client.get("agents/dashboard?search=due&group=scheduled")
+        self.assertEqual(result.status_code, 200, result.text)
+        data = result.json()
+        self.assertEqual((data["total"], data["matched"], data["scheduled"]), (2, 1, 1))
+        self.assertEqual(len(data["days"]), 7)
+        self.assertEqual(sum(day["runs"] for day in data["days"]), 1)
+        self.assertEqual(data["agents"][0]["last_run"]["id"], str(action))
+        self.assertNotIn("Private text", result.text)
+        self.assertEqual(self.client.get("agents/dashboard?search=%25").json()["matched"], 0)
+        self.assertEqual(len(self.client.get("agents/dashboard?skip=1&limit=1").json()["agents"]), 1)
+        detail = self.client.get(url).json()
+        self.assertEqual(detail["tools"], ["read_file"])
+        self.assertEqual(detail["outputs"][0]["title"], "Result")
+        self.assertEqual(self.client.get("runtime/status").json()["provider"], "llama.cpp")
+        self.login("peer")
+        self.assertEqual(self.client.get(url).status_code, 404)
+        other = self.client.get("agents/dashboard").json()
+        self.assertEqual(other["total"], 0)
+        self.assertEqual(other["recent"], [])
+        self.assertEqual(sum(day["runs"] for day in other["days"]), 0)
 
     def test_clock_rules(self):
         now = datetime(2024, 1, 31, 9)

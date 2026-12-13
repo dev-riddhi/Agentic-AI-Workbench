@@ -14,15 +14,8 @@ import {
   Trash2,
   Eye,
   Bot,
-  Calendar,
-  HardDrive,
   Copy,
   Check,
-  Filter,
-  Layers,
-  ArrowUpDown,
-  ExternalLink,
-  Sparkles,
   Presentation,
 } from "lucide-react";
 import { AgentOutput, AgentOutputPreview } from "@/lib/api/types";
@@ -30,7 +23,6 @@ import { outputsApi } from "@/lib/api/outputs";
 import { parseUTCDate } from "@/lib/utils/date";
 import { useToast } from "@/context/toast-context";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { SkeletonTableRow } from "@/components/ui/skeleton";
 
@@ -54,24 +46,15 @@ export default function OutputsPage() {
   // Active download tracker
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-  const loadOutputs = async () => {
-    setIsLoading(true);
-    try {
-      const data = await outputsApi.getOutputs();
-      setOutputs(data || []);
-    } catch (err: unknown) {
-      const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        "Failed to fetch agent outputs from backend.";
-      toast.error(detail, "API Error");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
+  const [version, setVersion] = useState(0);
   useEffect(() => {
-    void loadOutputs();
-  }, []);
+    let active = true;
+    outputsApi.getOutputs()
+      .then(data => { if (active) setOutputs(data); })
+      .catch(() => { if (active) toast.error("Could not load outputs."); })
+      .finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
+  }, [version, toast]);
 
   // Compute unique agents that generated outputs
   const agentList = useMemo(() => {
@@ -315,84 +298,21 @@ export default function OutputsPage() {
 
   return (
     <div className="flex flex-col min-h-full space-y-6 pb-12">
-      {/* Top Header / Stats Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Deliverables */}
-        <div className="bg-white dark:bg-[#0e0e11] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 shadow-sm relative overflow-hidden group hover:border-cyan-500/40 transition-colors">
-          <div className="flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Total Deliverables</span>
-              <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 font-mono">
-                {isLoading ? "—" : stats.total}
-              </div>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex items-center justify-center border border-cyan-500/20 shadow-[0_0_15px_-3px_rgba(6,182,212,0.3)]">
-              <FolderDown className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3 text-[11px] text-zinc-500 flex items-center gap-1.5">
-            <HardDrive className="w-3.5 h-3.5 text-cyan-500" />
-            <span>Storage: {formatFileSize(stats.totalBytes)}</span>
-          </div>
-        </div>
-
-        {/* PDFs & Documents */}
-        <div className="bg-white dark:bg-[#0e0e11] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 shadow-sm relative overflow-hidden group hover:border-red-500/40 transition-colors">
-          <div className="flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">PDF Documents</span>
-              <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 font-mono">
-                {isLoading ? "—" : stats.pdfCount}
-              </div>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center border border-red-500/20 shadow-[0_0_15px_-3px_rgba(239,68,68,0.3)]">
-              <FileText className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3 text-[11px] text-zinc-500 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-red-500"></span>
-            <span>Compiled reports & briefs</span>
-          </div>
-        </div>
-
-        {/* Data & Tables */}
-        <div className="bg-white dark:bg-[#0e0e11] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 shadow-sm relative overflow-hidden group hover:border-emerald-500/40 transition-colors">
-          <div className="flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Data & Sheets</span>
-              <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 font-mono">
-                {isLoading ? "—" : stats.dataCount}
-              </div>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/20 shadow-[0_0_15px_-3px_rgba(16,185,129,0.3)]">
-              <FileSpreadsheet className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3 text-[11px] text-zinc-500 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            <span>CSV, Excel & structured tables</span>
-          </div>
-        </div>
-
-        {/* Reports & Markdown */}
-        <div className="bg-white dark:bg-[#0e0e11] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 shadow-sm relative overflow-hidden group hover:border-blue-500/40 transition-colors">
-          <div className="flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Markdown & Text</span>
-              <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 font-mono">
-                {isLoading ? "—" : stats.mdCount}
-              </div>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-500/20 shadow-[0_0_15px_-3px_rgba(59,130,246,0.3)]">
-              <FileCode2 className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="mt-3 text-[11px] text-zinc-500 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-            <span>Execution briefs & code snippets</span>
-          </div>
-        </div>
+      <div>
+        <h1 className="wb-title">Outputs</h1>
+        <p className="text-sm wb-muted mt-1">Preview and download files created by your agents.</p>
       </div>
+      <section aria-label="Loaded outputs" className="wb-panel grid grid-cols-2 lg:grid-cols-4 gap-4 p-5">
+        {[
+          ["Files loaded", stats.total], ["File size", formatFileSize(stats.totalBytes)],
+          ["PDF files", stats.pdfCount], ["Data files", stats.dataCount],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <p className="wb-muted text-xs">{label}</p>
+            <p className="text-xl mt-1 font-semibold">{isLoading ? "…" : value}</p>
+          </div>
+        ))}
+      </section>
 
       {/* Control Bar: Search, Category Tabs, Agent Filter, Refresh */}
       <div className="bg-white dark:bg-[#0e0e11] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-4 shadow-sm space-y-4">
@@ -468,7 +388,7 @@ export default function OutputsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={loadOutputs}
+              onClick={() => { setIsLoading(true); setVersion(v => v + 1); }}
               disabled={isLoading}
               className="gap-1.5 h-9"
             >

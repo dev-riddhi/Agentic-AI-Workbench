@@ -2,11 +2,12 @@
 
 Run a local GGUF model, chat with it, or configure an agent to use tools and produce files. A Next.js console talks to a FastAPI service that supervises llama.cpp, schedules work and stores history in SQLite.
 
-**Deployment scope** is a trusted single workstation with non-sensitive data. Gemini testing mode, model downloads and web tools can communicate externally. Some interface labels describe planned isolation and document indexing. Review the [current limitations](.documents/review.md) before using private data, enabling scheduled actions or sharing an installation.
+**Deployment scope** is a trusted single workstation with non-sensitive data. Gemini testing mode, model downloads and web tools can communicate externally. Document uploads store files and metadata. Automatic retrieval remains planned. Review the [current limitations](.documents/review.md) before using private data, enabling scheduled actions or sharing an installation.
 
 ## Project guides
 
 - [Backend architecture and API](.documents/backend.md) covers inference paths, scheduler, registered tools, file storage and API groups.
+- [Workspace redesign](.documents/workspace-redesign.md) covers the dashboard, run history and browser checks.
 - [Frontend architecture](.documents/frontend.md) maps workspaces, client state and streams.
 - [Engineering review](.documents/review.md) records findings, verification and release criteria.
 - [Design and connector roadmap](.documents/roadmap.md) covers local notes, Gmail, other services and future features.
