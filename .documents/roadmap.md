@@ -2,7 +2,7 @@
 
 [Review and release criteria](review.md) · [Backend](backend.md) · [Frontend](frontend.md)
 
-See [access and scheduling](access-and-scheduling.md), the [workspace redesign](workspace-redesign.md), [local notes](connections.md), the [Gmail pilot](gmail.md) and [Drive and Docs](drive.md) for implementation status.
+See [access and scheduling](access-and-scheduling.md), the [workspace redesign](workspace-redesign.md), [local notes](connections.md), the [Gmail pilot](gmail.md), [Drive and Docs](drive.md) and [Notion](notion.md) for implementation status.
 
 ## Product direction
 
@@ -51,7 +51,7 @@ Runs                    Selected run · 09:02                       Sources (3)
 
 ### 3. Extend the Connections workspace
 
-[Local notes](connections.md) implements the first provider. It supports host-approved folders, explicit file selection, title or text access, on-demand health checks and revision-checked sources. The [Gmail pilot](gmail.md) adds Google consent and single-thread reads. [Drive and Docs](drive.md) adds version-checked document reads and explicit folder selections. The following requirements also cover future hosted providers.
+[Local notes](connections.md) implements the first provider. It supports host-approved folders, explicit file selection, title or text access, on-demand health checks and revision-checked sources. The [Gmail pilot](gmail.md) adds Google consent and single-thread reads. [Drive and Docs](drive.md) adds version-checked document reads and explicit folder selections. [Notion](notion.md) adds individual page and database row grants with block links. The following requirements also cover future hosted providers.
 
 List provider, account, owner, granted operations, permitted collections, last successful sync, health and dependent agents. Include test connection, reconnect, narrow access and disconnect. Before revocation show affected schedules, then disable access immediately. Make cached-data deletion a visible operation with completion status. Keep credentials out of the browser, prompts, exports and logs.
 
@@ -125,5 +125,6 @@ sequenceDiagram
 3. [Workspace redesign](workspace-redesign.md) merged in [PR #3](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/3). It adds the responsive shell, scoped dashboard, run links, provider visibility, measured document state and lint cleanup. Follow-ups include interrupted claims, global execution limits and browser automation for cancellation.
 4. [Connections and local notes](connections.md) merged in [PR #4](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/4). It adds per-agent grants, file selection, source previews and revocation. Offline tests use a scripted model. Check citation quality on representative local GGUF models before broader rollout.
 5. [Gmail pilot](gmail.md) merged in [PR #5](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/5). It adds optional read-only OAuth, header searches and selected thread summaries. Validate live consent using a dedicated test account before wider use.
-6. [Google Drive and Docs](drive.md) adds explicit file selections, folder snapshots, local text search and versioned references. Check live consent and model citation accuracy using synthetic documents.
-7. Next, pilot read-only Notion pages with explicit page selection, bounded block reads and citations. Review integration permissions and deletion behavior first.
+6. [Google Drive and Docs](drive.md) merged in [PR #6](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/6). It adds explicit file selections, folder snapshots, local text search and versioned references. Check live consent and model citation accuracy using synthetic documents.
+7. [Read-only Notion](notion.md) adds workspace consent, explicit page and database row selection, bounded block reads and citations. Confirm live consent, revocation and page links with a dedicated test workspace.
+8. Next, add connection health checks for notes, Gmail, Drive and Notion. Let owners verify selected resources on demand, see which scheduled agents are affected and distinguish missing access from temporary provider failures. Keep the checks free of message and page content. Automate the browser checks for granting, narrowing and revoking access before adding another provider.

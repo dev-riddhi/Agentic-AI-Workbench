@@ -8,11 +8,13 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.connectors import drive, gmail, google_oauth as oauth, local_notes as notes
+from app.connectors import consent, drive, gmail, google_oauth as oauth, local_notes as notes, notion, notion_oauth
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
 
 TOOLS = {
+    "notion_search": ("Find selected Notion pages by title or permitted text. Check next_page.", notion.Search),
+    "notion_read": ("Read selected Notion text using the page_id, edited and line from search.", notion.Read),
     "drive_search": ("Find selected Drive files by title and, with read permission, by text. Check next_page.", drive.Search),
     "drive_read": ("Read selected Drive text with the exact file_id, version and line from search.", drive.Read),
     "gmail_search": ("List recent thread subjects and senders in the granted label.", gmail.Search),
@@ -46,7 +48,7 @@ def _current(db: Session, owner: UUID, agent: UUID):
     return db.execute(
         select(Connection, AgentGrant).join(AgentGrant).join(Agent)
         .where(Agent.id == agent, Agent.owner_id == owner, ~Agent.agent_tools.any(),
-               Connection.owner_id == owner, Connection.provider.in_([notes.PROVIDER, gmail.PROVIDER, drive.PROVIDER]))
+               Connection.owner_id == owner, Connection.provider.in_([notes.PROVIDER, gmail.PROVIDER, drive.PROVIDER, notion.PROVIDER]))
     ).first()
 
 
@@ -57,7 +59,10 @@ def snapshot(db: Session, owner: UUID, agent: UUID, execution: UUID) -> Access |
     connection, grant = row
     thread = None
     try:
-        if connection.provider == drive.PROVIDER:
+        if connection.provider == notion.PROVIDER:
+            notion_oauth.credentials(connection)
+            allowed = {"notion_search", "notion_read"}
+        elif connection.provider == drive.PROVIDER:
             oauth.credentials(connection)
             allowed = {"drive_search", "drive_read"}
         elif connection.provider == gmail.PROVIDER:
@@ -69,7 +74,7 @@ def snapshot(db: Session, owner: UUID, agent: UUID, execution: UUID) -> Access |
         else:
             notes.resolve(owner, connection.alias, connection.binding)
             allowed = {"notes_search", "notes_read"}
-    except (notes.Unavailable, oauth.Unavailable):
+    except (notes.Unavailable, consent.Unavailable):
         return None
     return Access(owner, agent, execution, connection.id, grant.version,
                   tuple(name for name in grant.actions if name in allowed), connection.provider, thread)
@@ -77,12 +82,12 @@ def snapshot(db: Session, owner: UUID, agent: UUID, execution: UUID) -> Access |
 
 def _mail(db, connection, resources, request):
     if len(resources) not in (1, 2) or not re.fullmatch(gmail.LABEL, resources[0]):
-        raise oauth.Unavailable("Gmail grant unavailable.")
+        raise consent.Unavailable("Gmail grant unavailable.")
     if isinstance(request, gmail.Search):
         return gmail.Mailbox(db, connection).search(resources[0], request)
     if isinstance(request, gmail.Read) and len(resources) == 2 and request.thread_id == resources[1]:
         return gmail.Mailbox(db, connection).thread(resources[0], request.thread_id)
-    raise oauth.Unavailable("Only the selected thread is readable.")
+    raise consent.Unavailable("Only the selected thread is readable.")
 
 
 def _drive(db, connection, grant, request):
@@ -95,7 +100,20 @@ def _drive(db, connection, grant, request):
                 selected = drive.Selection.parse(ref)
                 if selected.file_id == request.file_id:
                     return drive.Drive(db, connection).read(selected, request)
-    raise oauth.Unavailable("Drive file outside the current selection.")
+    raise consent.Unavailable("Drive file outside the current selection.")
+
+
+def _notion(db, connection, grant, request):
+    refs = grant.resources
+    if len(refs) <= notion.MAX_PAGES:
+        if isinstance(request, notion.Search):
+            return notion.Workspace(db, connection).search(refs, request, "notion_read" in grant.actions)
+        if isinstance(request, notion.Read):
+            for ref in refs:
+                selected = notion.Selection.parse(ref)
+                if selected.page_id == request.page_id:
+                    return notion.Workspace(db, connection).read(selected, request)
+    raise consent.Unavailable("Notion page outside the current selection.")
 
 
 def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
@@ -110,8 +128,10 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
                 or not 1 <= len(grant.resources) <= notes.MAX_GRANT):
             raise notes.Unavailable
         request = TOOLS[name][1].model_validate(arguments)
-        if connection.provider in oauth.SCOPES:
-            if connection.provider == drive.PROVIDER:
+        if connection.provider != notes.PROVIDER:
+            if connection.provider == notion.PROVIDER:
+                result = _notion(db, connection, grant, request)
+            elif connection.provider == drive.PROVIDER:
                 result = _drive(db, connection, grant, request)
             else:
                 result = _mail(db, connection, grant.resources, request)
@@ -119,7 +139,7 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
             db.expire_all()
             current = _current(db, access.owner, access.agent)
             if not current or current[1].version != access.version or get_is_testing(db):
-                raise oauth.Unavailable("Connection access changed during the request.")
+                raise consent.Unavailable("Connection access changed during the request.")
             return dict(success=True, **result)
         root, _ = notes.resolve(access.owner, connection.alias, connection.binding)
         files, limited = notes.scan(root, connection.id)
@@ -130,7 +150,7 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
         else:
             result = notes.read(connection.id, selected, request)
         return dict(success=True, **result)
-    except oauth.Unavailable as exc:
+    except consent.Unavailable as exc:
         return dict(success=False, error=str(exc))
     except ValidationError:
         return dict(success=False, error="Invalid connector parameters. Check the tool schema.")
@@ -148,7 +168,7 @@ def audit(output: dict, access: Access | None) -> dict:
     if "thread_id" in output:
         result["thread_id"] = output["thread_id"]
     if "matches" in output:
-        result["matches"] = [item.get("file_id") or item.get("thread_id") or item.get("note_id") for item in output["matches"]]
+        result["matches"] = [item.get("page_id") or item.get("file_id") or item.get("thread_id") or item.get("note_id") for item in output["matches"]]
     if not result["success"]:
         result["error"] = "Connector request denied or unavailable."
     return result

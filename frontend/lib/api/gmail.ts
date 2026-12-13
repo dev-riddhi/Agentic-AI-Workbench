@@ -1,5 +1,5 @@
 import { apiClient } from "./client";
-import { googleAccount } from "./google";
+import { providerAccount } from "./account";
 
 export type Label = { id: string; name: string };
 export interface ThreadPage {
@@ -11,7 +11,7 @@ export interface ThreadPage {
 const base = "/connections/gmail";
 
 export const gmail = {
-  ...googleAccount(base),
+  ...providerAccount(base),
   async labels(id: string, signal: AbortSignal) {
     return (await apiClient.get<Label[]>(`${base}/${id}/labels`, { signal })).data;
   },

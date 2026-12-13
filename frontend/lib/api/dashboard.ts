@@ -1,4 +1,5 @@
 import { apiClient } from "./client";
+import type { NotionSource } from "./notion";
 import type { DriveSource } from "./drive";
 import type { Source } from "./connections";
 import type { AgentTrigger } from "./types";
@@ -21,6 +22,7 @@ export interface RunDetail extends Run {
   sources: Source[];
   gmail_threads: string[];
   drive_sources: DriveSource[];
+  notion_sources: NotionSource[];
   outputs: { id: string; title: string; output_type: string }[];
 }
 

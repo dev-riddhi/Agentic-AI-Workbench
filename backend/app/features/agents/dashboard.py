@@ -9,7 +9,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.connectors import drive, gmail
+from app.connectors import drive, gmail, notion
 from app.connectors.local_notes import Source
 from app.datetime_utils import UTCDateTime
 from database.models import Agent, AgentAction, AgentOutput, AgentTrigger, Runtime
@@ -65,6 +65,7 @@ class RunDetail(Run):
     sources: list[Source]
     gmail_threads: list[str]
     drive_sources: list[drive.Source]
+    notion_sources: list[notion.Source]
     outputs: list[Artifact]
 
 
@@ -138,6 +139,9 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
     tools = [str(c.get("name") or c.get("tool") or "Tool") for c in calls if isinstance(c, dict)] if isinstance(calls, list) else []
     sources = []
     drive_sources = []
+    notion_sources = []
+    readers = {"notes_read": (Source, sources), "drive_read": (drive.Source, drive_sources),
+               "notion_read": (notion.Source, notion_sources)}
     mail = []
     for call in calls if isinstance(calls, list) else []:
         if isinstance(call, dict) and call.get("name") == "gmail_get_thread":
@@ -146,12 +150,11 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
                 thread = result.get("thread_id")
                 if isinstance(thread, str) and re.fullmatch(gmail.ID, thread) and thread not in mail:
                     mail.append(thread)
-        if isinstance(call, dict) and call.get("name") in ("notes_read", "drive_read"):
+        if isinstance(call, dict) and str(call.get("name")) in readers:
             result = call.get("result")
             if isinstance(result, dict) and result.get("success"):
                 try:
-                    schema, target = ((drive.Source, drive_sources) if call["name"] == "drive_read"
-                                      else (Source, sources))
+                    schema, target = readers[call["name"]]
                     source = schema.model_validate(result.get("source"))
                 except ValidationError:
                     continue
@@ -165,5 +168,6 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
         status=action.status, created_at=action.created_at, execution_id=action.execution_id,
         execution_time_seconds=action.execution_time_seconds, prompt=action.prompt,
         final_output=action.final_output, tools=tools, sources=sources, tool_calls_count=action.tool_calls_count,
-        gmail_threads=mail, drive_sources=drive_sources, outputs=db.execute(outputs).mappings().all(),
+        gmail_threads=mail, drive_sources=drive_sources, notion_sources=notion_sources,
+        outputs=db.execute(outputs).mappings().all(),
     )
