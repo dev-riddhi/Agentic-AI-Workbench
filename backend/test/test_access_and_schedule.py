@@ -85,7 +85,7 @@ class MigrationTests(TemporaryDatabase):
             self.assertEqual(list(tables), ["users"])
 
 
-class WorkspaceTests(TemporaryDatabase):
+class WorkspaceFixture(TemporaryDatabase):
     @classmethod
     def setUpClass(cls):
         cls.password = secrets.token_urlsafe(24)
@@ -114,6 +114,8 @@ class WorkspaceTests(TemporaryDatabase):
         self.client.headers["Authorization"] = "Bearer " + tokens["access_token"]
         return tokens["refresh_token"]
 
+
+class WorkspaceTests(WorkspaceFixture):
     def test_access_and_refresh_are_revoked_together(self):
         token = self.login("peer")
         with self.sessions() as db:

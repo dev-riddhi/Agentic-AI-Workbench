@@ -2,7 +2,7 @@
 
 [Review and release criteria](review.md) · [Backend](backend.md) · [Frontend](frontend.md)
 
-See [access and scheduling](access-and-scheduling.md) and the [workspace redesign](workspace-redesign.md) for implementation status. External account connections remain planned.
+See [access and scheduling](access-and-scheduling.md), the [workspace redesign](workspace-redesign.md) and [local notes](connections.md) for implementation status. External account connections remain planned.
 
 ## Product direction
 
@@ -49,7 +49,9 @@ Runs                    Selected run · 09:02                       Sources (3)
 - Separate work that needs attention from recent history. A failed provider call should explain recovery. An ambiguous external delivery should offer reconciliation before retry. Onboarding should lead from model setup to a manual run and a visible artifact.
 - At phone width replace the persistent sidebar with an accessible menu. Stack the run list, timeline and detail views. Keep stop and review actions reachable. Test at 360, 768 and 1440 pixels, both themes, keyboard-only navigation, 200% zoom and reduced motion. Check focus return after dialogs, screen reader status messages and long names.
 
-### 3. Add a Connections workspace
+### 3. Extend the Connections workspace
+
+[Local notes](connections.md) implements the first provider. It supports host-approved folders, explicit file selection, title or text access, on-demand health checks and revision-checked sources. The following requirements also cover future hosted providers.
 
 List provider, account, owner, granted operations, permitted collections, last successful sync, health and dependent agents. Include test connection, reconnect, narrow access and disconnect. Before revocation show affected schedules, then disable access immediately. Make cached-data deletion a visible operation with completion status. Keep credentials out of the browser, prompts, exports and logs.
 
@@ -120,6 +122,6 @@ sequenceDiagram
 
 1. [Initial review and runtime fixes](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/1) merged. This covered loopback launch defaults, scheduler lifecycle, run outcomes and output handling.
 2. [Access and scheduling](access-and-scheduling.md) merged in [PR #2](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/2). It covers role and ownership checks, session rotation, migrations, UTC dispatch claims, cancellation and model selection tests.
-3. [Workspace redesign](workspace-redesign.md) adds the responsive shell, scoped dashboard, run links, provider visibility, measured document state and lint cleanup. Follow-ups include interrupted claims, global execution limits and browser automation for cancellation.
-4. Add Connections and local notes. Validate the handover workflow offline, including per-agent grants, file selection, citations and revocation.
+3. [Workspace redesign](workspace-redesign.md) merged in [PR #3](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/3). It adds the responsive shell, scoped dashboard, run links, provider visibility, measured document state and lint cleanup. Follow-ups include interrupted claims, global execution limits and browser automation for cancellation.
+4. [Connections and local notes](connections.md) adds per-agent grants, file selection, source previews and revocation. Offline tests use a scripted model. Check citation quality on representative local GGUF models before broader rollout.
 5. Pilot Gmail reads after provider review and explicit consent. Expand one provider or write action per reviewable PR.

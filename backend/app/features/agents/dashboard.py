@@ -4,10 +4,11 @@ import json
 from uuid import UUID
 
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.connectors.local_notes import Source
 from app.datetime_utils import UTCDateTime
 from database.models import Agent, AgentAction, AgentOutput, AgentTrigger, Runtime
 
@@ -59,6 +60,7 @@ class RunDetail(Run):
     final_output: str
     tool_calls_count: int
     tools: list[str]
+    sources: list[Source]
     outputs: list[Artifact]
 
 
@@ -130,6 +132,17 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
     except ValueError:
         calls = []
     tools = [str(c.get("name") or c.get("tool") or "Tool") for c in calls if isinstance(c, dict)] if isinstance(calls, list) else []
+    sources = []
+    for call in calls if isinstance(calls, list) else []:
+        if isinstance(call, dict) and call.get("name") == "notes_read":
+            result = call.get("result")
+            if isinstance(result, dict) and result.get("success"):
+                try:
+                    source = Source.model_validate(result.get("source"))
+                except ValidationError:
+                    continue
+                if source not in sources:
+                    sources.append(source)
     outputs = select(AgentOutput.id, AgentOutput.title, AgentOutput.output_type).where(
         AgentOutput.agent_id == agent_id, AgentOutput.action_id == action.id
     )
@@ -137,6 +150,6 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
         id=action.id, agent_id=agent_id, name=action.agent_name or action.agent.name,
         status=action.status, created_at=action.created_at, execution_id=action.execution_id,
         execution_time_seconds=action.execution_time_seconds, prompt=action.prompt,
-        final_output=action.final_output, tools=tools, tool_calls_count=action.tool_calls_count,
+        final_output=action.final_output, tools=tools, sources=sources, tool_calls_count=action.tool_calls_count,
         outputs=db.execute(outputs).mappings().all(),
     )

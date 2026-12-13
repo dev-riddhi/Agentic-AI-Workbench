@@ -4,6 +4,7 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, FileText, Wrench } from "lucide-react";
 import { getRun, type RunDetail } from "@/lib/api/dashboard";
+import { NoteSources } from "@/components/note-sources";
 import { RunStatus } from "@/components/run-status";
 import { outputsApi } from "@/lib/api/outputs";
 import { useToast } from "@/context/toast-context";
@@ -34,6 +35,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
           {run.prompt && <div><h2 className="font-semibold mb-2">Request</h2><p className="whitespace-pre-wrap leading-6">{run.prompt}</p></div>}
           <div><h2 className="font-semibold mb-2">{run.status === "completed" ? "Result" : "Outcome"}</h2>
             <p className="whitespace-pre-wrap leading-6">{run.final_output || "No response recorded."}</p></div>
+          {!!run.sources?.length && <NoteSources sources={run.sources}/>}
           {run.status !== "completed" && <p className="wb-muted">Check the provider, model and tool settings before retrying. Review any files already created.</p>}
         </article>
         <aside className="space-y-4">

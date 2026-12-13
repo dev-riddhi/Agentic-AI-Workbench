@@ -10,6 +10,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 - [Workspace redesign](.documents/workspace-redesign.md) covers the dashboard, run history and browser checks.
 - [Frontend architecture](.documents/frontend.md) maps workspaces, client state and streams.
 - [Engineering review](.documents/review.md) records findings, verification and release criteria.
+- [Connections and local notes](.documents/connections.md) explains folder approval, per-agent permissions and line citations.
 - [Design and connector roadmap](.documents/roadmap.md) covers local notes, Gmail, other services and future features.
 
 ## Windows quickstart
@@ -53,7 +54,7 @@ From the repository root run the following checks. Other scripts in `backend/tes
 
 ```powershell
 Set-Location backend
-uv run python -m unittest test.test_access_and_schedule test.test_run_outcomes test.test_model_runtime_cli
+uv run python -m unittest test.test_connections test.test_access_and_schedule test.test_run_outcomes test.test_model_runtime_cli
 uv run python -m test.test_all_new_tools
 Set-Location ../frontend
 npx.cmd tsc --noEmit --incremental false

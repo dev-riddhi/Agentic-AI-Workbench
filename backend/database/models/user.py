@@ -44,6 +44,7 @@ class User(Base):
         nullable=False,
     )
 
+    connections = relationship("Connection", cascade="all, delete-orphan")
     agents = relationship(
         "Agent",
         back_populates="owner",

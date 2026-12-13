@@ -1402,7 +1402,10 @@ export default function AgentWorkspacePage({
         <div className="glass-card p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-3">
             <div>
-              <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Tool Permissions Matrix</h2>
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Tool permissions</h2>
+              <p className="wb-muted text-xs mt-1">Enabling any of these tools pauses local notes access.
+                {" "}<Link className="wb-link" href="/connections">Manage connections</Link>
+              </p>
               <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Grant or revoke deterministic execution capabilities for this agent.
               </p>
