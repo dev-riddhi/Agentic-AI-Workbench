@@ -1,8 +1,8 @@
 # What remains in Workbench
 
-14 December 2026 · [Roadmap](roadmap.md) · [Original review](review.md) · [Verification commands](../README.md#focused-verification)
+15 December 2026 · [Roadmap](roadmap.md) · [Original review](review.md) · [Verification commands](../README.md#focused-verification)
 
-**Recommended next PR — Phase 4, connectors.** Extend read-only integrations with explicit source selection, per-agent grants, revocation and source links.
+**Recommended next PR — Phase 5, automation and release.** Start with local drafts and review of exact proposed changes. Keep external writes disabled until the approval lifecycle and provider checks pass.
 
 The current target is one trusted workstation using non-sensitive test data. The original review describes an earlier revision. Use the status below for planning. Priorities reflect impact and dependencies, with separate requirements for wider deployment.
 
@@ -17,9 +17,10 @@ The current target is one trusted workstation using non-sensitive test data. The
 | [Chat turns](chat-turns.md) | Stable submission IDs, concurrent tab checks, partial replies and startup recovery | One active reply per conversation. A hard exit can lose text after the last checkpoint. Long conversations still rewrite JSON. |
 | [Output isolation](output-isolation.md) | Execution directories, file ownership checks, links to saved runs and deletion of individual results | Earlier overwritten bytes require a backup. Ambiguous older files need operator review. |
 | Workspace | [Responsive console](workspace-redesign.md), dashboard, run links, source previews and provider status | Older records without execution details remain marked unknown. |
-| Six read-only connectors | [Local notes](connections.md), [Gmail](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [Calendar](calendar.md) and [GitHub](github.md) with per-agent grants and [health checks](connector-health.md) | Scope varies by provider. Gmail covers label searches and selected threads. Live account verification remains separate. |
+| First six read-only connectors | [Local notes](connections.md), [Gmail](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [Calendar](calendar.md) and [GitHub](github.md) with per-agent grants and [health checks](connector-health.md) | Scope varies by provider. Gmail covers label searches and selected threads. Live account verification remains separate. |
 | Multiple sources | [Calendar and GitHub briefings](combined-briefing.md) with a [synthetic preview](briefing-preview.md) | This is the supported pair. Combining arbitrary accounts or sources needs explicit policy and coverage tests. |
 | [Phase 3 · Document retrieval](document-retrieval.md) | [Revision-checked uploads](document-search.md), [PDF citations](pdf-search.md), DOCX paragraphs and tables, indexed ranking, optional local semantic search and OCR | English OCR covers pages without a text layer. Semantic search needs a prepared local model. Evaluate against representative documents before deployment. |
+| [Phase 4 · Read-only connectors](work-connectors.md) | Slack, Jira Cloud, OneDrive, OneNote and Teams with source review, agent grants, checks and citations. Local-only mode pauses all hosted pickers. | Synthetic accounts only. Verify each provider with a dedicated test account before wider use. |
 | [Saved run details](run-history.md) | Provider, responding models, trigger and instruction fingerprint, plus output and history warnings | A database rollback cannot undo an existing file write. |
 | [Continuous integration](ci.md) | Windows and Linux backend checks, SQLite migrations, frontend build and a browser regression with synthetic data | Live provider checks, load tests, branch protection and deployment are separate. |
 
@@ -27,7 +28,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 | Priority | Work | How to demonstrate completion |
 | --- | --- | --- |
-| Phase 4 · Connectors | Add read-only Slack, Jira, OneDrive, OneNote and Teams and improve existing providers. | Use scoped consent, explicit selection, revocation, bounded reads, source links and dedicated test accounts. |
+| Phase 4 · Live verification | Run the [provider checklist](work-connectors.md#dedicated-account-checklist) with dedicated test tenants. | Record consent, expiry, access changes, citations and disconnect results without private data. |
 | Phase 5 · Automation and release | Add reviewed actions, drafts, calendar updates and versioned workflows. Complete integration checks, benchmarks, documentation and release review. | Test exact-payload approval, stale edits and uncertain outcomes. Run backup, recovery and load exercises. |
 
 ## Before use with private data or on a shared installation
@@ -42,6 +43,6 @@ Treat these as release requirements even if the product backlog changes order.
 ## Product options after the foundation
 
 1. **Retrieval evaluation.** Expand labeled questions across noisy scans, mixed layouts, languages and source changes. Measure citation quality with local agents. Consider a persistent index only if repeated parsing costs justify it.
-2. **More sources.** Start with read-only Slack channels or Jira projects for the briefing workflow. Consider OneNote, OneDrive, SharePoint, Teams and restricted SQL views based on demand. Require explicit selection, revocation, bounded reads and verifiable citations for each adapter.
+2. **More sources.** Evaluate Slack or Jira in a multi-source briefing. Consider SharePoint libraries and restricted SQL views based on demand. Require explicit selection, revocation, bounded reads and verifiable citations for each adapter.
 3. **Actions with review.** Start with a local Gmail reply draft. Before any remote draft, send, comment or calendar change, show the exact account, destination and payload. Bind approval to that version, expire it on edits and reconcile uncertain provider responses before retrying.
 4. **Reusable workflows.** Version agent templates and compare outcomes against fixtures. Expand approved source combinations individually. Consider background sync or extensions only after access and deletion tests cover the full lifecycle.
