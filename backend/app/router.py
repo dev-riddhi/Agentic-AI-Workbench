@@ -1,5 +1,7 @@
 from fastapi.routing import APIRouter
 
+from app.connectors.work_oauth import LABELS
+from app.features.connections.work_routes import work_router
 from app.features.agents.routes import router as agent_router
 from app.features.ai_model.routes import router as ai_model_router
 from app.features.connections.preview_routes import router as preview_router
@@ -28,6 +30,8 @@ router.include_router(calendar_router, tags=["calendar"])
 router.include_router(notion_router, tags=["notion"])
 router.include_router(drive_router, tags=["drive"])
 router.include_router(gmail_router, tags=["gmail"])
+for provider in LABELS:
+    router.include_router(work_router(provider), tags=[provider])
 router.include_router(connections_router, tags=["connections"])
 router.include_router(chat_router, tags=["chat"])
 router.include_router(search_router, tags=["documents"])

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app import network
 from app.connectors import calendar, consent, drive, github, gmail, local_notes as notes, notion, uploads
+from app.connectors import work_sources as work
 from app.connectors.accounts import ACCOUNTS
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
@@ -18,6 +19,10 @@ from database.models import Agent, AgentGrant, Connection
 BRIEFING = frozenset({calendar.PROVIDER, github.PROVIDER})
 
 TOOLS = {
+    **{action: (("Read a selected text passage. Begin at offset 0 and use the returned version with next_offset.", work.Page)
+                if provider in work.DOCUMENTS else
+                ("Read up to ten recent items from the approved source in the last seven days. No arguments.", work.Digest))
+       for provider, action in work.ACTION.items()},
     "documents_search": ("Search selected uploads. Use literal for phrases, ranked for keywords, semantic for related concepts if installed. Cite exact references and follow next_offset.", uploads.Search),
     "github_digest": ("List recent issue and pull request updates. Start at slot 1 and follow next_slot.", github.Digest),
     "github_read": ("Read a description using the exact slot, number and updated timestamp from github_digest.", github.Read),
@@ -111,6 +116,9 @@ def _snapshot(owner, agent, execution, connection, grant, started_at):
             ACCOUNTS[connection.provider].oauth.credentials(connection)
         if connection.provider == uploads.PROVIDER:
             allowed = {"documents_search"}
+        elif connection.provider in work.ACTION:
+            work.selection(connection.provider, grant.resources)
+            allowed = {work.ACTION[connection.provider]}
         elif connection.provider == github.PROVIDER:
             github.Selection.parse(grant.resources)
             allowed = {"github_digest", "github_read"}
@@ -176,7 +184,8 @@ def _recheck(db: Session, access: Access):
     # Access may have changed during a provider request.
     db.expire_all()
     current = _current(db, access)
-    if (not current or current[0].id != access.connection or current[0].provider != access.provider
+    if ((network.local_only() and access.provider in ACCOUNTS)
+            or not current or current[0].id != access.connection or current[0].provider != access.provider
             or current[1].version != access.version or get_is_testing(db)):
         raise consent.Unavailable("Connection access changed during the request.")
 
@@ -199,6 +208,11 @@ def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
                 result = uploads.search(files, request)
                 # Drop results if a file disappeared or changed while we searched.
                 uploads.verify(db, access.owner, grant.resources)
+            elif connection.provider in work.ACTION:
+                key = work.selection(connection.provider, grant.resources)
+                with work.valid_response():
+                    reader = work.Reader(db, connection, recheck=lambda: _recheck(db, access))
+                    result = reader.read(key, request, access.started_at)
             elif connection.provider == github.PROVIDER:
                 selection = github.Selection.parse(grant.resources)
                 result = github.Projects(db, connection).execute(
@@ -243,6 +257,9 @@ def audit(output: dict, access: Access | None) -> dict:
         result["limited"] = bool(output.get("limited"))
         if output.get("skipped_pages"):
             result["skipped_pages"] = output["skipped_pages"]
+    if "work_sources" in output:
+        result["work_sources"] = output["work_sources"]
+        result["limited"] = bool(output.get("limited"))
     if "github_sources" in output:
         result["github_sources"] = output["github_sources"]
     if "calendar_sources" in output:
