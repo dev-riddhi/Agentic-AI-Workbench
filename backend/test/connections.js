@@ -201,6 +201,20 @@ async page => {
         await revoke();
       }
     }
+  } else if (phase === "local") {
+    const marker = await page.evaluate(() => {
+      if (localStorage.getItem("refresh_token")) throw Error("Long-lived browser token exposed");
+      localStorage.setItem("access_token", "expired");
+      return localStorage.getItem("workbench_session");
+    });
+    await page.goto(origin + "/models");
+    await visible(page.getByText("Local only. Upload a complete GGUF file to install it."));
+    if (!marker || await page.evaluate(() => localStorage.getItem("workbench_session")) === marker) {
+      throw Error("Session did not rotate");
+    }
+    if (await button("Hugging Face Hub").isEnabled()) throw Error("Downloads enabled");
+    await page.getByRole("button", { name: /^Local only/ }).click();
+    await visible(page.getByText(/Web tools, hosted connectors and model downloads are disabled/));
   } else if (phase === "retry" || phase === "reauthorize") {
     await button("Check access").click();
     await visible(row.getByText(phase === "retry" ? /Wait a moment/ : /Authorization failed/));

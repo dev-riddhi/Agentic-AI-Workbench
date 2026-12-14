@@ -20,7 +20,7 @@ from app.features.chat import controller as chat
 from app.runtime.agent_runtime import agent_runtime
 from app.runtime.recovery import recover_on_startup
 from database.models.agent import ScheduleClaim
-from database.models import Agent, AgentAction, AgentGrant, AgentOutput, AgentTrigger, Connection, Conversation
+from database.models import AIModel, Agent, AgentAction, AgentGrant, AgentOutput, AgentTrigger, Connection, Conversation
 from main import app
 from test.test_access_and_schedule import WorkspaceFixture
 from test.test_calendar import FakeCalendar
@@ -80,6 +80,7 @@ class BrowserConnections(WorkspaceFixture):
         self.enterContext(patch.object(google_oauth, "request", google))
         self.enterContext(patch.object(notion_oauth, "request", self.notion))
         with self.sessions.begin() as db:
+            db.get(AIModel, self.model_id).status = "ready"
             agent_id, action_id = uuid4(), uuid4()
             self.run_path = f"/agents/{agent_id}/runs/{action_id}"
             db.add(Agent(id=agent_id, owner_id=self.owner, model_id=self.model_id, name="Release notes",
@@ -161,6 +162,10 @@ class BrowserConnections(WorkspaceFixture):
         with socket.socket() as free:
             free.bind(("127.0.0.1", 0))
             port = free.getsockname()[1]
+        from app.features.user.session import ORIGINS
+        console = f"http://127.0.0.1:{port}"
+        ORIGINS.append(console)
+        self.addCleanup(ORIGINS.remove, console)
         ui = subprocess.Popen(["node", "node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1",
                                "-p", str(port)], cwd=frontend)
         self.addCleanup(ui.wait, 10)
@@ -177,11 +182,13 @@ class BrowserConnections(WorkspaceFixture):
         script = Path(__file__).with_name("connections.js").read_text(encoding="utf-8")
         run("open", "about:blank", "--browser=chrome")
         self.addCleanup(run, "close")
-        for phase in ("permissions", "retry", "reauthorize", "unshared"):
+        for phase in ("permissions", "retry", "reauthorize", "unshared", "local"):
             code = script.replace("__PORT__", str(port)).replace("__PHASE__", phase).replace("__RUN__", self.run_path)
             code = code.replace("__SEARCH_RUN__", self.search_path).replace("__EXECUTION__", self.search_execution)
             code = code.replace("__API__", str(api.getsockname()[1])).replace("__PASSWORD__", self.password)
             (self.root / "check.js").write_text(code, encoding="utf-8")
+            if phase == "local":
+                self.enterContext(patch.dict(os.environ, WORKBENCH_NETWORK_MODE="local-only"))
             if phase == "unshared":
                 del self.notion.pages[PAGE]
 

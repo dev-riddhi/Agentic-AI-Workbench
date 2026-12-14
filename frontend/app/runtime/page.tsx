@@ -108,17 +108,15 @@ export default function RuntimePage() {
 
         if (active && ov.status === 'fulfilled' && ov.value) {
           setOverview(ov.value);
-          if (ov.value.model_runtime.model_name) {
-            const runningName = ov.value.model_runtime.model_name;
-            setSelectedRuntimeModel((prev) => prev || runningName);
-          }
         }
 
         if (active && models.status === 'fulfilled' && models.value) {
-          setAvailableModels(models.value);
-          if (models.value.length > 0) {
-            setSelectedRuntimeModel((prev) => prev || (models.value[0]?.name ?? ''));
-          }
+          const installed = models.value.filter(item => item.status === 'ready');
+          const running = ov.status === 'fulfilled' ? ov.value?.model_runtime.model_path : null;
+          setAvailableModels(installed);
+          setSelectedRuntimeModel(previous => installed.some(item => item.id === previous)
+            ? previous
+            : installed.find(item => item.file_path === running)?.id ?? installed[0]?.id ?? '');
         }
 
         // Initial logs
@@ -193,7 +191,7 @@ export default function RuntimePage() {
   };
 
   const handleStartRuntime = async () => {
-    const targetModel = selectedRuntimeModel || (availableModels.length > 0 ? availableModels[0].name : '');
+    const targetModel = selectedRuntimeModel;
     if (!targetModel) {
       toast.warning('No model available to launch. Upload or download a model first in Model Hub.', 'No Model');
       return;
@@ -213,7 +211,9 @@ export default function RuntimePage() {
         wait_ready: true,
       });
       refresh();
-      toast.success(`llama-server online on port ${status.port} running "${status.model_name}"`, 'Server Ready');
+      if (!status.ready) {
+        toast.info("The model is still loading. Check its status before starting a run.", "Loading model");
+      } else toast.success(`llama-server online on port ${status.port} running "${status.model_name}"`, 'Server Ready');
       fetchLogs();
     } catch (err: unknown) {
       const detail =
@@ -876,8 +876,8 @@ export default function RuntimePage() {
                     >
                       <option value="">-- Choose a local model --</option>
                       {availableModels.map((m) => (
-                        <option key={m.id} value={m.name}>
-                          {m.name} ({m.quantization || 'GGUF'} • {formatFileSize(m.size_bytes)})
+                        <option key={m.id} value={m.id}>
+                          {m.name} · {m.repo_id}/{m.filename} ({m.quantization || 'GGUF'} • {formatFileSize(m.size_bytes)})
                         </option>
                       ))}
                     </select>
@@ -1034,7 +1034,7 @@ export default function RuntimePage() {
                           <span>CLI INVOCATION PREVIEW</span>
                         </div>
                         <div className="p-2 rounded-lg bg-zinc-900 text-cyan-400 font-mono text-[11px] leading-relaxed break-all border border-zinc-800 select-all">
-                          llama-server -m {selectedRuntimeModel || '&lt;model.gguf&gt;'} --port {runtimePort || 8080} -c {runtimeCtxSize || 4096} -ngl {runtimeGpuLayers}
+                          llama-server -m {availableModels.find(model => model.id === selectedRuntimeModel)?.filename ?? '<model.gguf>'} --port {runtimePort || 8080} -c {runtimeCtxSize || 4096} -ngl {runtimeGpuLayers}
                           {runtimeNCpuMoe !== '' ? ` --n-cpu-moe ${runtimeNCpuMoe}` : ''}
                           {runtimeMmap ? ' --mmap' : ''}
                           {runtimeMlock ? ' --mlock' : ''}

@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useSyncExternalStore } from 'react';
 import { isAxiosError } from 'axios';
 import { User } from '@/lib/api/types';
+import { clearSession } from '@/lib/api/client';
 import { authApi } from '@/lib/api/auth';
 import { useRouter } from 'next/navigation';
 
@@ -23,7 +24,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(() =>
-    typeof window !== 'undefined' && !!localStorage.getItem('access_token')
+    typeof window !== 'undefined' && !!localStorage.getItem('workbench_session')
   );
   const [unreachable, setUnreachable] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -31,6 +32,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    if (localStorage.getItem('refresh_token')) clearSession();
     localStorage.removeItem('user_profile');
     localStorage.removeItem('workbench_system_notifications');
     const onSessionChange = (event: StorageEvent) => {
@@ -51,8 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!isAxiosError(error) || error.response?.status !== 401) {
             setUnreachable(true);
           } else {
-            localStorage.removeItem('access_token');
-            localStorage.removeItem('refresh_token');
+            clearSession();
             localStorage.removeItem('user_profile');
             setUser(null);
           }
@@ -69,10 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (email: string, password: string) => {
     setIsLoading(true);
     try {
-      const tokenData = await authApi.login(email, password);
-      localStorage.setItem('access_token', tokenData.access_token);
-      localStorage.setItem('refresh_token', tokenData.refresh_token);
-
+      await authApi.login(email, password);
       const currentUser = await authApi.getCurrentUser();
       setUser(currentUser);
       localStorage.setItem('workbench_account', currentUser.id);
@@ -85,19 +83,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     setIsLoading(true);
     try {
-      const refreshToken = localStorage.getItem('refresh_token');
-      if (refreshToken) {
-        await authApi.logout(refreshToken);
-      }
+      await authApi.logout();
     } catch {
       // Ignore network errors on logout
     } finally {
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
+      clearSession();
       localStorage.removeItem('user_profile');
       setUser(null);
       setIsLoading(false);
-      localStorage.removeItem('workbench_account');
       router.push('/auth/login');
     }
   };
@@ -108,9 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       <p role="alert">Could not verify your session. Check the API connection and try again.</p>
       <button className="wb-button wb-primary" onClick={() => window.location.reload()}>Try again</button>
       <button className="wb-button ml-2" onClick={() => {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("refresh_token");
-        localStorage.removeItem("workbench_account");
+        clearSession();
         window.location.replace("/auth/login");
       }}>Forget session on this device</button>
     </main>;
