@@ -7,7 +7,10 @@ import { searchDocuments, saveAccess, revokeAccess, renderExcerpt, type SearchRe
 import type { DocumentResponse } from "@/lib/api/types";
 import { AgentAccess, schedule } from "../connections/agent-access";
 
-type Props = { docs: DocumentResponse[]; close: () => void };
+import { usePage } from "@/components/paged-list";
+import { documentsApi } from "@/lib/api/documents";
+
+type Props = { close: () => void };
 
 function eligible(doc: DocumentResponse) {
   if (doc.status !== "stored" || doc.size_bytes === null) return false;
@@ -22,11 +25,12 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
-export function DocumentSearch({ docs, close }: Props) {
+export function DocumentSearch({ close }: Props) {
   const { toast, confirm } = useToast();
   const [catalog, setCatalog] = useState<Catalog | null>();
   const [revision, setRevision] = useState(0);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [files, setFiles] = useState<DocumentResponse[]>([]);
+  const selected = files.map(doc => doc.id);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [agentId, setAgentId] = useState("");
@@ -35,9 +39,9 @@ export function DocumentSearch({ docs, close }: Props) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
-  const choices = docs.filter(eligible);
-  const visible = choices.filter(doc => doc.name.toLowerCase().includes(filter.trim().toLowerCase()));
-  const names = new Map(docs.map(doc => [doc.id, doc.name]));
+  const { data, pager } = usePage<{ items: DocumentResponse[]; total: number }>("/documents/page", { search: filter });
+  const visible = data?.items.filter(eligible) ?? [];
+  const names = new Map([...(data?.items ?? []), ...files].map(doc => [doc.id, doc.name]));
   const grants = catalog?.grants.filter(g => g.provider === "uploads") ?? [];
   const agent = catalog?.agents.find(a => a.id === agentId);
   const grant = grants.find(g => g.agent_id === agentId);
@@ -58,11 +62,15 @@ export function DocumentSearch({ docs, close }: Props) {
     setOffset(0);
   }
 
-  function edit(item: Grant) {
+  async function edit(item: Grant) {
     const ids = item.resources.map(ref => ref.split("/")[0]);
-    const available = ids.filter(id => choices.some(doc => doc.id === id));
+    // Resolve the saved selection independently of the current page (at most eight files).
+    setBusy(true);
+    const rows = await Promise.allSettled(ids.map(id => documentsApi.getDocument(id)));
+    setBusy(false);
+    const available = rows.flatMap(row => row.status === "fulfilled" && eligible(row.value) ? [row.value] : []);
     setAgentId(item.agent_id);
-    setSelected(available);
+    setFiles(available);
     setFilter("");
     clearResults();
     if (ids.length !== available.length) setError("Some files are unavailable. Review your selection before replacing access.");
@@ -124,23 +132,28 @@ export function DocumentSearch({ docs, close }: Props) {
           <span className="text-xs wb-muted">{selected.length} of 8 selected</span>
         </div>
         <p className="wb-muted text-xs leading-5">UTF-8 .md and .txt up to 128 KiB. Text PDFs up to 4 MiB and 50 pages. PDF references use page and extracted line numbers.</p>
-        <input type="search" className="wb-input" aria-label="Filter sources" placeholder="Filter sources" value={filter}
+        <input type="search" maxLength={200} className="wb-input" aria-label="Filter sources" placeholder="Filter sources" value={filter}
           onChange={e => setFilter(e.target.value)}/>
         <div className="max-h-80 overflow-auto rounded-xl border border-[var(--line)]">
-          {!visible.length && <p className="wb-muted p-4">{choices.length ? "No matching files." : "Upload a Markdown, text or PDF file to begin."}</p>}
+          {data && !visible.length && <p className="wb-muted p-4">No eligible files on this page.</p>}
           {visible.map(doc => {
             const index = selected.indexOf(doc.id);
             return <label key={doc.id} className="flex items-center gap-3 cursor-pointer p-3 has-checked:bg-[var(--tint)] border-b last:border-0 border-[var(--line)]">
               <input className="accent-teal-700 size-4 shrink-0" type="checkbox" checked={index >= 0}
                 disabled={busy || (index < 0 && selected.length >= 8)}
-                onChange={() => { clearResults(); setSelected(index < 0 ? [...selected, doc.id] : selected.filter(id => id !== doc.id)); }}/>
+                onChange={() => { clearResults(); setFiles(index < 0 ? [...files, doc] : files.filter(file => file.id !== doc.id)); }}/>
               <span className="flex-1 min-w-0">{doc.name}<span className="block text-xs font-mono wb-muted">{doc.id.slice(0, 8)}</span></span>
               {index >= 0 && <strong className="text-[var(--accent)] text-xs">D{index + 1}</strong>}
             </label>;
           })}
         </div>
+        {pager}
+        {files.map((file, index) => <button key={file.id} className="block text-left text-xs wb-link" disabled={busy}
+          onClick={() => { clearResults(); setFiles(files.filter(doc => doc.id !== file.id)); }}>
+          Remove D{index + 1} · {file.name}
+        </button>)}
         {!!selected.length && <button className="wb-link text-xs" disabled={busy}
-          onClick={() => { setSelected([]); clearResults(); }}>Clear selection</button>}
+          onClick={() => { setFiles([]); clearResults(); }}>Clear selection</button>}
       </section>
       <div className="min-w-0 space-y-5">
         <section className="wb-panel p-5 space-y-4">
@@ -178,7 +191,7 @@ export function DocumentSearch({ docs, close }: Props) {
               canEdit={!catalog.testing && !a.has_tools} busy={busy} edit={() => edit(item)} revoke={() => changeAccess(a, true)}
               summary={item.resources.map(ref => {
                 const [id] = ref.split("/");
-                return names.has(id) ? names.get(id) + " (" + id.slice(0, 8) + ")" : "Unavailable file";
+                return names.has(id) ? names.get(id) + " (" + id.slice(0, 8) + ")" : "File " + id.slice(0, 8);
               }).join(" · ")}/>;
           })}
           {!catalog || catalog.testing ? <p role="status" className="wb-muted">{catalog === undefined ? "Checking permissions…" :

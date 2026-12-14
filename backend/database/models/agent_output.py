@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, Index, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
@@ -10,6 +10,7 @@ from .base import Base
 
 class AgentOutput(Base):
     __tablename__ = "agent_outputs"
+    __table_args__ = (Index("ix_output_page", "agent_id", "created_at", "id"),)
 
     id: Mapped[UUID] = mapped_column(
         Uuid,

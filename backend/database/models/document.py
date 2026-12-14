@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, String
+from sqlalchemy import DateTime, Index, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
@@ -13,6 +13,7 @@ from .base import Base
 
 class Document(Base):
     __tablename__ = "documents"
+    __table_args__ = (Index("ix_document_page", "owner_id", "created_at", "id"),)
 
     owner_id: Mapped[UUID | None] = mapped_column(Uuid, index=True)
 

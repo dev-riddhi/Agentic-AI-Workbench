@@ -17,7 +17,7 @@ def get_documents(
         .where(Document.owner_id == owner_id)
         .offset(skip)
         .limit(limit)
-        .order_by(Document.created_at.desc())
+        .order_by(Document.created_at.desc(), Document.id.desc())
     )
     return list(db.scalars(statement).all())
 

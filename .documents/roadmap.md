@@ -26,8 +26,8 @@ Apply policy at the API and worker boundary. Back local-only deployments with ne
 ### 1. Make status trustworthy
 
 - The workspace reports the configured provider and runtime health. [Run history](run-history.md) preserves the provider route, responding model changes, trigger and instruction revision. [Recovery](run-recovery.md) holds interrupted work for the owner to review. [Stream recovery](agent-streams.md) links disconnected clients to the saved result by execution ID.
-- In Documents, use `Stored`, `Extracting`, `Searchable` and `Failed` only as corresponding operations become real. Filename, measured size and upload time are visible. Next add linked agents and a preview. Explain whether a file can be read automatically.
-- The builder filters known tools by the server registry. Group by read, write and external action. Mark account requirements and unavailable tools. Show a preview of the next three occurrences with the explicit timezone. Concurrency and retries are disabled and marked as planned.
+- In Documents, use `Stored`, `Extracting`, `Searchable` and `Failed` only as corresponding operations become real. Filename, measured size and upload time are visible. Attachment and search grant links are available. Next add a file preview. Explain whether a file can be read automatically.
+- The builder filters known tools by the server registry. Group by read, write and external action. Mark account requirements and unavailable tools. The builder previews up to three occurrences in a selected time zone. Concurrency and retries are disabled and marked as planned.
 - Use the existing zinc surfaces and Geist typography. Reserve cyan for primary actions, emerald for confirmed success, amber for attention and red for destructive actions or failure. Give each state a text label and icon. Remove persistent animation from idle states.
 
 ### 2. Center the workflow on runs
@@ -142,4 +142,5 @@ sequenceDiagram
 18. [Agent streams](agent-streams.md) merged in [PR #18](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/18). The console checks saved outcomes after a disconnect, limits queued events and targets stops by execution ID.
 19. [Chat turns](chat-turns.md) merged in [PR #19](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/19). They use stable request IDs, protect active replies, preserve partial answers and reconcile conflicting tabs.
 20. [Output isolation](output-isolation.md) merged in [PR #20](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/20). It gives each execution its own directory, preserves compatible older links and connects deliverables to run history.
-21. [Core reliability](core-reliability.md) covers staged model imports, browser session rotation, bounded read waits and local-only operation. Next is Phase 2, scalability and console design. See [remaining work](remaining-work.md) for release priorities.
+21. [Core reliability](core-reliability.md) merged in [PR #21](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/21). It covers staged model imports, browser session rotation, bounded read waits and local-only operation.
+22. [Scalability and console design](scalability-redesign.md) adds indexed queries, paged history and file lists, live activity, run timelines, document links and schedule previews. Next is Phase 3, document retrieval. See [remaining work](remaining-work.md) for release priorities.

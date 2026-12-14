@@ -2,7 +2,7 @@
 
 [Agent execution](backend.md#agent-execution) · [Console](frontend.md) · [Scheduling](access-and-scheduling.md)
 
-Open a recent run in **Agents** or choose **View run** in an agent's history. Read **Execution details** beside the answer. The header describes the runtime now. The details panel describes the selected run, even after someone changes the agent or stops the model.
+Open [Runs](scalability-redesign.md), a recent run in **Agents** or a row in an agent’s **Action Traces** tab. Read **Execution details** beside the answer. The header describes the runtime now. The details panel describes the selected run, even after someone changes the agent or stops the model.
 
 ![Synthetic scheduled run with a saved answer, a missing output and the instruction fingerprint expanded](output/playwright/run-history.png)
 

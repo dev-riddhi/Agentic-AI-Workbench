@@ -95,9 +95,9 @@ export const agentsApi = {
     return response.data;
   },
 
-  getAgentActions: async (id: string, limit: number = 50): Promise<AgentActionRecord[]> => {
+  getAgentActions: async (id: string, limit: number = 50, action_id?: string): Promise<AgentActionRecord[]> => {
     const response = await apiClient.get<AgentActionRecord[]>(`/agents/${id}/actions`, {
-      params: { limit },
+      params: { limit, action_id },
     });
     return response.data;
   },

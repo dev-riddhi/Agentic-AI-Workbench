@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState } from "react";
+import { usePage } from "@/components/paged-list";
 import Link from "next/link";
 import {
   FolderDown,
@@ -61,8 +62,6 @@ function OutputOrigin({ output }: { output: AgentOutput }) {
 
 export default function OutputsPage() {
   const { toast, confirm } = useToast();
-  const [outputs, setOutputs] = useState<AgentOutput[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<OutputCategory>("all");
   const [selectedAgent, setSelectedAgent] = useState<string>("all");
@@ -77,81 +76,18 @@ export default function OutputsPage() {
   // Active download tracker
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let active = true;
-    outputsApi.getOutputs()
-      .then(data => { if (active) setOutputs(data); })
-      .catch(() => { if (active) toast.error("Could not load outputs."); })
-      .finally(() => { if (active) setIsLoading(false); });
-    return () => { active = false; };
-  }, [version, toast]);
-
-  // Compute unique agents that generated outputs
-  const agentList = useMemo(() => {
-    const names = new Set<string>();
-    outputs.forEach((o) => {
-      if (o.agent_name) names.add(o.agent_name);
-    });
-    return Array.from(names).sort();
-  }, [outputs]);
-
-  // Classification helper for category tabs
-  const getOutputCategory = (type: string): OutputCategory => {
-    const t = (type || "").toLowerCase();
-    if (t === "pdf") return "pdf";
-    if (["csv", "xlsx", "xls", "tsv"].includes(t)) return "data";
-    if (["json", "xml", "yaml", "yml"].includes(t)) return "json";
-    if (["markdown", "md", "txt"].includes(t)) return "markdown";
-    return "other";
+  const filters: Record<string, string> = { search, category: categoryFilter };
+  if (selectedAgent !== "all") filters.agent_id = selectedAgent;
+  const { data, pending: isLoading, failed, retry, pager } = usePage<{
+    total: number; total_bytes: number; counts: Record<OutputCategory, number>;
+    agents: { id: string; name: string }[]; items: AgentOutput[];
+  }>("/outputs/page", filters);
+  const outputs = data?.items ?? [];
+  const agentList = data?.agents ?? [];
+  const stats = {
+    total: data?.counts.all ?? 0, totalBytes: data?.total_bytes ?? 0,
+    pdfCount: data?.counts.pdf ?? 0, dataCount: data?.counts.data ?? 0, mdCount: data?.counts.markdown ?? 0,
   };
-
-  // Filtered outputs
-  const filteredOutputs = useMemo(() => {
-    return outputs.filter((o) => {
-      // Category filter
-      if (categoryFilter !== "all") {
-        const cat = getOutputCategory(o.output_type);
-        if (cat !== categoryFilter) return false;
-      }
-      // Agent filter
-      if (selectedAgent !== "all" && o.agent_name !== selectedAgent) {
-        return false;
-      }
-      // Search term
-      if (search.trim()) {
-        const q = search.toLowerCase().trim();
-        const matchesTitle = o.title.toLowerCase().includes(q);
-        const matchesAgent = (o.agent_name || "").toLowerCase().includes(q);
-        const matchesType = (o.output_type || "").toLowerCase().includes(q);
-        const matchesPreview = (o.content_preview || "").toLowerCase().includes(q);
-        if (!matchesTitle && !matchesAgent && !matchesType && !matchesPreview) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [outputs, categoryFilter, selectedAgent, search]);
-
-  // Statistics calculation
-  const stats = useMemo(() => {
-    const total = outputs.length;
-    let pdfCount = 0;
-    let dataCount = 0;
-    let mdCount = 0;
-    let totalBytes = 0;
-
-    outputs.forEach((o) => {
-      const cat = getOutputCategory(o.output_type);
-      if (cat === "pdf") pdfCount++;
-      else if (cat === "data") dataCount++;
-      else if (cat === "markdown") mdCount++;
-
-      if (o.file_size) totalBytes += o.file_size;
-    });
-
-    return { total, pdfCount, dataCount, mdCount, totalBytes };
-  }, [outputs]);
 
   // Human-readable file size formatter
   const formatFileSize = (bytes?: number | null): string => {
@@ -298,7 +234,7 @@ export default function OutputsPage() {
 
     try {
       await outputsApi.deleteOutput(output.id);
-      setOutputs((prev) => prev.filter((o) => o.id !== output.id));
+      retry();
       toast.success(`'${output.title}' was deleted successfully.`);
       if (previewOutput?.id === output.id) {
         setPreviewModalOpen(false);
@@ -325,9 +261,9 @@ export default function OutputsPage() {
         <h1 className="wb-title">Outputs</h1>
         <p className="text-sm wb-muted mt-1">Preview and download files created by your agents.</p>
       </div>
-      <section aria-label="Loaded outputs" className="wb-panel grid grid-cols-2 lg:grid-cols-4 gap-4 p-5">
+      <section aria-label="Matching outputs" className="wb-panel grid grid-cols-2 lg:grid-cols-4 gap-4 p-5">
         {[
-          ["Files loaded", stats.total], ["File size", formatFileSize(stats.totalBytes)],
+          ["Matching files", stats.total], ["File size", formatFileSize(stats.totalBytes)],
           ["PDF files", stats.pdfCount], ["Data files", stats.dataCount],
         ].map(([label, value]) => (
           <div key={label}>
@@ -344,11 +280,11 @@ export default function OutputsPage() {
           <div className="relative flex-1 min-w-[240px]">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" />
             <input
-              id="outputs-search-input"
+              id="outputs-search-input" aria-label="Search outputs"
               type="text"
               placeholder="Search by file name, agent, format, or content..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              maxLength={200} onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-9 pr-4 py-2 text-sm bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 focus:border-cyan-500 transition-all"
             />
             {search && (
@@ -361,27 +297,27 @@ export default function OutputsPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             {/* Agent Filter Dropdown */}
-            {agentList.length > 0 && (
-              <div className="relative flex items-center">
+              <div className="relative flex items-center min-w-0">
                 <Bot className="absolute left-3 w-3.5 h-3.5 text-zinc-400 pointer-events-none" />
                 <select
                   id="outputs-agent-filter"
                   value={selectedAgent}
                   onChange={(e) => setSelectedAgent(e.target.value)}
                   aria-label="Filter outputs by producing agent"
-                  className="pl-8 pr-7 py-2 text-xs font-medium bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-700 dark:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 appearance-none cursor-pointer"
+                  className="min-w-0 max-w-52 pl-8 pr-7 py-2 text-xs font-medium bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-700 dark:text-zinc-300 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 appearance-none cursor-pointer"
                 >
-                  <option value="all">All Agents ({outputs.length})</option>
-                  {agentList.map((name) => (
-                    <option key={name} value={name}>
+                  <option value="all">All Agents</option>
+                  {selectedAgent !== "all" && !agentList.some(a => a.id === selectedAgent) &&
+                    <option value={selectedAgent}>{isLoading ? "Loading…" : "No files for this agent"}</option>}
+                  {agentList.map(({ id, name }) => (
+                    <option key={id} value={id}>
                       {name}
                     </option>
                   ))}
                 </select>
               </div>
-            )}
 
             {/* View Mode Toggle */}
             <div className="flex items-center bg-zinc-100 dark:bg-zinc-900 rounded-xl p-0.5 border border-zinc-200 dark:border-zinc-800">
@@ -411,7 +347,7 @@ export default function OutputsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => { setIsLoading(true); setVersion(v => v + 1); }}
+              onClick={() => { retry(); }}
               disabled={isLoading}
               className="gap-1.5 h-9"
             >
@@ -425,18 +361,19 @@ export default function OutputsPage() {
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-zinc-100 dark:border-zinc-900">
           {(
             [
-              { id: "all", label: "All Outputs", count: outputs.length },
+              { id: "all", label: "All Outputs", count: stats.total },
               { id: "pdf", label: "PDF Documents", count: stats.pdfCount },
               { id: "data", label: "Data & Tables", count: stats.dataCount },
               { id: "markdown", label: "Markdown & Text", count: stats.mdCount },
-              { id: "json", label: "JSON & Configs", count: outputs.filter((o) => getOutputCategory(o.output_type) === "json").length },
+              { id: "json", label: "JSON & Configs", count: data?.counts.json ?? 0 },
+              { id: "other", label: "Other", count: data?.counts.other ?? 0 },
             ] as const
           ).map((cat) => {
             const active = categoryFilter === cat.id;
             return (
               <button
                 key={cat.id}
-                onClick={() => setCategoryFilter(cat.id)}
+                aria-pressed={active} onClick={() => setCategoryFilter(cat.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 border ${
                   active
                     ? "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/30 shadow-[0_0_12px_-2px_rgba(6,182,212,0.25)] font-semibold"
@@ -469,7 +406,7 @@ export default function OutputsPage() {
             <SkeletonTableRow />
           </div>
         </div>
-      ) : filteredOutputs.length === 0 ? (
+      ) : failed ? null : outputs.length === 0 ? (
         /* Empty State */
         <div className="bg-white dark:bg-[#0e0e11] border border-zinc-200/80 dark:border-zinc-800/80 rounded-2xl p-12 text-center shadow-sm">
           <div className="max-w-md mx-auto space-y-4">
@@ -528,7 +465,7 @@ export default function OutputsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-                {filteredOutputs.map((output) => {
+                {outputs.map((output) => {
                   const badgeInfo = getFileBadge(output.output_type);
                   const IconComponent = badgeInfo.icon;
                   const isDownloading = downloadingId === output.id;
@@ -640,7 +577,7 @@ export default function OutputsPage() {
       ) : (
         /* Grid / Card View */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredOutputs.map((output) => {
+          {outputs.map((output) => {
             const badgeInfo = getFileBadge(output.output_type);
             const IconComponent = badgeInfo.icon;
             const isDownloading = downloadingId === output.id;
@@ -734,6 +671,8 @@ export default function OutputsPage() {
           })}
         </div>
       )}
+
+      {pager}
 
       {/* Interactive Preview Modal */}
       <Modal

@@ -10,7 +10,10 @@ from .base import Base
 
 class AgentAction(Base):
     __tablename__ = "agent_actions"
-    __table_args__ = (Index("ix_action_review", "status", "reviewed_at", "agent_id"),)
+    __table_args__ = (
+        Index("ix_action_review", "status", "reviewed_at", "agent_id"),
+        Index("ix_action_history", "agent_id", "created_at", "id", "status", "execution_time_seconds", "tool_calls_count"),
+    )
 
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
