@@ -7,6 +7,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 ## Project guides
 
 - [Phase 1 · Core reliability](.documents/core-reliability.md) explains GGUF validation, browser sessions, cancellation and network modes. Set `WORKBENCH_NETWORK_MODE=local-only` before API startup to disable hosted requests. The default is `connected`.
+- [Phase 2 · Scalability and console design](.documents/scalability-redesign.md) covers Runs, source links, paginated searches, schedule previews and the 12,000-run benchmark.
 - [Continuous integration](.documents/ci.md) explains the pull request checks, local commands and failure recovery.
 - [Backend architecture and API](.documents/backend.md) covers inference paths, scheduler, registered tools, file storage and API groups.
 - [Output isolation](.documents/output-isolation.md) covers run-specific files, older links and deletion.
@@ -62,7 +63,7 @@ npm.cmd ci
 npm.cmd run dev -- -H 127.0.0.1 -p 3000
 ```
 
-Open [the console](http://127.0.0.1:3000) or [the API reference](http://127.0.0.1:8000/docs). In Model Hub, upload a complete, single-file GGUF. Sign in again after upgrading the console and API. Start it under Runtime, check readiness and try Model Chat. For a first agent, choose a manual trigger and minimal tools. Review action history and Outputs after it runs.
+Open [the console](http://127.0.0.1:3000) or [the API reference](http://127.0.0.1:8000/docs). In Model Hub, upload a complete, single-file GGUF. Sign in again after upgrading the console and API. Start it under Runtime, check readiness and try Model Chat. For a first agent, choose a manual trigger and minimal tools. Review Runs and Outputs after it runs.
 
 After setup, [devrun.ps1](devrun.ps1) and [run.ps1](run.ps1) start both services in development or production-build mode. Both default to loopback. Run one API process per database. Startup acquires a local lock and checks for interrupted runs before starting the scheduler.
 
