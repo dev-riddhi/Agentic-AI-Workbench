@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.router import router
+from app.features.chat.turns import recover_chat_turns
 from app.runtime.agent_runtime import agent_runtime
 from app.runtime.recovery import recover_on_startup, runtime_owner
 from database.database import init_db
@@ -18,6 +19,7 @@ async def lifespan(app: FastAPI):
     with runtime_owner():
         init_db()
         recover_on_startup()
+        recover_chat_turns()
         agent_runtime.startup()
         try:
             yield

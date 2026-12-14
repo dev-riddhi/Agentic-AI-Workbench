@@ -22,7 +22,7 @@ import {
   Search,
   Square,
 } from 'lucide-react';
-import { chatApi, ConversationResponse, ConversationSummary, ChatMessage } from '@/lib/api/chat';
+import { chatApi, ConversationResponse, ConversationSummary, SendMessagePayload } from '@/lib/api/chat';
 import { parseUTCDate } from '@/lib/utils/date';
 import { useRuntime } from '@/context/runtime-context';
 import { modelsApi } from '@/lib/api/models';
@@ -85,38 +85,88 @@ function ChatContent() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  const handleStopGenerating = useCallback(() => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
-    setIsSending(false);
+  const creating = useRef(false);
+  const loadVersion = useRef(0);
+  const [notice, setNotice] = useState('');
+  const [retry, setRetry] = useState<SendMessagePayload | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [pausedTurn, setPausedTurn] = useState<string | null>(null);
+  const waiting = currentConv?.active_turn_id;
+  const blocked = isLoadingList || isLoadingConv || isSending || !!waiting || !!retry;
+
+  const handleStopGenerating = () => {
+    setStopping(true);
+    abortControllerRef.current?.abort();
+  };
+
+  const applySnapshot = useCallback((conv: ConversationResponse) => {
+    setCurrentConv(conv);
+    setConversations(previous => previous.map(item => item.id !== conv.id ? item : {
+      ...item, title: conv.title, updated_at: conv.updated_at,
+      message_count: conv.messages.length, last_message: conv.messages.at(-1)?.content.slice(0, 80),
+    }));
   }, []);
 
   useEffect(() => {
-    return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
+    if (!waiting || waiting === pausedTurn || !activeConvId || isSending || isLoadingConv) return;
+    let failures = 0;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const conv = await chatApi.getConversation(activeConvId, controller.signal);
+        if (controller.signal.aborted) return;
+        failures = 0;
+        applySnapshot(conv);
+        if (!conv.active_turn_id) return;
+      } catch {
+        if (controller.signal.aborted) return;
+        if (++failures >= 3) {
+          setPausedTurn(waiting);
+          return;
+        }
       }
+      timer = setTimeout(poll, 2500);
+    };
+    timer = setTimeout(poll, 1000);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [waiting, pausedTurn, activeConvId, isSending, isLoadingConv, applySnapshot]);
+
+  useEffect(() => {
+    return () => {
+      loadVersion.current = -1;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
     };
   }, []);
 
   // Load single conversation
-  const loadConversation = useCallback(async (convId: string) => {
-    setActiveConvId(convId);
+  const loadConversation = useCallback(async (convId: string, unverified?: SendMessagePayload) => {
+    if (abortControllerRef.current || creating.current) return;
+    const version = ++loadVersion.current;
     setIsLoadingConv(true);
     try {
       const conv = await chatApi.getConversation(convId);
-      setCurrentConv(conv);
+      if (version !== loadVersion.current) return;
+      setActiveConvId(convId);
+      setPausedTurn(null);
+      const missing = unverified && !conv.messages.some(m => m.turn_id === unverified.turn_id);
+      setInputMessage(missing ? unverified.message : '');
+      setNotice(missing ? 'No matching message was saved. Review your draft before sending.' : '');
+      setRetry(null);
+      applySnapshot(conv);
       if (conv.model_id) {
         setSelectedModelId(conv.model_id);
       }
     } catch {
       toast.error('Failed to fetch conversation details', 'Error');
     } finally {
-      setIsLoadingConv(false);
+      if (version === loadVersion.current) setIsLoadingConv(false);
     }
-  }, [toast]);
+  }, [toast, applySnapshot]);
 
   // Auto-scroll to bottom of message list
   const scrollToBottom = (smooth = true) => {
@@ -174,7 +224,10 @@ function ChatContent() {
       return;
     }
 
-    if (isSending) return;
+    if (isSending || isLoadingConv || isLoadingList || creating.current || abortControllerRef.current) return;
+    creating.current = true;
+    const version = ++loadVersion.current;
+    setIsLoadingConv(true);
 
     const selectedModel = models.find((m) => m.id === selectedModelId);
     const modelName = selectedModel ? selectedModel.name : 'AI Model';
@@ -186,6 +239,9 @@ function ChatContent() {
         system_prompt: systemPrompt,
       });
 
+      if (version !== loadVersion.current) return;
+      setNotice('');
+      setRetry(null);
       setConversations((prev) => [
         {
           id: newConv.id,
@@ -200,15 +256,19 @@ function ChatContent() {
         ...prev,
       ]);
 
+      setInputMessage('');
       setCurrentConv(newConv);
       setActiveConvId(newConv.id);
 
       if (presetPrompt) {
-        triggerSend(newConv.id, presetPrompt);
+        void triggerSend(newConv, presetPrompt);
       }
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || 'Could not initialize chat session';
       toast.error(msg, 'Chat Creation Failed');
+    } finally {
+      creating.current = false;
+      if (version === loadVersion.current) setIsLoadingConv(false);
     }
   };
 
@@ -223,7 +283,7 @@ function ChatContent() {
       danger: true,
     });
 
-    if (!ok) return;
+    if (!ok || abortControllerRef.current || creating.current) return;
 
     try {
       await chatApi.deleteConversation(convId);
@@ -235,142 +295,88 @@ function ChatContent() {
         } else {
           setActiveConvId(null);
           setCurrentConv(null);
+          setRetry(null);
+          setNotice('');
         }
       }
       toast.success('Conversation thread deleted.', 'Deleted');
     } catch {
-      toast.error('Failed to delete conversation.', 'Error');
+      toast.error('Could not delete the chat. Check whether a reply is still in progress.');
     }
   };
 
-  // Core send message handler with real-time SSE streaming
-  const triggerSend = async (convId: string, messageText: string) => {
-    if (!messageText.trim() || isSending) return;
-
-    const trimmedText = messageText.trim();
-    const optimisticUserMessage: ChatMessage = {
-      role: 'user',
-      content: trimmedText,
-      timestamp: new Date().toISOString(),
+  const triggerSend = async (conv: ConversationResponse, text: string, original?: SendMessagePayload) => {
+    if (!text.trim() || abortControllerRef.current || conv.active_turn_id) return;
+    const payload = original ?? {
+      turn_id: crypto.randomUUID(), expected_revision: conv.revision,
+      message: text.trim(), system_prompt: systemPrompt, temperature, max_tokens: maxTokens,
     };
-
-    const optimisticAssistantMessage: ChatMessage = {
-      role: 'assistant',
-      content: '',
-      timestamp: new Date().toISOString(),
-    };
-
-    setCurrentConv((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        messages: [...prev.messages, optimisticUserMessage, optimisticAssistantMessage],
-      };
-    });
-
+    const turn = payload.turn_id;
+    const timestamp = new Date().toISOString();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    setRetry(null);
+    setNotice('');
     setInputMessage('');
     setIsSending(true);
-
-    const abortController = new AbortController();
-    abortControllerRef.current = abortController;
+    setCurrentConv({
+      ...conv, messages: [
+        ...conv.messages.filter(m => m.turn_id !== turn),
+        { role: 'user', content: payload.message, turn_id: turn, timestamp },
+        { role: 'assistant', content: '', turn_id: turn, timestamp, status: 'pending' },
+      ],
+    });
 
     try {
-      await chatApi.streamMessage({
-        conversationId: convId,
-        payload: {
-          message: trimmedText,
-          system_prompt: systemPrompt,
-          temperature,
-          max_tokens: maxTokens,
-        },
-        signal: abortController.signal,
-        onToken: (token: string) => {
-          setCurrentConv((prev) => {
-            if (!prev) return prev;
-            const msgs = [...prev.messages];
-            if (msgs.length === 0) return prev;
-            const lastIdx = msgs.length - 1;
-            const last = msgs[lastIdx];
-            if (last && last.role === 'assistant') {
-              msgs[lastIdx] = {
-                ...last,
-                content: (last.content || '') + token,
-              };
-            }
-            return {
-              ...prev,
-              messages: msgs,
-            };
-          });
-          scrollToBottom(true);
-        },
-        onComplete: (updatedConv: ConversationResponse) => {
-          setCurrentConv(updatedConv);
-          setConversations((prev) =>
-            prev.map((c) => {
-              if (c.id === convId) {
-                return {
-                  ...c,
-                  title: updatedConv.title,
-                  message_count: updatedConv.messages.length,
-                  last_message: trimmedText,
-                  updated_at: updatedConv.updated_at,
-                };
-              }
-              return c;
-            })
-          );
-        },
-        onError: (err: Error) => {
-          toast.error(err.message || 'Stream generation error', 'Generation Failed');
-          // If assistant message was never populated, prune the empty placeholder
-          setCurrentConv((prev) => {
-            if (!prev) return prev;
-            const msgs = prev.messages.filter(
-              (m, i) => !(i === prev.messages.length - 1 && m.role === 'assistant' && !m.content)
-            );
-            return { ...prev, messages: msgs };
+      const saved = await chatApi.streamMessage({
+        conversationId: conv.id, payload, signal: controller.signal,
+        onToken: token => {
+          if (controller.signal.aborted) return;
+          setCurrentConv(prev => prev?.id !== conv.id ? prev : {
+            ...prev, messages: prev.messages.map(m => m.role === 'assistant' && m.turn_id === turn
+              ? { ...m, content: m.content + token } : m),
           });
         },
       });
-    } catch (err: unknown) {
-      if (!abortController.signal.aborted) {
-        const detail =
-          (err as { message?: string })?.message ||
-          'Inference failed communicating with model server.';
-        toast.error(detail, 'Message Failed');
-        setCurrentConv((prev) => {
-          if (!prev) return prev;
-          const msgs = prev.messages.filter(
-            (m, i) => !(i === prev.messages.length - 1 && m.role === 'assistant' && !m.content)
-          );
-          return { ...prev, messages: msgs };
+      if (abortControllerRef.current === controller) applySnapshot(saved);
+    } catch (error) {
+      if (abortControllerRef.current !== controller) return;
+      try {
+        const saved = await chatApi.getConversation(conv.id);
+        if (abortControllerRef.current !== controller) return;
+        applySnapshot(saved);
+        if (!saved.messages.some(m => m.turn_id === turn)) {
+          setInputMessage(payload.message);
+          setNotice(controller.signal.aborted ? 'No saved reply found. Your draft is ready.'
+            : error instanceof Error ? error.message : 'Review the latest messages and your draft.');
+        }
+      } catch {
+        if (abortControllerRef.current !== controller) return;
+        setCurrentConv(prev => prev?.id !== conv.id ? prev : {
+          ...prev, messages: prev.messages.map(m => m.role === 'assistant' && m.turn_id === turn
+            ? { ...m, status: 'unconfirmed' } : m),
         });
+        setNotice('Could not verify this reply. Check history or retry the same request.');
+        setRetry(payload);
       }
     } finally {
-      setIsSending(false);
-      abortControllerRef.current = null;
-      setTimeout(() => {
-        textareaRef.current?.focus();
-      }, 50);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        setIsSending(false);
+        setStopping(false);
+        requestAnimationFrame(() => textareaRef.current?.focus());
+      }
     }
   };
 
   const handleSendMessage = () => {
-    if (!inputMessage.trim() || isSending) return;
-
-    const messageText = inputMessage.trim();
-    setInputMessage('');
-
-    if (!activeConvId) {
-      handleStartNewChat(messageText);
-    } else {
-      triggerSend(activeConvId, messageText);
-    }
+    if (blocked || !inputMessage.trim()) return;
+    if (currentConv) void triggerSend(currentConv, inputMessage);
+    else void handleStartNewChat(inputMessage);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSendMessage();
     }
@@ -422,7 +428,7 @@ function ChatContent() {
               <button
                 type="button"
                 onClick={() => handleStartNewChat()}
-                disabled={models.length === 0}
+                disabled={models.length === 0 || isSending || isLoadingList || isLoadingConv}
                 className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-semibold shadow-md shadow-cyan-500/10 flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-50"
               >
                 <Plus className="w-4 h-4" />
@@ -681,9 +687,9 @@ function ChatContent() {
                     key={idx}
                     type="button"
                     onClick={() => {
-                      if (isSending) return;
-                      if (activeConvId) {
-                        triggerSend(activeConvId, item.prompt);
+                      if (blocked) return;
+                      if (currentConv) {
+                        void triggerSend(currentConv, item.prompt);
                       } else {
                         handleStartNewChat(item.prompt);
                       }
@@ -708,7 +714,7 @@ function ChatContent() {
                 const isUser = msg.role === 'user';
                 return (
                   <div
-                    key={idx}
+                    key={msg.turn_id ? `${msg.turn_id}-${msg.role}` : idx}
                     className={`flex items-start gap-3 ${isUser ? 'flex-row-reverse' : 'flex-row'
                       }`}
                   >
@@ -735,7 +741,7 @@ function ChatContent() {
                         <span className="font-semibold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
                           {isUser ? 'You' : currentConv.model_name || 'AI Assistant'}
                         </span>
-                        {msg.latency_ms && (
+                        {msg.latency_ms != null && (
                           <span className="text-cyan-600 dark:text-cyan-400 flex items-center gap-0.5 font-mono text-[10px]">
                             <Zap className="w-2.5 h-2.5" />
                             {msg.latency_ms}ms
@@ -752,7 +758,7 @@ function ChatContent() {
                           <span className="text-zinc-500 dark:text-zinc-400 font-mono text-[11px] ml-1">Synthesizing response...</span>
                         </div>
                       ) : (
-                        <div className="whitespace-pre-wrap font-sans text-zinc-900 dark:text-zinc-100 selection:bg-cyan-500/30">
+                        <div className="whitespace-pre-wrap wrap-anywhere font-sans text-zinc-900 dark:text-zinc-100 selection:bg-cyan-500/30">
                           {msg.content}
                           {isSending && idx === currentConv.messages.length - 1 && (
                             <span className="inline-block w-1.5 h-3.5 bg-cyan-500 ml-1 animate-pulse align-middle" />
@@ -761,12 +767,12 @@ function ChatContent() {
                       )}
 
                       {/* Footer: timestamps & badges */}
-                      <div className="flex items-center justify-between pt-0.5 text-[9px] font-mono text-zinc-400 dark:text-zinc-500">
-                        {msg.interrupted ? (
-                          <span className="text-amber-500 dark:text-amber-400/80 font-medium">Stopped by user</span>
-                        ) : (
-                          <span />
-                        )}
+                      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pt-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                        <span className="text-amber-800 dark:text-amber-300 text-xs font-medium">
+                          {msg.status === 'failed' ? 'Reply failed' : msg.interrupted ? 'Interrupted reply'
+                            : msg.status === 'unconfirmed' ? 'Save unconfirmed'
+                            : msg.status === 'pending' && !isSending ? 'Reply in progress' : ''}
+                        </span>
                         {msg.timestamp && (
                           <span>
                             {parseUTCDate(msg.timestamp).toLocaleTimeString([], {
@@ -789,6 +795,17 @@ function ChatContent() {
         {/* BOTTOM INPUT DOCK (FIXED AT BOTTOM) */}
         <div className="p-3 md:p-4 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-t border-zinc-200/80 dark:border-zinc-800/80 shrink-0">
           <div className="max-w-3xl w-full mx-auto space-y-2">
+            {(notice || waiting) && <div role="status" className="flex flex-wrap items-center gap-2 text-sm wb-muted">
+              {notice && <span>{notice}</span>}
+              {waiting && (waiting === pausedTurn ? <>
+                <span>Chat updates paused after a connection error.</span>
+                <button className="wb-button" onClick={() => setPausedTurn(null)}>Check again</button>
+              </> : <span>Waiting for the current reply. This chat will refresh automatically.</span>)}
+              {retry && currentConv && <>
+                <button className="wb-button" onClick={() => loadConversation(currentConv.id, retry)}>Check history</button>
+                <button className="wb-button" onClick={() => triggerSend(currentConv, retry.message, retry)}>Retry same request</button>
+              </>}
+            </div>}
             <div className="relative rounded-2xl bg-white dark:bg-zinc-900/90 border border-zinc-300 dark:border-zinc-800 focus-within:border-cyan-500/50 focus-within:ring-1 focus-within:ring-cyan-500/20 transition-all p-3 shadow-xl">
               <textarea
                 ref={textareaRef}
@@ -800,7 +817,7 @@ function ChatContent() {
                     ? 'No models installed. Download a model from Model Hub first.'
                     : 'Message the AI model... (Enter to send, Shift+Enter for newline)'
                 }
-                disabled={models.length === 0 || isSending}
+                disabled={models.length === 0 || blocked}
                 rows={2}
                 className="w-full bg-transparent text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none resize-none disabled:opacity-50 font-sans leading-relaxed"
               />
@@ -816,17 +833,18 @@ function ChatContent() {
                     <button
                       type="button"
                       onClick={handleStopGenerating}
+                      disabled={stopping}
                       className="px-4 py-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-600 dark:text-red-300 border border-red-400/40 text-xs font-semibold shadow-md shadow-red-500/10 flex items-center gap-1.5 cursor-pointer transition-all animate-pulse"
                       title="Stop generating tokens"
                     >
                       <Square className="w-3 h-3 fill-red-500 dark:fill-red-400 text-red-500 dark:text-red-400" />
-                      <span>Stop</span>
+                      <span>{stopping ? 'Checking…' : 'Stop'}</span>
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={handleSendMessage}
-                      disabled={!inputMessage.trim() || models.length === 0}
+                      disabled={!inputMessage.trim() || models.length === 0 || blocked}
                       className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-semibold shadow-md shadow-cyan-500/20 flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Send className="w-3.5 h-3.5" />

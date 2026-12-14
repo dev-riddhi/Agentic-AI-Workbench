@@ -137,5 +137,6 @@ sequenceDiagram
 15. [Run history](run-history.md) merged in [PR #15](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/15). It records the provider, responding models, trigger and instruction fingerprint and distinguishes output warnings from unconfirmed history saves.
 16. [Continuous integration](ci.md) merged in [PR #16](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/16). It checks migrations, backend behavior, file tools, OpenAPI, frontend quality and a production browser session using synthetic fixtures.
 17. [Run recovery](run-recovery.md) merged in [PR #17](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/17). It reconciles manual and scheduled runs, requires owner review before resuming an affected agent and limits concurrent work to four agent runs.
-18. [Agent streams](agent-streams.md) bound queued updates, scope stop requests to one execution and reconnect to the saved result without replaying a task.
-19. Next, give chat turns stable IDs and make interrupted conversations recoverable. See [remaining work](remaining-work.md) for release priorities.
+18. [Agent streams](agent-streams.md) merged in [PR #18](https://github.com/dev-riddhi/Agentic-AI-Workbench/pull/18). The console checks saved outcomes after a disconnect, limits queued events and targets stops by execution ID.
+19. [Chat turns](chat-turns.md) use stable request IDs, protect active replies, preserve partial answers and reconcile conflicting tabs.
+20. Next, isolate file outputs by execution so runs can safely use the same filename. See [remaining work](remaining-work.md) for release priorities.

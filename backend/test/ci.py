@@ -7,6 +7,7 @@ def migrations():
         "test.test_access_and_schedule.MigrationTests",
         "test.test_run_history.HistoryMigration",
         "test.test_recovery.RecoveryMigration",
+        "test.test_chat_turns.ChatMigration",
     ])
 
 
@@ -17,6 +18,7 @@ def regression():
         "test.test_recovery.Recovery",
         "test.test_run_outcomes",
         "test.test_agent_stream",
+        "test.test_chat_turns.ChatTurns",
         "test.test_model_runtime_cli",
         "test.test_connections",
         "test.test_gmail",

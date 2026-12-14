@@ -3,16 +3,13 @@ from datetime import datetime, timezone
 import json
 import logging
 from pathlib import Path
-import time
-import urllib.error
-import urllib.request
 from typing import cast
 from uuid import UUID
 
 from fastapi import HTTPException, status
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam
-from sqlalchemy import desc, select
+from sqlalchemy import delete, desc, select
 from sqlalchemy.orm import Session
 
 from app.features.settings.model import get_is_testing
@@ -23,7 +20,7 @@ from app.features.chat.schemas import (
     SendMessageRequest,
 )
 from app.runtime.model_runtime import model_runtime
-from database.database import SessionLocal
+from app.features.chat import turns
 from database.models.ai_model import AIModel
 from database.models.conversation import Conversation
 
@@ -74,7 +71,10 @@ def _build_api_messages(messages: list[dict], system_prompt: str | None = None) 
         or "You are a helpful, knowledgeable, and concise local AI assistant."
     )
     api_messages.append({"role": "system", "content": sys_prompt})
+    incomplete = {m["turn_id"] for m in messages if m.get("turn_id") and m.get("interrupted")}
     for m in messages:
+        if m.get("interrupted") or m.get("turn_id") in incomplete:
+            continue
         api_messages.append({
             "role": m.get("role", "user"),
             "content": m.get("content", ""),
@@ -152,362 +152,115 @@ def create_conversation_controller(
     db.commit()
     db.refresh(conv)
 
-    return ConversationResponse(
-        id=conv.id,
-        user_id=conv.user_id,
-        model_id=conv.model_id,
-        model_name=model.name,
-        agent_id=conv.agent_id,
-        title=conv.title,
-        messages=conv.messages or [],
-        created_at=conv.created_at,
-        updated_at=conv.updated_at,
-    )
+    return turns.snapshot(conv)
 
 
-def get_conversation_controller(
-    db: Session,
-    user_id: UUID,
-    conversation_id: UUID,
-) -> ConversationResponse:
-    conv = db.get(Conversation, conversation_id)
-    if not conv or conv.user_id != user_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Conversation not found or access denied.",
-        )
-
-    return ConversationResponse(
-        id=conv.id,
-        user_id=conv.user_id,
-        model_id=conv.model_id,
-        model_name=conv.model.name if conv.model else None,
-        agent_id=conv.agent_id,
-        title=conv.title or "Conversation",
-        messages=conv.messages or [],
-        created_at=conv.created_at,
-        updated_at=conv.updated_at,
-    )
+def get_conversation_controller(db: Session, user_id: UUID, conversation_id: UUID) -> ConversationResponse:
+    return turns.snapshot(turns.owned(db, user_id, conversation_id))
 
 
-def delete_conversation_controller(
-    db: Session,
-    user_id: UUID,
-    conversation_id: UUID,
-) -> dict:
-    conv = db.get(Conversation, conversation_id)
-    if not conv or conv.user_id != user_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Conversation not found or access denied.",
-        )
-
-    db.delete(conv)
+def delete_conversation_controller(db: Session, user_id: UUID, conversation_id: UUID) -> dict:
+    result = db.execute(delete(Conversation).where(
+        Conversation.id == conversation_id, Conversation.user_id == user_id,
+        Conversation.active_turn_id.is_(None),
+    ))
+    if not result.rowcount:
+        turns.owned(db, user_id, conversation_id)
+        raise HTTPException(409, "Wait for the current reply to finish before deleting this conversation.")
     db.commit()
     return {"success": True, "id": str(conversation_id)}
 
 
-def send_message_controller(
-    db: Session,
-    user_id: UUID,
-    conversation_id: UUID,
-    req: SendMessageRequest,
-    is_admin: bool = False,
-) -> ConversationResponse:
-    conv = db.get(Conversation, conversation_id)
-    if not conv or conv.user_id != user_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Conversation not found or access denied.",
-        )
-
-    if not conv.model_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This conversation is not linked to an AI Model.",
-        )
-
-    model = db.get(AIModel, conv.model_id)
-    if not model:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="The configured AI Model is no longer available.",
-        )
-
-    is_testing = get_is_testing(db)
-    _ensure_model_running(model, is_testing=is_testing, is_admin=is_admin)
-
-    user_text = req.message.strip()
-    now_iso = datetime.now(timezone.utc).isoformat()
-    current_messages = list(conv.messages or [])
-
-    # Record user turn if not already recorded as the latest pending turn
-    if not (current_messages and current_messages[-1].get("role") == "user" and current_messages[-1].get("content") == user_text):
-        current_messages.append({
-            "role": "user",
-            "content": user_text,
-            "timestamp": now_iso,
-        })
-        conv.messages = current_messages
-        conv.updated_at = datetime.now(timezone.utc)
-        db.commit()
+def prepare(db: Session, user_id: UUID, conversation_id: UUID, req: SendMessageRequest,
+            is_admin: bool) -> turns.Turn | ConversationResponse:
+    row = turns.owned(db, user_id, conversation_id)
+    previous = turns.existing(row, req)
+    if previous:
+        return previous
+    if not row.model:
+        raise HTTPException(400, "This conversation has no available model.")
+    testing = get_is_testing(db)
+    _ensure_model_running(row.model, is_testing=testing, is_admin=is_admin)
+    return turns.claim(db, row, req, testing)
 
 
-    start_t = time.time()
-    if is_testing:
+def generate(turn: turns.Turn, *, stream: bool) -> Generator[str, None, None]:
+    req = turn.req
+    options = dict(temperature=req.temperature, max_tokens=req.max_tokens)
+    if turn.testing:
+        # Keep the existing hosted-provider boundary. Earlier local messages stay local.
         from app.llm import gemini
-        try:
-            assistant_content = gemini.chat(
-                prompt=user_text,
-                system_prompt=req.system_prompt,
-                temperature=req.temperature,
-                max_tokens=req.max_tokens,
-            )
-            elapsed_ms = round((time.time() - start_t) * 1000, 2)
-            current_messages.append({
-                "role": "assistant",
-                "content": assistant_content,
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "latency_ms": elapsed_ms,
-            })
-        except Exception as exc:
-            logger.error("Error in Gemini chat completion: %s", exc)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Gemini model inference failed: {exc}",
-            )
+        if stream:
+            yield from gemini.stream_chat(prompt=req.message, system_prompt=req.system_prompt, **options)
+        else:
+            yield gemini.chat(prompt=req.message, system_prompt=req.system_prompt, **options)
+        return
+
+    messages = _build_api_messages(turn.messages[:-1], req.system_prompt)
+    base = f"http://{model_runtime.host}:{model_runtime.port}/v1"
+    with OpenAI(base_url=base, api_key="llama-cpp", timeout=120 if stream else 60, max_retries=0) as client:
+        response = client.chat.completions.create(
+            model=turn.model_name, messages=cast(list[ChatCompletionMessageParam], messages),
+            stream=stream, **options,
+        )
+        if not stream:
+            message = response.choices[0].message
+            yield message.content or getattr(message, "reasoning_content", None) or ""
+            return
+        for chunk in response:
+            if chunk.choices:
+                delta = chunk.choices[0].delta
+                yield delta.content or getattr(delta, "reasoning_content", None) or ""
+
+
+def interrupt(turn: turns.Turn):
+    if turn.finished:
+        return
+    try:
+        turn.save("interrupted" if turn.messages[-1]["content"] else "failed")
+    except Exception:
+        logger.error("Chat turn %s needs startup recovery", turn.req.turn_id)
+
+
+def send_message_controller(db: Session, user_id: UUID, conversation_id: UUID, req: SendMessageRequest,
+                            is_admin: bool = False) -> ConversationResponse:
+    turn = prepare(db, user_id, conversation_id, req, is_admin)
+    if isinstance(turn, ConversationResponse):
+        return turn
+    try:
+        answer = "".join(generate(turn, stream=False))
+        if not answer.strip():
+            raise ValueError("Empty model reply")
+        turn.messages[-1]["content"] = answer
+        turn.save("completed")
+        return turn.result()
+    except Exception as exc:
+        interrupt(turn)
+        raise HTTPException(502, "Could not confirm a complete reply. Check conversation history.") from exc
+
+
+def frame(**event) -> str:
+    return f"data: {json.dumps(event)}\n\n"
+
+
+def stream_message_controller(turn: turns.Turn | ConversationResponse, turn_id: UUID) -> Generator[str, None, None]:
+    key = str(turn_id)
+    if isinstance(turn, ConversationResponse):
+        yield frame(turn_id=key, done=True, conversation=turn.model_dump(mode="json"), replayed=True)
     else:
-        # Prepare payload for llama-server OpenAI API
-        api_messages = _build_api_messages(current_messages, req.system_prompt)
-        endpoint = f"http://{model_runtime.host}:{model_runtime.port}/v1/chat/completions"
-        payload = {
-            "messages": api_messages,
-            "max_tokens": req.max_tokens,
-            "temperature": req.temperature,
-        }
-
         try:
-            data_bytes = json.dumps(payload).encode("utf-8")
-            http_req = urllib.request.Request(
-                endpoint,
-                data=data_bytes,
-                headers={"Content-Type": "application/json", "User-Agent": "Agentic-Workbench"},
-                method="POST",
-            )
-            with urllib.request.urlopen(http_req, timeout=60.0) as resp:
-                elapsed_ms = round((time.time() - start_t) * 1000, 2)
-                res_json = json.loads(resp.read().decode("utf-8"))
-                assistant_content = ""
-                if "choices" in res_json and len(res_json["choices"]) > 0:
-                    choice = res_json["choices"][0]
-                    assistant_content = choice.get("message", {}).get("content", "")
-                    if not assistant_content and choice.get("message", {}).get("reasoning_content"):
-                        assistant_content = choice.get("message", {}).get("reasoning_content", "")
-
-                # Record assistant turn
-                current_messages.append({
-                    "role": "assistant",
-                    "content": assistant_content,
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                    "latency_ms": elapsed_ms,
-                })
-        except urllib.error.URLError as exc:
-            logger.error("Failed to query llama-server at %s: %s", endpoint, exc)
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Inference error communicating with llama-server: {exc}",
-            )
-        except Exception as exc:
-            logger.error("Unexpected error in chat completion: %s", exc)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Model inference failed: {exc}",
-            )
-
-    # Auto-title conversation if default
-    if conv.title and (conv.title.startswith("Chat with ") or conv.title == "New Conversation"):
-        snippet = user_text[:35].replace("\n", " ").strip()
-        if len(user_text) > 35:
-            snippet += "..."
-        conv.title = snippet
-
-    conv.messages = current_messages
-    conv.updated_at = datetime.now(timezone.utc)
-    db.commit()
-    db.refresh(conv)
-
-    return ConversationResponse(
-        id=conv.id,
-        user_id=conv.user_id,
-        model_id=conv.model_id,
-        model_name=model.name,
-        agent_id=conv.agent_id,
-        title=conv.title,
-        messages=conv.messages or [],
-        created_at=conv.created_at,
-        updated_at=conv.updated_at,
-    )
-
-
-def stream_message_controller(
-    user_id: UUID,
-    conversation_id: UUID,
-    req: SendMessageRequest,
-    is_admin: bool = False,
-) -> Generator[str, None, None]:
-    """Streams chat tokens using Server-Sent Events (SSE).
-    
-    1. Validates user access and model runtime readiness.
-    2. Persists the user turn to SQLite.
-    3. Returns a generator yielding token chunks (`data: {"token": "..."}\\n\\n`).
-    4. Upon completion or client abort, persists the accumulated assistant response.
-    """
-    with SessionLocal() as db:
-        conv = db.get(Conversation, conversation_id)
-        if not conv or conv.user_id != user_id:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Conversation not found or access denied.",
-            )
-
-        if not conv.model_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This conversation is not linked to an AI Model.",
-            )
-
-        model = db.get(AIModel, conv.model_id)
-        if not model:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="The configured AI Model is no longer available.",
-            )
-
-        is_testing = get_is_testing(db)
-        _ensure_model_running(model, is_testing=is_testing, is_admin=is_admin)
-
-        user_text = req.message.strip()
-        now_iso = datetime.now(timezone.utc).isoformat()
-        current_messages = list(conv.messages or [])
-
-        # Record user turn if not already recorded as the latest pending turn
-        if not (current_messages and current_messages[-1].get("role") == "user" and current_messages[-1].get("content") == user_text):
-            current_messages.append({
-                "role": "user",
-                "content": user_text,
-                "timestamp": now_iso,
-            })
-            conv.messages = current_messages
-            conv.updated_at = datetime.now(timezone.utc)
-            db.commit()
-
-        # Capture variables for stream closure
-        model_name = model.name
-        api_messages = _build_api_messages(current_messages, req.system_prompt)
-        max_tokens = req.max_tokens
-        temperature = req.temperature
-        base_url = f"http://{model_runtime.host}:{model_runtime.port}/v1"
-
-    def event_generator() -> Generator[str, None, None]:
-        accumulated_text = ""
-        saved = False
-        start_t = time.time()
-
-        try:
-            if is_testing:
-                from app.llm import gemini
-                for token in gemini.stream_chat(
-                    prompt=user_text,
-                    system_prompt=req.system_prompt,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                ):
-                    if token:
-                        accumulated_text += token
-                        yield f"data: {json.dumps({'token': token})}\n\n"
-            else:
-                client = OpenAI(base_url=base_url, api_key="llama-cpp", timeout=120.0)
-                stream = client.chat.completions.create(
-                    model=model_name,
-                    messages=cast(list[ChatCompletionMessageParam], api_messages),
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    stream=True,
-                )
-                for chunk in stream:
-                    if not chunk.choices or len(chunk.choices) == 0:
-                        continue
-                    delta = chunk.choices[0].delta
-                    token = delta.content or getattr(delta, "reasoning_content", None) or ""
-                    if token:
-                        accumulated_text += token
-                        yield f"data: {json.dumps({'token': token})}\n\n"
-
-            # Stream finished naturally
-            elapsed_ms = round((time.time() - start_t) * 1000, 2)
-            with SessionLocal() as db:
-                c = db.get(Conversation, conversation_id)
-                if c:
-                    msgs = list(c.messages or [])
-                    msgs.append({
-                        "role": "assistant",
-                        "content": accumulated_text,
-                        "timestamp": datetime.now(timezone.utc).isoformat(),
-                        "latency_ms": elapsed_ms,
-                    })
-                    c.messages = msgs
-                    c.updated_at = datetime.now(timezone.utc)
-                    if c.title and (c.title.startswith("Chat with ") or c.title == "New Conversation"):
-                        snippet = user_text[:35].replace("\n", " ").strip()
-                        if len(user_text) > 35:
-                            snippet += "..."
-                        c.title = snippet
-                    db.commit()
-                    db.refresh(c)
-                    saved = True
-
-                    summary_payload = {
-                        "done": True,
-                        "conversation": {
-                            "id": str(c.id),
-                            "user_id": str(c.user_id),
-                            "model_id": str(c.model_id) if c.model_id else None,
-                            "model_name": model_name,
-                            "agent_id": str(c.agent_id) if c.agent_id else None,
-                            "title": c.title,
-                            "messages": c.messages or [],
-                            "created_at": c.created_at.isoformat() if c.created_at else None,
-                            "updated_at": c.updated_at.isoformat() if c.updated_at else None,
-                        },
-                    }
-                    yield f"data: {json.dumps(summary_payload)}\n\n"
-                    yield "data: [DONE]\n\n"
-
-        except GeneratorExit:
-            logger.info("Client aborted chat stream early.")
-            if not saved and accumulated_text:
-                elapsed_ms = round((time.time() - start_t) * 1000, 2)
-                try:
-                    with SessionLocal() as db:
-                        c = db.get(Conversation, conversation_id)
-                        if c:
-                            msgs = list(c.messages or [])
-                            msgs.append({
-                                "role": "assistant",
-                                "content": accumulated_text,
-                                "timestamp": datetime.now(timezone.utc).isoformat(),
-                                "latency_ms": elapsed_ms,
-                                "interrupted": True,
-                            })
-                            c.messages = msgs
-                            c.updated_at = datetime.now(timezone.utc)
-                            db.commit()
-                except Exception as db_exc:
-                    logger.error("Failed to save partial message on stream abort: %s", db_exc)
-            raise
-        except Exception as exc:
-            logger.error("Error during streaming inference: %s", exc)
-            yield f"data: {json.dumps({'error': str(exc)})}\n\n"
-            yield "data: [DONE]\n\n"
-
-    return event_generator()
+            yield frame(turn_id=key, started=True)
+            for token in generate(turn, stream=True):
+                if token:
+                    turn.append(token)
+                    yield frame(turn_id=key, token=token)
+            if not turn.messages[-1]["content"].strip():
+                raise ValueError("Empty model reply")
+            turn.save("completed")
+            yield frame(turn_id=key, done=True, conversation=turn.result().model_dump(mode="json"))
+        except Exception:
+            interrupt(turn)
+            yield frame(turn_id=key, error="Reply interrupted. Check conversation history.")
+        finally:
+            interrupt(turn)
+    yield "data: [DONE]\n\n"
