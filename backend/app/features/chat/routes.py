@@ -1,10 +1,11 @@
+from asyncio import to_thread
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.features.chat import controller
+from app.features.chat import controller, turns
 from app.features.chat.schemas import (
     ChatCreateRequest,
     ConversationResponse,
@@ -47,9 +48,11 @@ def create_conversation(
 @router.get("/{conversation_id}", response_model=ConversationResponse, status_code=status.HTTP_200_OK)
 def get_conversation(
     conversation_id: UUID,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    response.headers['Cache-Control'] = 'no-store'
     return controller.get_conversation_controller(
         db=db,
         user_id=current_user.id,
@@ -86,24 +89,32 @@ def send_chat_message(
     )
 
 
+class ChatStreamResponse(StreamingResponse):
+    """Finalize on disconnect even when the ASGI server stops consuming the iterator."""
+
+    def __init__(self, turn: turns.Turn | ConversationResponse, turn_id: UUID):
+        self.turn = turn
+        self.events = controller.stream_message_controller(turn, turn_id)
+        super().__init__(self.events, media_type="text/event-stream",
+                         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            if isinstance(self.turn, turns.Turn) and not self.turn.finished:
+                # Closing an unstarted generator skips its finally block.
+                await to_thread(self.events.close)
+                await to_thread(controller.interrupt, self.turn)
+
+
 @router.post("/{conversation_id}/stream")
 def stream_chat_message(
     conversation_id: UUID,
     req: SendMessageRequest,
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    event_gen = controller.stream_message_controller(
-        user_id=current_user.id,
-        conversation_id=conversation_id,
-        req=req,
-        is_admin=current_user.is_admin,
-    )
-    return StreamingResponse(
-        event_gen,
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
+    turn = controller.prepare(db, current_user.id, conversation_id, req, current_user.is_admin)
+    db.close()
+    return ChatStreamResponse(turn, req.turn_id)

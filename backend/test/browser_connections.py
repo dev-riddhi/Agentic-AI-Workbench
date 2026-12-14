@@ -16,10 +16,11 @@ from cryptography.fernet import Fernet
 import uvicorn
 
 from app.connectors import consent, github_oauth, google_oauth, notion_oauth
+from app.features.chat import controller as chat
 from app.runtime.agent_runtime import agent_runtime
 from app.runtime.recovery import recover_on_startup
 from database.models.agent import ScheduleClaim
-from database.models import Agent, AgentAction, AgentGrant, AgentTrigger, Connection
+from database.models import Agent, AgentAction, AgentGrant, AgentTrigger, Connection, Conversation
 from main import app
 from test.test_access_and_schedule import WorkspaceFixture
 from test.test_calendar import FakeCalendar
@@ -36,6 +37,16 @@ class BrowserConnections(WorkspaceFixture):
         super().setUp()
         self.login("owner")
         self.enterContext(local_model())
+
+        def reply(turn, *, stream):
+            if turn.req.message == "Partial reply":
+                yield "The first draft"
+                raise RuntimeError("Simulated interruption")
+            yield "Answer to " + turn.req.message
+
+        self.enterContext(patch.object(chat, "_ensure_model_running"))
+        generation = self.enterContext(patch.object(chat, "generate", side_effect=reply))
+        self.chat_generation = generation
         guide = self.client.post("documents/", files={"file": ("Launch plan.md",
             b"# Project Atlas\nThe launch window opens Friday at 09:30.\nConfirm launch readiness with Design.")})
         guide.raise_for_status()
@@ -182,3 +193,7 @@ class BrowserConnections(WorkspaceFixture):
         with self.sessions() as db:
             self.assertEqual(db.query(AgentGrant).count(), 0)
             self.assertEqual(db.query(AgentAction).filter_by(status="cancelled").count(), 1)
+            messages = db.query(Conversation).one().messages
+            self.assertEqual([m["content"] for m in messages if m["role"] == "user"],
+                             ["First question", "Next question", "My draft", "Partial reply", "Recover me"])
+            self.assertEqual(self.chat_generation.call_count, 5)

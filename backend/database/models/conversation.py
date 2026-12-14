@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Uuid
 
@@ -43,6 +43,9 @@ class Conversation(Base):
         String(255),
         nullable=True,
     )
+
+    revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    active_turn_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True, index=True)
 
     messages: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON,

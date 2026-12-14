@@ -277,6 +277,65 @@ async page => {
     }
     await savedRun.click();
     await page.waitForURL(origin + "__SEARCH_RUN__");
+
+    const input = tab => tab.getByPlaceholder(/Message the AI model/);
+    const submit = async (tab, text) => {
+      await input(tab).fill(text);
+      await input(tab).press("Enter");
+    };
+    await page.goto(origin + "/chat");
+    await submit(page, "First question");
+    await visible(page.getByText("Answer to First question", { exact: true }));
+    const second = await page.context().newPage();
+    second.setDefaultTimeout(8000);
+    try {
+      await second.route("**/*", route => {
+        const url = new URL(route.request().url());
+        if (url.origin === origin) return route.continue();
+        if (["http://localhost:8000", "http://127.0.0.1:8000"].includes(url.origin)) {
+          return route.continue({ url: "http://127.0.0.1:__API__" + url.pathname + url.search });
+        }
+        return route.abort();
+      });
+      await second.goto(origin + "/chat");
+      await visible(second.getByText("Answer to First question", { exact: true }));
+      await submit(second, "Next question");
+      await visible(second.getByText("Answer to Next question", { exact: true }));
+      await submit(page, "My draft");
+      await visible(page.getByText(/This conversation has changed/));
+      if (await input(page).inputValue() !== "My draft") throw Error("Stale tab lost its draft");
+      await input(page).press("Enter");
+      await visible(page.getByText("Answer to My draft", { exact: true }));
+    } finally {
+      await second.close();
+    }
+    await submit(page, "Partial reply");
+    await visible(page.getByText("Interrupted reply", { exact: true }));
+    await page.reload();
+    await visible(page.getByText("The first draft", { exact: true }));
+    await visible(page.getByText("Interrupted reply", { exact: true }));
+
+    // Commit the request but lose the response and first reconciliation read.
+    let originalId;
+    await page.route("**/chat/*/stream", async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const id = request.postDataJSON().turn_id;
+      if (originalId) {
+        if (originalId !== id) throw Error("Retry changed the turn ID");
+        return route.fallback();
+      }
+      originalId = id;
+      const result = await route.fetch({ url: "http://127.0.0.1:__API__" + url.pathname });
+      if (!result.ok()) throw Error("Failed to save fixture chat");
+      await page.route("**/chat/*", denied => denied.abort(), { times: 1 });
+      await route.abort();
+    });
+    await submit(page, "Recover me");
+    await button("Retry same request").click();
+    await visible(page.getByText("Answer to Recover me", { exact: true }));
+    if (await page.getByText("Recover me", { exact: true }).count() !== 1) throw Error("Duplicate submission");
+    await page.unroute("**/chat/*/stream");
   }
   return "passed " + phase;
 }

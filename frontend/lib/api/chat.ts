@@ -6,6 +6,8 @@ export interface ChatMessage {
   timestamp?: string;
   latency_ms?: number;
   interrupted?: boolean;
+  turn_id?: string;
+  status?: 'pending' | 'completed' | 'interrupted' | 'failed' | 'unconfirmed';
 }
 
 export interface ConversationResponse {
@@ -16,6 +18,8 @@ export interface ConversationResponse {
   agent_id?: string | null;
   title: string | null;
   messages: ChatMessage[];
+  revision: number;
+  active_turn_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -39,6 +43,8 @@ export interface ChatCreatePayload {
 }
 
 export interface SendMessagePayload {
+  turn_id: string;
+  expected_revision: number;
   message: string;
   system_prompt?: string;
   temperature?: number;
@@ -49,8 +55,6 @@ export interface StreamMessageOptions {
   conversationId: string;
   payload: SendMessagePayload;
   onToken: (token: string) => void;
-  onComplete?: (conversation: ConversationResponse) => void;
-  onError?: (error: Error) => void;
   signal?: AbortSignal;
 }
 
@@ -67,8 +71,8 @@ export const chatApi = {
     return response.data;
   },
 
-  getConversation: async (id: string): Promise<ConversationResponse> => {
-    const response = await apiClient.get<ConversationResponse>(`/chat/${id}`);
+  getConversation: async (id: string, signal?: AbortSignal): Promise<ConversationResponse> => {
+    const response = await apiClient.get<ConversationResponse>(`/chat/${id}`, { signal, timeout: 8000 });
     return response.data;
   },
 
@@ -86,86 +90,49 @@ export const chatApi = {
     conversationId,
     payload,
     onToken,
-    onComplete,
-    onError,
     signal,
-  }: StreamMessageOptions): Promise<void> => {
-    const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
-    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
-
+  }: StreamMessageOptions): Promise<ConversationResponse> => {
+    const origin = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+    const token = localStorage.getItem('access_token');
+    const response = await fetch(`${origin}/chat/${conversationId}/stream`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error(typeof body?.detail === 'string' ? body.detail : `Message failed (${response.status})`);
+    }
+    if (!response.body) throw new Error('Chat stream unavailable.');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let buffer = '';
     try {
-      const response = await fetch(`${API_BASE_URL}/chat/${conversationId}/stream`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify(payload),
-        signal,
-      });
-
-      if (!response.ok) {
-        let errMessage = `Request failed with status ${response.status}`;
-        try {
-          const errData = await response.json();
-          if (errData?.detail) {
-            errMessage = typeof errData.detail === 'string' ? errData.detail : JSON.stringify(errData.detail);
-          }
-        } catch {
-          // ignore parsing error
-        }
-        throw new Error(errMessage);
-      }
-
-      if (!response.body) {
-        throw new Error('ReadableStream not supported on this browser.');
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-
-      while (true) {
+      for (;;) {
         const { done, value } = await reader.read();
-        if (done) break;
-
+        if (done) throw new Error('Chat disconnected before the reply was confirmed.');
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() || '';
-
         for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith('data:')) continue;
-          const dataStr = trimmed.slice(5).trim();
-          if (dataStr === '[DONE]') {
-            continue;
-          }
-
-          try {
-            const parsed = JSON.parse(dataStr);
-            if (parsed.error) {
-              throw new Error(parsed.error);
-            }
-            if (parsed.token) {
-              onToken(parsed.token);
-            }
-            if (parsed.done && parsed.conversation) {
-              onComplete?.(parsed.conversation);
-            }
-          } catch (e: unknown) {
-            const parseErr = e instanceof Error ? e : new Error(String(e));
-            if (parseErr.message !== 'Unexpected end of JSON input') {
-              onError?.(parseErr);
-              return;
-            }
-          }
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (data === '[DONE]') throw new Error('Missing saved reply.');
+          const event = JSON.parse(data);
+          if (event.turn_id !== payload.turn_id) throw new Error('Unexpected reply ID.');
+          if (event.error) throw new Error(event.error);
+          if (event.token) onToken(event.token);
+          if (event.done && event.conversation?.id === conversationId &&
+              event.conversation.messages.some((m: ChatMessage) =>
+                m.turn_id === payload.turn_id && m.role === 'assistant')) return event.conversation;
         }
       }
-    } catch (err: unknown) {
-      if (signal?.aborted) {
-        return;
-      }
-      onError?.(err instanceof Error ? err : new Error(String(err)));
+    } finally {
+      await reader.cancel().catch(() => {});
     }
   },
 };

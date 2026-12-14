@@ -1,8 +1,8 @@
 from datetime import datetime
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ChatMessageItem(BaseModel):
@@ -19,10 +19,20 @@ class ChatCreateRequest(BaseModel):
 
 
 class SendMessageRequest(BaseModel):
+    turn_id: UUID = Field(default_factory=uuid4)
+    expected_revision: int | None = Field(None, ge=0, strict=True)
+
     message: str = Field(..., min_length=1, description="Message text from the user")
     system_prompt: str | None = Field(None, description="System instructions override")
     temperature: float = Field(0.7, ge=0.0, le=2.0, description="Sampling temperature")
     max_tokens: int = Field(1024, ge=1, le=8192, description="Max generated tokens")
+
+    @field_validator("message")
+    @classmethod
+    def clean_message(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Message must contain text")
+        return value.strip()
 
 
 class ConversationResponse(BaseModel):
@@ -32,7 +42,9 @@ class ConversationResponse(BaseModel):
     model_name: str | None = None
     agent_id: UUID | None = None
     title: str | None = None
-    messages: list[dict[str, Any]] = []
+    revision: int
+    active_turn_id: UUID | None
+    messages: list[dict[str, Any]] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 

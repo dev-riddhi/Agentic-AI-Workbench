@@ -53,7 +53,7 @@ Run commands from the backend directory. [database.py](../backend/database/datab
 | Configuration | `agents`, `agent_tools`, `agent_documents`, `settings` | Agent ownership, model reference, trigger, limits and associations. Settings rows hold JSON |
 | Catalog | `ai_models`, `documents` | File metadata, with model files under `AI_MODELS_DIR` (default `models`) and uploads under `UPLOAD_DIR` (default `uploads`) |
 | Execution | `schedule_claims`, `runtime`, `agent_actions`, `agent_outputs` | Durable occurrence claims, execution markers and interruption reviews, historical prompts, results, tool calls and references to files under `backend/outputs` |
-| Interaction | `conversations`, `notifications` | JSON message histories and persisted notification records |
+| Interaction | `conversations`, `notifications` | Versioned JSON message histories, an indexed active turn ID and persisted notification records |
 | Process state | Python objects | Thread registry, cancellation events, notification subscriptions, download progress, model process handle and a 500-line log buffer disappear on restart |
 
 ## HTTP reference
@@ -115,7 +115,7 @@ Example creation body using an illustrative UUID, to be replaced by the installe
 
 [Model ingestion](../backend/app/features/ai_model/controller.py) accepts a multipart GGUF file with optional name and quantization. A download takes a Hugging Face `repo_id` and optional filename, name and quantization. A 202 response can precede completion. Progress is held in memory. GGUF metadata extraction falls back to the filename on parsing errors. Review [build_llama.ps1](../backend/build_llama.ps1) before use. It can install prerequisites, fetch source and prune its checkout after building. Supported switches include `-DeviceBackend auto|cpu|cuda|vulkan`, `-SkipPrereqs`, `-CustomCmakeFlags` and `-ForceRebuild`.
 
-[Chat](../backend/app/features/chat/controller.py) creates a conversation from `model_id` with optional title and initial message. Send `message` with optional `system_prompt`, `temperature` and `max_tokens`. Local chat checks the selected file and readiness. Only an administrator can start or replace the model. Testing mode routes inference to Gemini. Streaming saves the user turn before generation, yields token events and sends a final conversation snapshot. Generator shutdown attempts to save partial text as interrupted. Direct chat has no agent tool loop.
+[Chat](../backend/app/features/chat/controller.py) creates a conversation from `model_id` with optional title and initial message. Send `message`, a stable `turn_id` and the `expected_revision` from the conversation. Optional generation settings include `system_prompt`, `temperature` and `max_tokens`. Local chat checks the selected file and readiness. Only an administrator can start or replace the model. Testing mode routes inference to Gemini. [Turn storage](chat-turns.md) admits one reply per conversation across both endpoints. Streaming checkpoints partial text, then sends a saved snapshot. Startup resolves interrupted turns before serving requests. Direct chat has no agent tool loop.
 
 ## Tools and knowledge
 
