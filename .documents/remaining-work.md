@@ -10,6 +10,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 | Area | Available now | Boundary |
 | --- | --- | --- |
+| [Account access](account-access.md) | Shared sign-in, first administrator setup, member invitations, recovery and session revocation | Code delivery is manual. Host access is privileged. Separate organizations, email verification, SSO and stronger factors remain open. |
 | Runtime and access | [Ownership checks, session rotation, UTC schedule claims and cancellation](access-and-scheduling.md) | [Interrupted runs](run-recovery.md) require owner review. Four agent slots are shared by one API process. Blocking tools can delay shutdown. |
 | [Phase 1 · Core reliability](core-reliability.md) | GGUF validation, browser refresh cookies, login limits, local-only policy and bounded reads | Requires real model and offline deployment checks. Mutations still finish cooperatively. |
 | [Phase 2 · Scalability and console design](scalability-redesign.md) | Indexed history, paged lists, live status, tool timeline, source navigation and time zone previews | UTC schedules remain fixed. Workstation benchmarks and browser checks leave sustained load and screen reader listening tests open. |
@@ -32,12 +33,16 @@ The current target is one trusted workstation using non-sensitive test data. The
 | Phase 4 · Live verification | Run the [provider checklist](work-connectors.md#dedicated-account-checklist) with dedicated test tenants. | Record consent, expiry, access changes, citations and disconnect results without private data. |
 | Phase 5 · Release validation | Exercise a disposable Calendar editor account and a complete restore. | Verify stale edits and lost responses with synthetic events. Exercise local models, offline controls and sustained workload on the target host. |
 
+## Future onboarding work
+
+Explore an isolated demo using synthetic records with external actions disabled. Before adding shared workspaces, define membership, ownership transfer, resource permissions and organization isolation tests.
+
 ## Before use with private data or on a shared installation
 
 Treat these as release requirements even if the product backlog changes order.
 
 - Verify a prepared local-only installation with outbound access blocked at the host. Check the runtime panel, model startup, notes, documents, scheduled jobs and hosted denials.
-- Review short-lived access token storage and exercise throttling under realistic traffic. Extend per-agent resource restrictions to ordinary file tools. Exercise cross-account denial, revocation during work, retention, deletion and redacted logs. Review backup and restore with disposable data.
+- Review browser session recovery, password screening and additional authentication factors. Exercise throttling under realistic traffic. Extend per-agent resource restrictions to ordinary file tools. Exercise cross-account denial, revocation during work, retention, deletion and redacted logs. Review backup and restore with disposable data.
 - Verify consent, scope, expiry, revocation and deep links for each hosted connector against dedicated test accounts. Complete applicable provider reviews before distribution. Exercise representative local GGUF models with synthetic questions, including missing evidence and partial results. Check factual accuracy by hand.
 - Establish operating limits and recovery procedures before multiple users or API workers share a host. Test migration rollback, interruption, cancellation and restoration. A passing local suite alone cannot establish deployment readiness.
 

@@ -25,20 +25,9 @@ This document provides a comprehensive specification of every page, route, view 
 
 ## 2. Page Specifications
 
-### 2.1 Authentication Gateway (`/auth/login`)
-* **Purpose**: Secure operator sign-in on air-gapped internal network with zero external OAuth/cloud telemetry.
-* **Layout**: Centered cyber-industrial glass card over a dark radial mesh with animated subtle grid background.
-* **Key Components**:
-  * **Header**: Workbench Logo with neon emerald pulse, "SOVEREIGN AGENTIC WORKBENCH" title, "AIR-GAPPED SYSTEM // LOCAL LOOPBACK ONLY" badge.
-  * **Form Inputs**: Email input (with `@` icon), Password input (with toggleable show/hide eye icon).
-  * **Actions**: "Authenticate Operator" primary neo-brutalist button with loading spinner state.
-  * **Diagnostics Footer**: Shows `API: 127.0.0.1:8000/api/v1` and `Egress: 0.0 KB (Verified)`.
-* **State Machine**:
-  * *Idle*: Ready for operator input.
-  * *Submitting*: Button disabled, spinner active, inputs read-only.
-  * *Error*: Shake animation on card, red alert banner showing exact backend error detail (`Invalid credentials`, `Connection refused`).
-  * *Success*: Emerald checkmark flash, redirects to `/agents`.
-* **Backend API**: `POST /api/v1/users/login` -> stores `access_token` and `refresh_token` in `localStorage`.
+### 2.1 Sign-in and onboarding (`/auth/login`)
+
+See the [current account guide](../../.documents/account-access.md) for first installation, invitations and recovery. All roles share a sign-in page. The console keeps the access token in tab memory and resumes a session using the HttpOnly refresh cookie and matching marker. New accounts open `/welcome` on first sign-in after registration.
 
 ---
 
@@ -172,9 +161,9 @@ This document provides a comprehensive specification of every page, route, view 
   1. **Operational Limits**: Max concurrent worker limit (e.g. 10), default tool execution timeout (seconds), maintenance mode toggle.
   2. **Platform Branding**: Company name, environment badge (`development`, `staging`, `production`), API Gateway Base URL.
   3. **Custom Attributes (JSON/JSONB)**: Key-value manager to store arbitrary organizational metadata in the `settings` database table.
-  4. **User & Operator Management**: Table of registered system operators, plus a form to provision new operators (Name, Email, Password).
+  4. **Members** allows administrators to invite members, withdraw invitations and remove accounts. Everyone can edit their own profile and password in **My account**.
 * **Backend API**:
   * `GET /api/v1/settings/`
   * `PUT /api/v1/settings/`
   * `GET /api/v1/users/`
-  * `POST /api/v1/users/`
+  * `POST /api/v1/users/invitations`

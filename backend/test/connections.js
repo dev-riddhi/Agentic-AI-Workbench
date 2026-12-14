@@ -291,10 +291,91 @@ async page => {
     await button("History").click();
     await visible(button("Download draft"));
     await visible(page.getByText("Title updated", { exact: true }));
+  } else if (phase === "onboarding" || phase === "reset") {
+    const input = name => page.getByLabel(name, { exact: true });
+    const email = "member@example.org";
+    const password = "__PASSWORD__";
+    async function create(name, address, codeLabel, value, action) {
+      await input("Full name").fill(name);
+      await input("Email address").fill(address);
+      await input(codeLabel).fill(value);
+      await input("New password").fill(password);
+      await input("Confirm password").fill(password);
+      await button(action).click();
+      await visible(page.getByText(/Account created/));
+      await input("Password").fill(password);
+      await button("Sign in").click();
+      await page.waitForURL(origin + "/welcome");
+      await visible(page.getByRole("heading", { name: "Welcome, " + name }));
+    }
+    if (phase === "onboarding") {
+      await page.evaluate(() => localStorage.clear());
+      await page.context().clearCookies();
+      await page.goto(origin + "/login");
+      await visible(page.getByRole("heading", { name: "Set up your Workbench" }));
+      await create("Sam", "sam@example.org", "Setup code", "__CODE__", "Create administrator account");
+      await page.goto(origin + "/settings");
+      await page.getByRole("button", { name: /^Members/ }).click();
+      await input("Member email").fill(email);
+      await input("Your administrator password").fill(password);
+      await button("Create invitation").click();
+      const invite = await page.locator('code[aria-label="Invitation code"]').textContent();
+      await button("Sign out").click();
+      await page.waitForURL(origin + "/auth/login");
+      await button("Create account").click();
+      await page.setViewportSize({ width: 390, height: 844 });
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Join overflow");
+      await create("Jordan", email, "Invitation code", invite, "Create account");
+      await page.setViewportSize({ width: 1366, height: 945 });
+      await page.goto(origin + "/settings");
+      await visible(input("Current password"));
+      if (await page.getByRole("button", { name: /^Members/ }).count()) throw Error("Member can see admin panel");
+      if (await page.getByRole("link", { name: "Model hub" }).count()) throw Error("Member can manage models");
+      await input("Display name").fill("Jordan Taylor");
+      await button("Save name").click();
+      await visible(page.getByText("Jordan Taylor", { exact: true }).first());
+      await input("Current password").fill(password);
+      await input("New password").fill(password + "2");
+      await input("Confirm password").fill(password + "2");
+      await button("Change password").click();
+      await page.waitForURL(origin + "/auth/login");
+    } else {
+      await button("Forgot password?").click();
+      await input("Email address").fill(email);
+      await input("Recovery code").fill("__CODE__");
+      await input("New password").fill(password + "3");
+      await input("Confirm password").fill(password + "3");
+      await button("Reset password").click();
+      await visible(page.getByText(/Password updated/));
+      await input("Password").fill(password + "3");
+      await button("Sign in").click();
+      await page.waitForURL(origin + "/agents");
+      await page.goto(origin + "/settings");
+      await button("Sign out everywhere").click();
+      await page.getByRole("button", { name: "Sign out everywhere", exact: true }).last().click();
+      await page.waitForURL(origin + "/auth/login");
+      await input("Email address").fill("sam@example.org");
+      await input("Password").fill(password);
+      await button("Sign in").click();
+      await page.waitForURL(origin + "/agents");
+      await page.goto(origin + "/settings");
+      await page.getByRole("button", { name: /^Members/ }).click();
+      const remove = button("Remove Jordan Taylor");
+      await remove.click();
+      const dialog = page.getByRole("dialog", { name: "Remove member?" });
+      const confirmation = dialog.getByLabel("Your administrator password", { exact: true });
+      await confirmation.fill("wrong");
+      await button("Remove member").click();
+      await visible(dialog.getByRole("alert"));
+      await confirmation.fill(password);
+      await button("Remove member").click();
+      await remove.waitFor({ state: "detached" });
+    }
   } else if (phase === "local") {
     const marker = await page.evaluate(() => {
-      if (localStorage.getItem("refresh_token")) throw Error("Long-lived browser token exposed");
-      localStorage.setItem("access_token", "expired");
+      for (const key of ["access_token", "refresh_token"]) {
+        if (localStorage.getItem(key) || sessionStorage.getItem(key)) throw Error("Bearer credential in storage");
+      }
       return localStorage.getItem("workbench_session");
     });
     await page.goto(origin + "/models");

@@ -13,7 +13,7 @@ function apiBase() {
   return url.toString().replace(/\/$/, '');
 }
 
-const API_BASE_URL = apiBase();
+export const API_BASE_URL = apiBase();
 export const browserSession = axios.create({
   baseURL: API_BASE_URL + '/users/session',
   headers: { 'X-Workbench': 'console' },
@@ -21,12 +21,20 @@ export const browserSession = axios.create({
   timeout: 15000,
 });
 
+// Bearer credentials stay in this tab's memory. Markers alone cannot restore a session.
+let access: { token: string; marker: string; login: string; until: number } | undefined;
+
 export function saveSession(tokens: TokenResponse) {
+  const login = localStorage.getItem('workbench_login');
+  if (!login) throw new Error('Session changed');
+  access = { login, token: tokens.access_token, marker: tokens.session_marker,
+    until: Date.now() + Math.max(tokens.expires_in - 10, 0) * 1000 };
   localStorage.setItem('workbench_session', tokens.session_marker);
-  localStorage.setItem('access_token', tokens.access_token);
+  localStorage.removeItem('access_token');
 }
 
 export function clearSession() {
+  access = undefined;
   localStorage.removeItem('workbench_login');
   localStorage.removeItem('workbench_session');
   localStorage.removeItem('access_token');
@@ -37,6 +45,37 @@ export function clearSession() {
 export async function sessionLock(action: () => Promise<void>): Promise<void> {
   if (navigator.locks) await navigator.locks.request('workbench-session', action);
   else await action();
+}
+
+export async function accessToken(): Promise<string | undefined> {
+  const login = localStorage.getItem('workbench_login');
+  if (!login || !localStorage.getItem('workbench_session')) return;
+  if (access && access.login !== login) throw new Error('Account changed. Reload this page.');
+  const ready = () => access?.login === login && access.marker === localStorage.getItem('workbench_session')
+    && Date.now() < access.until;
+  if (!ready()) await sessionLock(async () => {
+    const marker = localStorage.getItem('workbench_session');
+    if (!marker || login !== localStorage.getItem('workbench_login')) throw new Error('Session changed');
+    if (ready()) return;
+    try {
+      const { data } = await browserSession.post<TokenResponse>('resume', {}, {
+        headers: { 'X-Workbench-Session': marker },
+      });
+      if (marker !== localStorage.getItem('workbench_session') || login !== localStorage.getItem('workbench_login')) {
+        throw new Error('Session changed');
+      }
+      saveSession(data);
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 401 &&
+          marker === localStorage.getItem('workbench_session') && login === localStorage.getItem('workbench_login')) {
+        clearSession();
+        window.location.replace('/auth/login');
+      }
+      throw error;
+    }
+  });
+  if (!ready()) throw new Error('Session changed');
+  return access?.token;
 }
 
 export const apiClient = axios.create({
@@ -51,10 +90,13 @@ type SessionRequest = InternalAxiosRequestConfig & { _retry?: boolean; _session?
 
 // Request interceptor: attach access token and handle FormData boundary
 apiClient.interceptors.request.use(
-  (config: SessionRequest) => {
+  async (config: SessionRequest) => {
     if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('access_token');
-      config._session = localStorage.getItem('workbench_login');
+      const login = localStorage.getItem('workbench_login');
+      if (config._retry && config._session !== login) throw new Error('Session changed');
+      config._session = login;
+      const token = await accessToken();
+      if (login !== localStorage.getItem('workbench_login')) throw new Error('Session changed');
       if (token && config.headers) {
         config.headers.Authorization = `Bearer ${token}`;
       }
@@ -89,7 +131,7 @@ apiClient.interceptors.response.use(
         if (!marker || !original._session || original._session !== localStorage.getItem('workbench_login')) {
           throw error;
         }
-        if (original.headers.Authorization !== `Bearer ${localStorage.getItem('access_token')}`) return;
+        if (marker !== access?.marker || original.headers.Authorization !== `Bearer ${access.token}`) return;
         try {
           const response = await browserSession.post<TokenResponse>('refresh', {}, {
             headers: { 'X-Workbench-Session': marker },

@@ -1,27 +1,72 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 
-class UserBase(BaseModel):
-    name: str
+def password_policy(value: str):
+    if len(value.strip()) < 15 or len(value) > 1024:
+        raise ValueError("Use 15 to 1024 characters.")
+    return value
+
+
+Password = Annotated[str, Field(min_length=15, max_length=1024), AfterValidator(password_policy)]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100,
+                                         pattern=r"^[^\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+$")]
+Code = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{43}$", repr=False)]
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class AccountDetails(Input):
+    name: Name
+    email: EmailStr
+    password: Password = Field(repr=False)
+
+
+class Confirmation(Input):
+    current_password: str = Field(max_length=1024, repr=False)
+
+
+class UserCreate(AccountDetails, Confirmation):
+    pass
+
+
+class Enrollment(AccountDetails):
+    code: Code
+
+
+class Recovery(Input):
+    email: EmailStr
+    password: Password = Field(repr=False)
+    code: Code
+
+
+class Invitation(Confirmation):
     email: EmailStr
 
 
-class UserCreate(UserBase):
-    password: str = Field(min_length=12, max_length=1024)
+class PasswordChange(Confirmation):
+    password: Password = Field(repr=False)
 
 
-class UserUpdate(BaseModel):
-    name: str | None = None
+class Profile(Input):
+    name: Name
+
+
+class UserUpdate(Input):
+    current_password: str | None = Field(default=None, max_length=1024, repr=False)
+    name: Name | None = None
     email: EmailStr | None = None
-    password: str | None = Field(default=None, min_length=12, max_length=1024)
+    password: Password | None = Field(default=None, repr=False)
 
 
-class UserResponse(UserBase):
+class UserResponse(BaseModel):
     # Old standalone installs could create this non-login placeholder.
+    name: str
     email: EmailStr | Literal["operator@local"]
     is_admin: bool
     id: UUID
@@ -30,9 +75,9 @@ class UserResponse(UserBase):
     model_config = ConfigDict(from_attributes=True)
 
 
-class LoginRequest(BaseModel):
+class LoginRequest(Input):
     email: EmailStr
-    password: str = Field(max_length=1024)
+    password: str = Field(max_length=1024, repr=False)
 
 
 class TokenResponse(BaseModel):
@@ -42,5 +87,5 @@ class TokenResponse(BaseModel):
     expires_in: int
 
 
-class RefreshTokenRequest(BaseModel):
-    refresh_token: str = Field(max_length=512)
+class RefreshTokenRequest(Input):
+    refresh_token: str = Field(max_length=512, repr=False)

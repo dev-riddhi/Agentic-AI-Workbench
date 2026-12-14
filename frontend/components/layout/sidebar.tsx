@@ -51,7 +51,7 @@ export function Sidebar({ compact = false, toggle, close }: {
       <Link href="/settings" title={user?.email} aria-label="My profile" onClick={close} className="flex min-w-0 flex-1 items-center gap-2.5">
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-indigo-100 text-sm font-semibold text-indigo-800">{user?.name.slice(0,2).toUpperCase()}</span>
         {!compact && <span className="min-w-0 text-sm font-medium"><span className="block truncate">{user?.name}</span>
-          <span className="wb-muted block text-xs">{user?.is_admin ? "Administrator" : "Operator"}</span></span>}
+          <span className="wb-muted block text-xs">{user?.is_admin ? "Administrator" : "Member"}</span></span>}
       </Link>
       <button className="wb-icon" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={17}/></button>
     </div>

@@ -7,9 +7,9 @@ This change targets **one API process on a trusted workstation**. It adds accoun
 ## Upgrade checklist
 
 1. Stop the API and let active runs finish. Back up the entire database directory, uploads, outputs and any custom storage roots together. Keep the previous application revision. Check that the backup can be restored in a separate directory.
-2. From `backend/`, install the locked dependencies and run `uv run python -m database.seed`. This runs the migrations and sets a new password for `admin@example.com`. The prompt requires at least 12 characters. For automation, supply `ADMIN_PASSWORD` only to the seed process. Each seed resets this account and revokes its sessions. Verify this is the intended account on an existing installation.
-3. Use a private random `JWT_SECRET_KEY` of at least 32 bytes in the API environment. Omitting it generates a per-process key, so access tokens need renewal after a restart. Follow the [quickstart](../README.md) and sign in again. Existing accounts initially have operator access. The seed grants administration to the bootstrap account.
-4. Review existing accounts and replace any shared passwords before allowing access. Confirm the model file and provider. The migration switches hosted testing mode off. Only an administrator can opt the installation back into Gemini. That choice applies to all accounts.
+2. From `backend/`, run `uv sync --locked`. Deploy the matching console and API. Startup runs migrations. Existing accounts retain their passwords. For a new installation or a legacy database with no administrator, follow the [account guide](account-access.md).
+3. Use a private random `JWT_SECRET_KEY` of at least 32 bytes in the API environment. Omitting it generates a per-process key. Follow the [quickstart](../README.md) and sign in again.
+4. Review existing accounts and replace any shared passwords before allowing access. Confirm the model file and provider. The original ownership migration switched hosted testing mode off. Only an administrator can opt the installation back into Gemini. That choice applies to all accounts.
 5. Re-upload verified legacy documents as the intended owner and reattach them. Old documents and notifications without an owner stay in storage and are hidden. No ownership is inferred from a filename, email address or an old association. Existing outputs remain associated through the owning agent. Records without an owning agent stay hidden. See [output isolation](output-isolation.md) for older files, shared references and conflicts.
 6. Review each existing timer, provider and tool assignment. Legacy timers have no next run until the owner explicitly saves the schedule. Supply a future UTC date for a one-time task. Confirm the next run on the agent card. A manual launch does not advance a timer.
 
@@ -17,16 +17,17 @@ This change targets **one API process on a trusted workstation**. It adds accoun
 
 ## Access matrix
 
-| Capability | Signed-in operator | Administrator |
+| Capability | Member | Administrator |
 | --- | --- | --- |
 | Agents, runs, actions, outputs and conversations | Own resources | Own resources |
 | Uploaded documents, file tools and notifications | Own account | Own account |
 | Model catalog, runtime health and own activity | Read | Read |
 | Models, inference tests, logs and scheduler controls | Restricted | Manage |
 | Directory and shared settings, including hosted inference | Restricted | Manage |
-| Profile and current session | Own session | Own session |
+| Profile, password and session revocation | Own account | Own account |
+| Invite and remove members | Restricted | Confirm current password |
 
-The API checks the account on each authenticated request. A missing or expired session returns 401. Administrator-only operations return 403 to operators. Private resources outside the account return 404. The UI waits for `/users/me` and uses the returned role. The JSON endpoints still accept credentials or a refresh token directly. [Browser sessions](core-reliability.md) rotate a scoped cookie. Rotation preserves the original seven-day expiry.
+The API checks the account on each authenticated request. A missing or expired session returns 401. Administrator-only operations return 403 to members. Private resources outside the account return 404. The UI waits for `/users/me` and uses the returned role. The JSON endpoints still accept credentials or a refresh token directly. [Browser sessions](core-reliability.md) rotate a scoped cookie. Rotation preserves the original seven-day expiry.
 
 Access tokens carry a session ID. New refresh tokens are stored as digests. Rotation revokes the previous session in the same transaction that creates the next one. Logout and password changes revoke the corresponding sessions. Notification subscriptions are per account and reconnect after about a minute to recheck credentials. Clients discard their notification list on account changes. A running job or already open response can outlive a session.
 

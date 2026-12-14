@@ -1,3 +1,4 @@
+import { accessToken, API_BASE_URL } from './client';
 import type { AgentStreamEvent } from './types';
 
 const idleLimit = 20_000;
@@ -9,8 +10,8 @@ export async function runAgentStream({ id, prompt, onEvent, signal }: {
   onEvent: (event: AgentStreamEvent) => void;
   signal: AbortSignal;
 }) {
-  const origin = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
-  const token = localStorage.getItem('access_token');
+  const origin = API_BASE_URL;
+  const token = await accessToken();
   const idle = new AbortController();
   const expire = () => idle.abort();
   let timer = setTimeout(expire, idleLimit);

@@ -8,6 +8,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 
 ## Project guides
 
+- [Account setup and security](.documents/account-access.md) explains the first administrator, member invitations, recovery and sign-out on all devices.
 - [Phase 1 · Core reliability](.documents/core-reliability.md) explains GGUF validation, browser sessions, cancellation and network modes. Set `WORKBENCH_NETWORK_MODE=local-only` before API startup to disable hosted requests. The default is `connected`.
 - [Phase 2 · Scalability and console design](.documents/scalability-redesign.md) covers Runs, source links, paginated searches, schedule previews and the 12,000-run benchmark.
 - [Phase 5 · Reviewed automation](.documents/reviewed-automation.md) covers versioned draft workflows, the approval queue, optional Calendar title changes and [release checks](.documents/release-checks.md).
@@ -46,11 +47,9 @@ Use Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js with npm (tested on 
 ```powershell
 Set-Location backend
 uv sync --locked
-uv run python -c "from database.database import init_db; init_db()"
-uv run python -m database.seed
 ```
 
-**Before upgrading**, stop the API and back up the database, uploads and outputs together. Follow the [upgrade and recovery guide](.documents/access-and-scheduling.md). Startup and seeding apply tracked SQLite migrations. Seeding sets or resets the password for `admin@example.com` and grants administrator access. Use at least 12 characters at the prompt or set `ADMIN_PASSWORD` for the seed process only. Set a private, randomly generated `JWT_SECRET_KEY` of at least 32 bytes for stable signing across restarts. An unset key is generated per process. Keep secrets out of Git.
+**Before upgrading**, stop the API and back up the database, uploads and outputs together. Follow the [upgrade and recovery guide](.documents/access-and-scheduling.md). The API applies migrations at startup. Set a private, randomly generated `JWT_SECRET_KEY` of at least 32 bytes for stable signing across restarts. An unset key is generated per process. Keep secrets out of Git.
 
 Local inference also needs a compatible `llama-server.exe` and GGUF weights. The optional [Windows build script](backend/build_llama.ps1) uses Git, CMake, MSVC with the C++ workload and optionally CUDA or Vulkan. Review it first. It can install tools, fetch source and remove source files from its build checkout. From `backend/` run `.\build_llama.ps1 -DeviceBackend auto` to build.
 
@@ -68,7 +67,11 @@ npm.cmd ci
 npm.cmd run dev -- -H 127.0.0.1 -p 3000
 ```
 
-Open [the console](http://127.0.0.1:3000) or [the API reference](http://127.0.0.1:8000/docs). In Model Hub, upload a complete, single-file GGUF. Sign in again after upgrading the console and API. Start it under Runtime, check readiness and try Model Chat. For a first agent, choose a manual trigger and minimal tools. Review Runs and Outputs after it runs.
+Open [the console](http://127.0.0.1:3000) or [the API reference](http://127.0.0.1:8000/docs). Administrators and members use the same sign-in page. Existing users can sign in with their current credentials. Invited members choose **Create account** and enter the private code from their administrator.
+
+On an **empty installation**, run `uv run python -m database.accounts setup` from `backend` in a separate private terminal. Enter the one-time code within 15 minutes and create your administrator account with your own email and a passphrase of at least 15 characters. You can use Workbench on your own or invite members later. See [account setup and recovery](.documents/account-access.md).
+
+As administrator, upload a complete, single-file GGUF in Model Hub. Start it under Runtime, check readiness and try Model Chat. For a first agent, choose a manual trigger and minimal tools. Review Runs and Outputs after it runs.
 
 After setup, [devrun.ps1](devrun.ps1) and [run.ps1](run.ps1) start both services in development or production-build mode. Both default to loopback. Run one API process per database. Startup acquires a local lock and checks for interrupted runs before starting the scheduler.
 
