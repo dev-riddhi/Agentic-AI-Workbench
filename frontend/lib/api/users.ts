@@ -14,17 +14,17 @@ export const usersApi = {
     return response.data;
   },
 
-  createUser: async (name: string, email: string, password?: string): Promise<User> => {
-    const response = await apiClient.post<User>('/users/', { name, email, password });
+  createUser: async (name: string, email: string, password: string, current_password: string): Promise<User> => {
+    const response = await apiClient.post<User>('/users/', { name, email, password, current_password });
     return response.data;
   },
 
-  updateUser: async (id: string, payload: Partial<{ name: string; email: string; password?: string }>): Promise<User> => {
+  updateUser: async (id: string, payload: Partial<{ name: string; email: string; password?: string; current_password?: string }>): Promise<User> => {
     const response = await apiClient.patch<User>(`/users/${id}`, payload);
     return response.data;
   },
 
-  deleteUser: async (id: string): Promise<void> => {
-    await apiClient.delete(`/users/${id}`);
+  deleteUser: async (id: string, current_password: string): Promise<void> => {
+    await apiClient.delete(`/users/${id}`, { data: { current_password } });
   },
 };

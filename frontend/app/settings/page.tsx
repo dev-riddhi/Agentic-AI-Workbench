@@ -1,15 +1,16 @@
 "use client";
 
+import { PasswordField } from '@/components/password-field';
+import { accountMessage } from '@/lib/api/accounts';
+import { AccountPanel, Invitations } from './account-panel';
 import { useRuntime } from '@/context/runtime-context';
 import React, { useState, useEffect } from 'react';
 import {
   User as UserIcon,
   Users,
-  Shield,
   Plus,
   Trash2,
   CheckCircle2,
-  AlertCircle,
   Building2,
   Save,
   Key,
@@ -28,18 +29,14 @@ export default function SettingsPage() {
   const { status } = useRuntime();
   const localOnly = status?.network_mode === 'local-only';
   const isAdmin = user?.is_admin === true;
-  const { toast, confirm } = useToast();
+  const { toast } = useToast();
+  const removal = React.useRef<HTMLDialogElement>(null);
+  const [target, setTarget] = useState<User>();
+  const [removing, setRemoving] = useState(false);
+  const [removalError, setRemovalError] = useState('');
   const [activeTab, setActiveTab] = useState<SettingsTab>(isAdmin ? 'system' : 'profile');
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-
-  // New user form state
-  const [newUserName, setNewUserName] = useState('');
-  const [newUserEmail, setNewUserEmail] = useState('');
-  const [newUserPass, setNewUserPass] = useState('');
-  const [isCreatingUser, setIsCreatingUser] = useState(false);
-  const [createSuccess, setCreateSuccess] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
 
   // Settings Table State (BSON/JSON structure)
   const [companyName, setCompanyName] = useState('Agentic AI Workbench');
@@ -105,55 +102,26 @@ export default function SettingsPage() {
     };
   }, [isAdmin, toast]);
 
-  const handleCreateUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newUserName.trim() || !newUserEmail.trim()) return;
+  useEffect(() => {
+    if (target) removal.current?.showModal();
+  }, [target]);
 
-    setIsCreatingUser(true);
-    setCreateError(null);
+  const handleDeleteUser = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!target || removing) return;
+    const password = String(new FormData(event.currentTarget).get('current'));
+    event.currentTarget.reset();
+    setRemoving(true);
+    setRemovalError('');
     try {
-      const created = await usersApi.createUser(
-        newUserName.trim(),
-        newUserEmail.trim(),
-        newUserPass
-      );
-      setUsers((prev) => [...prev, created]);
-      setNewUserName('');
-      setNewUserEmail('');
-      setNewUserPass('');
-      setCreateSuccess(true);
-      toast.success(`Operator "${created.name}" registered in backend database.`, 'User Enrolled');
-      setTimeout(() => setCreateSuccess(false), 3000);
-    } catch (err: unknown) {
-      const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        'Failed to create user on backend API.';
-      setCreateError(detail);
-      toast.error(detail, 'Enrollment Failed');
+      await usersApi.deleteUser(target.id, password);
+      setUsers((prev) => prev.filter((u) => u.id !== target.id));
+      removal.current?.close();
+      toast.success(`Removed ${target.email}.`);
+    } catch (err) {
+      setRemovalError(accountMessage(err));
     } finally {
-      setIsCreatingUser(false);
-    }
-  };
-
-  const handleDeleteUser = async (id: string, name: string) => {
-    const ok = await confirm({
-      title: 'Revoke User Access',
-      message: `Revoke credentials and access for operator "${name}"? This permanently removes the account from the database.`,
-      confirmText: 'Yes, Revoke Access',
-      cancelText: 'Cancel',
-      danger: true,
-    });
-    if (!ok) return;
-
-    try {
-      await usersApi.deleteUser(id);
-      setUsers((prev) => prev.filter((u) => u.id !== id));
-      toast.success(`Access revoked for "${name}".`, 'User Revoked');
-    } catch (err: unknown) {
-      const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        'Failed to delete user on backend API.';
-      toast.error(detail, 'Revoke Failed');
+      setRemoving(false);
     }
   };
 
@@ -220,7 +188,7 @@ export default function SettingsPage() {
         <div>
           <h1 className="wb-title">Settings</h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            {isAdmin ? 'Manage shared settings and operator accounts.' : 'View your signed-in account and role.'}
+            {isAdmin ? 'Manage this installation, your account and member invitations.' : 'Manage your profile and account security.'}
           </p>
         </div>
 
@@ -252,7 +220,7 @@ export default function SettingsPage() {
             }`}
           >
             <UserIcon className="w-3.5 h-3.5" />
-            <span>Operator Identity</span>
+            <span>My account</span>
           </button>
 
           {isAdmin && (<button
@@ -265,7 +233,7 @@ export default function SettingsPage() {
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            <span>Personnel Directory</span>
+            <span>Members</span>
             <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-mono">
               {users.length}
             </span>
@@ -273,7 +241,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="flex items-center gap-3 px-3 py-1 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-          <span>Role: <strong className="text-emerald-600 dark:text-emerald-400">{isAdmin ? 'Administrator' : 'Operator'}</strong></span>
+          <span>Role: <strong className="text-emerald-600 dark:text-emerald-400">{isAdmin ? 'Administrator' : 'Member'}</strong></span>
         </div>
       </div>
 
@@ -531,48 +499,25 @@ export default function SettingsPage() {
       </form>
       )}
 
-      {/* SECTION 2: USER PROFILE */}
-      {activeTab === 'profile' && (
-        <div className="p-6 rounded-2xl glass-card space-y-4">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
-              <UserIcon className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Authenticated Operator Identity</h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Session verified against FastAPI JWT validation endpoint (<code className="text-cyan-600 dark:text-cyan-400">/users/me</code>)
-              </p>
-            </div>
+      {activeTab === 'profile' && <AccountPanel/>}
+
+      {isAdmin && activeTab === 'users' && <Invitations/>}
+      {isAdmin && <dialog ref={removal} aria-labelledby="remove-title"
+        className="wb-panel m-auto w-[min(26rem,92vw)] p-6 backdrop:bg-black/60"
+        onCancel={e => { if (removing) e.preventDefault(); }}
+        onClose={() => { setTarget(undefined); setRemovalError(''); }}>
+        {target && <form onSubmit={handleDeleteUser} className="space-y-4 text-sm">
+          <h2 id="remove-title" className="text-lg font-semibold">Remove member?</h2>
+          <p className="wrap-anywhere">This permanently removes {target.email}, their agents and stored workflows.</p>
+          <input hidden autoComplete="username" readOnly value={user?.email ?? ''}/>
+          <PasswordField name="current" label="Your administrator password" current/>
+          {removalError && <p role="alert" className="text-rose-600 dark:text-rose-300">{removalError}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className="wb-button" disabled={removing} onClick={() => removal.current?.close()}>Cancel</button>
+            <button className="wb-button bg-rose-700! text-white!" disabled={removing}>Remove member</button>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-            <div className="p-4 rounded-xl bg-white dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 text-xs font-mono space-y-1 shadow-sm">
-              <span className="text-zinc-500 dark:text-zinc-400 uppercase text-[10px]">Active Name</span>
-              <div className="text-zinc-900 dark:text-zinc-200 font-bold">{user?.name}</div>
-            </div>
-
-            <div className="p-4 rounded-xl bg-white dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 text-xs font-mono space-y-1 shadow-sm">
-              <span className="text-zinc-500 dark:text-zinc-400 uppercase text-[10px]">Email Address</span>
-              <div className="text-zinc-900 dark:text-zinc-200 font-bold">{user?.email}</div>
-            </div>
-
-            <div className="p-4 rounded-xl bg-white dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 text-xs font-mono space-y-1 shadow-sm">
-              <span className="text-zinc-500 dark:text-zinc-400 uppercase text-[10px]">Identity UUID</span>
-              <div className="text-cyan-700 dark:text-cyan-300 font-semibold truncate">{user?.id}</div>
-            </div>
-
-            <div className="p-4 rounded-xl bg-white dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 text-xs font-mono space-y-1 shadow-sm">
-              <span className="text-zinc-500 dark:text-zinc-400 uppercase text-[10px]">Session Security</span>
-              <div className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                <Shield className="w-3.5 h-3.5" />
-                <span>JWT Bearer + Automated Refresh Rotation</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
+        </form>}
+      </dialog>}
       {/* SECTION 3: ADMIN USER MANAGEMENT TABLE */}
       {isAdmin && activeTab === 'users' && (
         <div className="p-6 rounded-2xl glass-card space-y-6">
@@ -582,14 +527,14 @@ export default function SettingsPage() {
                 <Users className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Authorized Personnel Directory</h3>
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Workspace accounts</h3>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Manage accounts stored directly in the SQLite <code className="text-zinc-700 dark:text-zinc-300 font-mono">users</code> table
+                  Administrators manage this installation. Members work with their own agents and files.
                 </p>
               </div>
             </div>
             <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-              {users.length} Users Enrolled
+              {users.length} accounts
             </span>
           </div>
 
@@ -609,14 +554,14 @@ export default function SettingsPage() {
                   <tr className="bg-zinc-50 dark:bg-zinc-900/80 border-b border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 font-mono uppercase text-[10px]">
                     <th className="py-2.5 px-3">Name</th>
                     <th className="py-2.5 px-3">Email</th>
-                    <th className="py-2.5 px-3">Enrolled At</th>
+                    <th className="py-2.5 px-3">Joined</th>
                     <th className="py-2.5 px-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800/60">
                   {users.map((u) => (
                     <tr key={u.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-950/40 transition-colors">
-                      <td className="py-2.5 px-3 font-medium text-zinc-900 dark:text-zinc-200">{u.name}</td>
+                      <td className="py-2.5 px-3 font-medium text-zinc-900 dark:text-zinc-200">{u.name}<p className="text-xs wb-muted">{u.is_admin ? "Administrator" : "Member"}</p></td>
                       <td className="py-2.5 px-3 font-mono text-zinc-600 dark:text-zinc-400">{u.email}</td>
                       <td className="py-2.5 px-3 font-mono text-zinc-500 dark:text-zinc-400 text-[11px]">
                         {parseUTCDate(u.created_at).toLocaleDateString()}
@@ -625,7 +570,7 @@ export default function SettingsPage() {
                         {!u.is_admin && (
                           <button
                             type="button"
-                            onClick={() => handleDeleteUser(u.id, u.name)}
+                            aria-label={`Remove ${u.name}`} onClick={() => setTarget(u)}
                             className="p-1.5 rounded-lg text-zinc-400 dark:text-zinc-500 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -639,62 +584,6 @@ export default function SettingsPage() {
             </div>
           )}
 
-          {/* Enroll New User Form */}
-          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
-            <h4 className="text-xs font-bold font-mono text-zinc-800 dark:text-zinc-300 uppercase">
-              Enroll New Operator via API
-            </h4>
-
-            {createSuccess && (
-              <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>New operator enrolled successfully in database!</span>
-              </div>
-            )}
-
-            {createError && (
-              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4" />
-                <span>{createError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleCreateUser} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              <input
-                type="text"
-                required
-                value={newUserName}
-                onChange={(e) => setNewUserName(e.target.value)}
-                placeholder="Full Name"
-                className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-cyan-500"
-              />
-              <input
-                type="email"
-                required
-                value={newUserEmail}
-                onChange={(e) => setNewUserEmail(e.target.value)}
-                placeholder="Email Address"
-                className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-cyan-500 font-mono"
-              />
-              <input
-                type="password"
-                value={newUserPass}
-                onChange={(e) => setNewUserPass(e.target.value)}
-                placeholder="At least 12 characters"
-                minLength={12}
-                required
-                className="px-3 py-2 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-cyan-500 font-mono"
-              />
-              <button
-                type="submit"
-                disabled={isCreatingUser}
-                className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-50"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Enroll User</span>
-              </button>
-            </form>
-          </div>
         </div>
       )}
     </div>

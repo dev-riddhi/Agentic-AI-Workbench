@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, accessToken, API_BASE_URL } from './client';
 
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
@@ -92,8 +92,8 @@ export const chatApi = {
     onToken,
     signal,
   }: StreamMessageOptions): Promise<ConversationResponse> => {
-    const origin = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
-    const token = localStorage.getItem('access_token');
+    const origin = API_BASE_URL;
+    const token = await accessToken();
     const response = await fetch(`${origin}/chat/${conversationId}/stream`, {
       method: 'POST',
       headers: {

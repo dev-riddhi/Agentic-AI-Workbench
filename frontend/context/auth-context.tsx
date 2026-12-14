@@ -12,7 +12,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   isReady: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, welcome?: boolean) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -24,7 +24,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(() =>
-    typeof window !== 'undefined' && !!localStorage.getItem('workbench_session')
+    typeof window !== 'undefined' && !!localStorage.getItem('workbench_session') && !localStorage.getItem('refresh_token')
   );
   const [unreachable, setUnreachable] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -36,12 +36,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('user_profile');
     localStorage.removeItem('workbench_system_notifications');
     const onSessionChange = (event: StorageEvent) => {
-      if (event.key === 'workbench_account' || event.key === null) window.location.reload();
+      if (event.key === 'workbench_account' || event.key === 'workbench_login' || event.key === null) window.location.reload();
     };
     window.addEventListener('storage', onSessionChange);
-    const storedToken = localStorage.getItem('access_token');
+    localStorage.removeItem('access_token');
+    const storedToken = localStorage.getItem('workbench_session');
 
-    if (storedToken) {
+    if (storedToken && localStorage.getItem('workbench_login')) {
       authApi.getCurrentUser()
         .then((currentUser) => {
           if (active) {
@@ -59,6 +60,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         })
         .finally(() => { if (active) setChecking(false); });
+    } else if (storedToken) {
+      clearSession();
+      window.location.reload();
     }
 
     return () => {
@@ -67,14 +71,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, welcome = false) => {
     setIsLoading(true);
     try {
       await authApi.login(email, password);
       const currentUser = await authApi.getCurrentUser();
       setUser(currentUser);
       localStorage.setItem('workbench_account', currentUser.id);
-      router.push('/agents');
+      router.replace(welcome ? '/welcome' : '/agents');
     } finally {
       setIsLoading(false);
     }

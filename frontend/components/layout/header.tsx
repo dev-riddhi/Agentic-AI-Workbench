@@ -11,7 +11,7 @@ import { parseUTCDate } from "@/lib/utils/date";
 
 export function Header({ open }: { open: () => void }) {
   const path = usePathname();
-  const title = navigation.find(item => path.startsWith(item.href))?.label ?? "Runtime";
+  const title = path === "/welcome" ? "Getting started" : navigation.find(item => path.startsWith(item.href))?.label ?? "Runtime";
   const { notifications, unreadCount, markAllAsRead, markAsRead, clearNotifications, isConnected } = useNotifications();
   const { status, checked, failed, refresh } = useRuntime();
   const [panel, setPanel] = useState<"notifications" | "status" | null>(null);

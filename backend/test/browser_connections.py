@@ -14,12 +14,17 @@ from uuid import uuid4
 
 from cryptography.fernet import Fernet
 import uvicorn
+from sqlalchemy import create_engine, update
+from sqlalchemy.orm import sessionmaker
 
 from app.connectors import consent, github_oauth, google_oauth, notion_oauth, work_oauth
 from app.features.chat import controller as chat
 from app.runtime.agent_runtime import agent_runtime
 from app.runtime.recovery import recover_on_startup
+from database import database
+from database.models import RefreshToken
 from database.models.agent import ScheduleClaim
+from app.features.user import codes
 from database.models import AIModel, Agent, AgentAction, AgentGrant, AgentOutput, AgentTrigger, Connection, Conversation
 from main import app
 from test.test_access_and_schedule import WorkspaceFixture
@@ -208,12 +213,26 @@ class BrowserConnections(WorkspaceFixture):
         script = Path(__file__).with_name("connections.js").read_text(encoding="utf-8")
         run("open", "about:blank", "--browser=chrome")
         self.addCleanup(run, "close")
-        for phase in ("permissions", "retry", "reauthorize", "unshared", "automation", "local"):
+        for phase in ("permissions", "retry", "reauthorize", "unshared", "automation", "local", "onboarding", "reset"):
             code = script.replace("__PORT__", str(port)).replace("__PHASE__", phase).replace("__RUN__", self.run_path)
             code = code.replace("__SEARCH_RUN__", self.search_path).replace("__EXECUTION__", self.search_execution)
             code = code.replace("__API__", str(api.getsockname()[1])).replace("__PASSWORD__", self.password)
+            if phase == "onboarding":
+                # Fresh disposable installation. Leave the seeded fixture and its assertions intact.
+                fresh = create_engine(f"sqlite:///{self.root / 'onboarding.db'}")
+                self.addCleanup(fresh.dispose)
+                self.enterContext(patch.object(database, "engine", fresh))
+                self.enterContext(patch.object(database, "SessionLocal", sessionmaker(fresh, autoflush=False)))
+                database.init_db()
+            if phase in ("onboarding", "reset"):
+                with database.SessionLocal.begin() as db:
+                    _, secret = codes.issue(db, "setup") if phase == "onboarding" else codes.issue(
+                        db, "reset", "member@example.org")
+                code = code.replace("__CODE__", secret)
             (self.root / "check.js").write_text(code, encoding="utf-8")
             if phase == "local":
+                with self.sessions.begin() as db:
+                    db.execute(update(RefreshToken).values(created_at=codes.now() - timedelta(minutes=31)))
                 self.enterContext(patch.dict(os.environ, WORKBENCH_NETWORK_MODE="local-only"))
             if phase == "unshared":
                 del self.notion.pages[PAGE]

@@ -9,6 +9,7 @@ import { Header } from "./header";
 import LoginPage from "@/app/auth/login/page";
 
 const KNOWN_PROTECTED_PREFIXES = [
+  "/welcome",
   "/agents",
   "/runs",
   "/outputs",
@@ -103,7 +104,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const restricted = !user?.is_admin && ["/models", "/runtime", "/operations"].includes(pathname);
+  const restricted = !user?.is_admin && ["/models", "/runtime", "/operations"].some(path => pathname === path || pathname.startsWith(path + "/"));
   const isChatPage = pathname === "/chat";
 
   return (
