@@ -18,7 +18,7 @@ from database.models import Agent, AgentGrant, Connection
 BRIEFING = frozenset({calendar.PROVIDER, github.PROVIDER})
 
 TOOLS = {
-    "documents_search": ("Find literal text in selected uploads. Cite returned references exactly. Follow next_offset.", uploads.Search),
+    "documents_search": ("Search selected uploads. Use literal for phrases, ranked for keywords, semantic for related concepts if installed. Cite exact references and follow next_offset.", uploads.Search),
     "github_digest": ("List recent issue and pull request updates. Start at slot 1 and follow next_slot.", github.Digest),
     "github_read": ("Read a description using the exact slot, number and updated timestamp from github_digest.", github.Read),
     "calendar_agenda": ("List one local day of selected events. Start at day 0 and follow next_day.", calendar.Agenda),
@@ -239,6 +239,8 @@ def audit(output: dict, access: Access | None) -> dict:
         result.update(connection_id=str(access.connection), execution_id=str(access.execution))
     if "document_sources" in output:
         result["document_sources"] = output["document_sources"]
+        result["mode"] = output.get("mode", "literal")
+        result["limited"] = bool(output.get("limited"))
         if output.get("skipped_pages"):
             result["skipped_pages"] = output["skipped_pages"]
     if "github_sources" in output:

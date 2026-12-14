@@ -1,6 +1,7 @@
 """On-demand checks scoped to one saved grant. Uploaded documents require a local revision check."""
 from datetime import datetime, timezone
 import re
+from time import monotonic
 from typing import Literal
 from uuid import UUID
 
@@ -9,7 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.connectors import calendar, consent, drive, github, gmail, local_notes as notes, notion, uploads
+from app.connectors import calendar, consent, drive, github, gmail, local_notes as notes, notion, pdf_text, uploads
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
 
@@ -32,10 +33,15 @@ class Result(BaseModel):
 
 def _verify(db: Session, item: Connection, refs: list[str]) -> tuple[Status, int]:
     if item.provider == uploads.PROVIDER:
+        deadline = monotonic() + pdf_text.BATCH_SECONDS
         missing = 0
         for ref in refs:
             try:
+                if "/ocr/" in ref:
+                    uploads.selected(db, item.owner_id, [ref], deadline=deadline)
                 uploads.verify(db, item.owner_id, [ref])
+            except pdf_text.Unavailable:
+                return "retry", 0
             except notes.Unavailable:
                 missing += 1
     elif item.provider == notes.PROVIDER:

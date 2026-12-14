@@ -30,6 +30,7 @@ from test.test_gmail import FakeGoogle
 from test.test_notion import FakeNotion, PAGE
 from test.test_preview import local_model
 from test.test_pdf_search import sample_pdf
+from test.test_retrieval import word_file
 
 
 class BrowserConnections(WorkspaceFixture):
@@ -47,6 +48,7 @@ class BrowserConnections(WorkspaceFixture):
         self.enterContext(patch.object(chat, "_ensure_model_running"))
         generation = self.enterContext(patch.object(chat, "generate", side_effect=reply))
         self.chat_generation = generation
+        self.client.post("documents/", files={"file": ("Travel policy.docx", word_file())}).raise_for_status()
         guide = self.client.post("documents/", files={"file": ("Launch plan.md",
             b"# Project Atlas\nThe launch window opens Friday at 09:30.\nConfirm launch readiness with Design.")})
         guide.raise_for_status()

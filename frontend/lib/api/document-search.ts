@@ -4,6 +4,8 @@ export interface DocumentSource {
   document_id: string;
   title: string;
   revision: string;
+  ocr_revision?: string | null;
+  recognized?: boolean;
   slot: number;
   page?: number | null;
   line: number;
@@ -16,16 +18,24 @@ export interface Excerpt {
   after: boolean;
 }
 
+export type SearchMode = "literal" | "ranked" | "semantic";
+
+export async function searchOptions(signal: AbortSignal) {
+  return (await apiClient.get<{ semantic: boolean; ocr: boolean }>("/documents/search/options", { signal })).data;
+}
+
 export interface SearchResults {
-  hits: (Excerpt & { title: string; citation: string })[];
+  mode: SearchMode;
+  limited: boolean;
+  hits: (Excerpt & { title: string; citation: string; recognized: boolean; related: boolean })[];
   resources: string[];
   next_offset: number | null;
   skipped_pages: Record<string, number[]>;
 }
 
 export async function searchDocuments(document_ids: string[], query: string, signal: AbortSignal,
-                                      offset = 0, resources?: string[]) {
-  return (await apiClient.post<SearchResults>("/documents/search", { document_ids, query, offset, resources }, { signal })).data;
+                                      mode: SearchMode, ocr: boolean, offset = 0, resources?: string[]) {
+  return (await apiClient.post<SearchResults>("/documents/search", { document_ids, query, mode, ocr, offset, resources }, { signal })).data;
 }
 
 export const saveAccess = (agent: string, resources: string[], version?: string) =>
@@ -34,9 +44,9 @@ export const saveAccess = (agent: string, resources: string[], version?: string)
 export const revokeAccess = (agent: string) => apiClient.delete(`/documents/grants/${agent}`);
 
 export async function excerpt(source: DocumentSource, signal: AbortSignal) {
-  const { document_id, revision, page, line, start } = source;
+  const { document_id, revision, ocr_revision, page, line, start } = source;
   return (await apiClient.get<Excerpt>(`/documents/${document_id}/excerpt`, {
-    signal, params: { revision, page, line, start },
+    signal, params: { revision, ocr_revision, page, line, start },
   })).data;
 }
 

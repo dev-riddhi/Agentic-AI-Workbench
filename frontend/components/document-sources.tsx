@@ -28,6 +28,7 @@ export function DocumentSources({ sources }: { sources: DocumentSource[] }) {
         onClick={() => setActive(active === index ? undefined : index)}>
         <FileText size={16} className="shrink-0"/>
         [D{source.slot}{source.page && `:P${source.page}`}:L{source.line}] {source.title}{source.page && ` · Page ${source.page}`}
+        {source.recognized && <span className="wb-muted text-xs">OCR · Verify against original</span>}
         <ChevronDown size={16} className="ml-auto shrink-0"/>
       </button>
       {active === index && <Line source={source}/>}

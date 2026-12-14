@@ -2,12 +2,13 @@
 
 Run a local GGUF model, chat with it, or configure an agent to use tools and produce files. A Next.js console talks to a FastAPI service that supervises llama.cpp, schedules work and stores history in SQLite.
 
-**Deployment scope** is a trusted single workstation with non-sensitive data. Google Drive, Gmail, Notion, Google Calendar and GitHub connections, Gemini testing mode, model downloads and web tools can communicate externally. Document search supports selected Markdown, text and PDF uploads with line and page references. Review the [remaining work and release requirements](.documents/remaining-work.md) before using private data, enabling scheduled actions or sharing an installation.
+**Deployment scope** is a trusted single workstation with non-sensitive data. Google Drive, Gmail, Notion, Google Calendar and GitHub connections, Gemini testing mode, model downloads and web tools can communicate externally. Document search supports selected Markdown, text, DOCX and PDF uploads with line and page references. Review the [remaining work and release requirements](.documents/remaining-work.md) before using private data, enabling scheduled actions or sharing an installation.
 
 ## Project guides
 
 - [Phase 1 · Core reliability](.documents/core-reliability.md) explains GGUF validation, browser sessions, cancellation and network modes. Set `WORKBENCH_NETWORK_MODE=local-only` before API startup to disable hosted requests. The default is `connected`.
 - [Phase 2 · Scalability and console design](.documents/scalability-redesign.md) covers Runs, source links, paginated searches, schedule previews and the 12,000-run benchmark.
+- [Phase 3 · Document retrieval](.documents/document-retrieval.md) covers ranked search, Word tables, optional local English OCR, offline embeddings and citation evaluation.
 - [Continuous integration](.documents/ci.md) explains the pull request checks, local commands and failure recovery.
 - [Backend architecture and API](.documents/backend.md) covers inference paths, scheduler, registered tools, file storage and API groups.
 - [Output isolation](.documents/output-isolation.md) covers run-specific files, older links and deletion.

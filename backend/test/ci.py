@@ -35,4 +35,5 @@ def regression():
         "test.test_preview",
         "test.test_document_search",
         "test.test_pdf_search",
+        "test.test_retrieval",
     ])

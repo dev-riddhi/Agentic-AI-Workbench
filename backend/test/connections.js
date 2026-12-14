@@ -50,7 +50,28 @@ async page => {
     await page.setViewportSize({ width: 1366, height: 945 });
     await page.goto(origin + "/documents");
     await button("Search contents").click();
+    await checkbox(/Travel policy.docx/).check();
+    await radio("Ranked").check();
+    await page.getByLabel("Find text").fill("approval budget");
+    await button("Search").click();
+    await visible(page.getByText("[D1:L3]", { exact: true }));
+    await visible(page.getByText("Budget | Travel approval within five days.", { exact: true }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Ranked search overflow");
+    await page.setViewportSize({ width: 1366, height: 945 });
+    if (await page.locator("mark").count() !== 3) throw Error("Missing ranked highlights");
+    if (await radio("Semantic").isEnabled()) {
+      await radio("Semantic").check();
+      await page.getByLabel("Find text").fill("car parking");
+      await button("Search").click();
+      await visible(page.getByText("[D1:L4]", { exact: true }));
+      await visible(page.getByText("Related meaning", { exact: true }).first());
+    }
+    await radio("Literal").check();
+    if (await page.getByText("[D1:L3]", { exact: true }).count()) throw Error("Stale matches after mode change");
+    await checkbox(/Travel policy.docx/).uncheck();
     await checkbox(/Scan.pdf/).check();
+    if (await checkbox(/Use local OCR/).isChecked()) throw Error("OCR must be opt-in");
     await page.getByLabel("Find text").fill("launch");
     await button("Search").click();
     await visible(page.getByText(/No searchable text in this PDF/));
