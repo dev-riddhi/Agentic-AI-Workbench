@@ -285,7 +285,7 @@ class GmailTests(WorkspaceFixture):
         self.login("peer")
         self.connect()
         self.login("owner")
-        response = self.client.delete(f"users/{self.peer}")
+        response = self.client.request("DELETE", f"users/{self.peer}", json=dict(current_password=self.password))
         self.assertIn(response.status_code, (200, 204))
         self.assertEqual(self.google.calls[-1][1], oauth.GOOGLE + "/revoke")
         with self.sessions() as db:

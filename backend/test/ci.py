@@ -10,6 +10,7 @@ def migrations():
         "test.test_chat_turns.ChatMigration",
         "test.test_workspace_pages.PageMigration",
         "test.test_automation.AutomationMigration",
+        "test.test_onboarding.CodeMigration",
     ])
 
 
@@ -24,6 +25,8 @@ def regression():
         "test.test_agent_stream",
         "test.test_chat_turns.ChatTurns",
         "test.test_automation.Automation",
+        "test.test_onboarding.FirstRun",
+        "test.test_onboarding.Accounts",
         "test.test_model_runtime_cli",
         "test.test_model_imports",
         "test.test_core_policy",

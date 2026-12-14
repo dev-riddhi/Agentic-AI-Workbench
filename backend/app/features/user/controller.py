@@ -7,10 +7,10 @@ from uuid import UUID
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from app.features.user import model
+from app.features.user import codes, model
 from app.features.user.schemas import (
     LoginRequest,
     TokenResponse,
@@ -94,7 +94,40 @@ def login_controller(db: Session, login_data: LoginRequest) -> TokenResponse:
     encoded = user.password_hash if user else "pbkdf2_sha256$600000$" + "00" * 16 + "$" + "00" * 32
     if not verify_password(login_data.password, encoded) or not user:
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    # A password change racing the derivation must win or revoke the new session.
+    if not db.scalar(update(User).where(User.id == user.id, User.password_hash == encoded, User.email == user.email)
+                     .values(password_hash=encoded).returning(User.id)):
+        raise _unauthorized()
     return _issue_session(db, user.id)
+
+
+def resume_browser(db: Session, raw: str) -> TokenResponse:
+    # Preserve the session ID across navigation and provider consent redirects.
+    # Reloading cannot extend the original access-token window.
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    row = db.scalar(select(RefreshToken).where(
+        RefreshToken.token == _digest(raw), RefreshToken.revoked.is_(False), RefreshToken.expires_at > now,
+    ))
+    if not row or not db.get(User, row.user_id):
+        raise _unauthorized()
+    end = min(row.created_at + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES), row.expires_at)
+    if end <= now + timedelta(seconds=15):
+        return refresh_token_controller(db, raw)
+    token, lifetime = create_access_token({"sub": str(row.user_id), "sid": str(row.id)}, end - now)
+    return TokenResponse(access_token=token, refresh_token=raw, expires_in=lifetime)
+
+
+def reauthenticate(db: Session, actor: User, password: str):
+    if not verify_password(password, actor.password_hash):
+        raise HTTPException(403, "Current password is incorrect.")
+    valid = select(RefreshToken.id).where(
+        RefreshToken.user_id == actor.id, RefreshToken.id == actor._session_id,
+        RefreshToken.revoked.is_(False), RefreshToken.expires_at > datetime.now(timezone.utc),
+    ).exists()
+    if not db.scalar(update(User).where(
+        User.id == actor.id, User.password_hash == actor.password_hash, User.is_admin == actor.is_admin, valid
+    ).values(password_hash=actor.password_hash).returning(User.id)):
+        raise _unauthorized()
 
 
 def refresh_token_controller(db: Session, refresh_token_str: str) -> TokenResponse:
@@ -157,8 +190,7 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
 
 
 def create_user_controller(db: Session, user_in: UserCreate) -> User:
-    existing_user = model.get_user_by_email(db, user_in.email)
-    if existing_user:
+    if not model.reserve_address(db, user_in.email):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered",
@@ -195,9 +227,10 @@ def update_user_controller(db: Session, user_id: UUID, user_in: UserUpdate) -> U
             detail="User not found",
         )
 
+    if user.is_admin:
+        raise HTTPException(403, "Use your own account settings to change administrator details.")
     if user_in.email is not None and user_in.email != user.email:
-        existing_user = model.get_user_by_email(db=db, email=user_in.email)
-        if existing_user:
+        if not model.reserve_address(db, user_in.email, user_id):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Email already registered",
@@ -223,14 +256,23 @@ def delete_user_controller(db: Session, user_id: UUID) -> None:
         )
     if user.is_admin:
         raise HTTPException(status_code=409, detail="Cannot remove an administrator here")
-    from app.connectors import consent
+    from app.connectors import consent, google_oauth
+    from database.models import ActionRequest, Workflow
     from app.connectors.accounts import ACCOUNTS
 
     tokens = []
     for item in user.connections:
+        if item.provider == "calendar_edit":
+            try:
+                tokens.append((google_oauth, google_oauth.credentials(item)["refresh"]))
+            except consent.Unavailable:
+                pass
         account = ACCOUNTS.get(item.provider)
         if account and (token := account.revocation(item)):
             tokens.append((account.oauth, token))
+    codes.invalidate(db, user.id)
+    for table in (ActionRequest, Workflow):
+        db.execute(delete(table).where(table.owner_id == user.id))
     model.delete_user(db=db, user=user)
     for oauth, token in tokens:
         try:
