@@ -1,5 +1,6 @@
 from fastapi.routing import APIRouter
 
+from app.features.automation.routes import editor_router, router as automation_router
 from app.connectors.work_oauth import LABELS
 from app.features.connections.work_routes import work_router
 from app.features.agents.routes import router as agent_router
@@ -22,6 +23,8 @@ from app.features.agent_outputs.routes import router as outputs_router
 
 router = APIRouter(prefix="/api/v1")
 
+router.include_router(automation_router, tags=["automation"])
+router.include_router(editor_router, tags=["calendar edits"])
 router.include_router(user_router, tags=["user"])
 router.include_router(agent_router, tags=["agent"])
 router.include_router(preview_router, tags=["connections"])

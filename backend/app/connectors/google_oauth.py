@@ -1,4 +1,4 @@
-"""Single-process, loopback OAuth for read-only Google connectors."""
+"""Single-process, loopback OAuth for Google accounts with independent consent per capability."""
 import base64
 from hashlib import sha256
 import json
@@ -23,10 +23,16 @@ DRIVE_API = "https://www.googleapis.com/drive/v3"
 CALENDAR_API = "https://www.googleapis.com/calendar/v3"
 SCOPES = {
     "gmail": SCOPE,
+    "calendar_edit": ("https://www.googleapis.com/auth/calendar.calendarlist.readonly "
+                      "https://www.googleapis.com/auth/calendar.events.owned"),
     "drive": "https://www.googleapis.com/auth/drive.readonly",
     "calendar": ("https://www.googleapis.com/auth/calendar.calendarlist.readonly "
                  "https://www.googleapis.com/auth/calendar.events.readonly"),
 }
+
+
+class PreconditionFailed(Unavailable):
+    pass
 
 
 def config(provider: str = "gmail"):
@@ -36,6 +42,9 @@ def config(provider: str = "gmail"):
     try:
         client = os.environ[prefix + "_CLIENT_ID"].strip()
         secret = os.environ[prefix + "_CLIENT_SECRET"].strip()
+        if provider == "calendar_edit" and any(
+                client == os.getenv(other.upper() + "_CLIENT_ID", "").strip() for other in SCOPES if other != provider):
+            raise consent.Configuration("Use a separate project for calendar changes.")
         if provider == "drive" and client == os.getenv("GMAIL_CLIENT_ID", "").strip():
             raise consent.Configuration("Use a dedicated Google Drive project.")
         if provider == "calendar" and client in {
@@ -55,6 +64,8 @@ def request(method: str, url: str, *, media: bool = False, **kwargs) -> dict | b
     """Only call fixed Google endpoints. Never log response bodies, headers or form fields."""
     try:
         with httpx.stream(method, url, timeout=5, follow_redirects=False, trust_env=False, **kwargs) as response:
+            if method == "PATCH" and response.status_code == 412:
+                raise PreconditionFailed("Calendar event changed. Review it again.")
             if response.status_code == 404:
                 raise Missing("Google resource no longer available.")
             if response.status_code == 429:
@@ -134,12 +145,12 @@ def finish(item: Connection, session: UUID, ticket: str):
                    redirect_uri=redirect(item.provider), code_verifier=flow.verifier)
     refresh = data.get("refresh_token")
     if not data.get("scope") or not isinstance(refresh, str) or not refresh:
-        raise Unavailable("Read-only offline access was not granted. Reconnect the account.")
+        raise Unavailable("Offline access was not granted. Reconnect the account.")
     headers = {"Authorization": "Bearer " + data["access_token"]}
     if item.provider == "drive":
         profile = request("GET", DRIVE_API + "/about", headers=headers, params={"fields": "user(emailAddress)"}).get("user", {})
         email = profile.get("emailAddress")
-    elif item.provider == "calendar":
+    elif item.provider in ("calendar", "calendar_edit"):
         profile = request("GET", CALENDAR_API + "/users/me/calendarList/primary", headers=headers,
                           params={"fields": "id,primary"})
         email = profile.get("id") if profile.get("primary") is True else None

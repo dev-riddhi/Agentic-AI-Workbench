@@ -32,8 +32,8 @@ def local_mode(db):
         raise HTTPException(409, str(exc)) from None
 
 
-def account_router(provider: str):
-    provider_account = ACCOUNTS[provider]
+def account_router(provider: str, *, account_config=None, return_page="connections"):
+    provider_account = account_config or ACCOUNTS[provider]
     oauth = provider_account.oauth
     router = APIRouter(prefix=f"/connections/{provider}", dependencies=[Depends(prevent_caching)])
 
@@ -75,7 +75,7 @@ def account_router(provider: str):
         params = request.query_params
         request.scope["query_string"] = b""  # Keep the authorization code out of the access log.
         ticket = consent.callback(params.get("state", ""), "" if "error" in params else params.get("code", ""), provider)
-        return RedirectResponse(f"http://127.0.0.1:3000/connections#{provider}=" + ticket, status_code=303,
+        return RedirectResponse(f"http://127.0.0.1:3000/{return_page}#{provider}=" + ticket, status_code=303,
                                 headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
     @router.post("/finish", status_code=201)

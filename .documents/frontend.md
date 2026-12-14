@@ -1,5 +1,7 @@
 # Frontend architecture and operator flows
 
+[Automation](../frontend/app/automation/page.tsx) provides an owner review queue, draft workflows, optional Calendar edits and decision history. See the [review guide](reviewed-automation.md).
+
 [Backend and API](backend.md) · [Engineering review](review.md) · [Product roadmap](roadmap.md)
 
 The console uses the Next.js 16.3.4 App Router, React 19, TypeScript, Tailwind CSS 4 and next-themes. It runs separately from FastAPI. The browser contacts the API directly. The root [setup guide](../README.md) uses a loopback API and a single workstation.

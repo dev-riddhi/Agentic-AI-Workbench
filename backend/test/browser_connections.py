@@ -32,6 +32,7 @@ from test.test_preview import local_model
 from test.test_pdf_search import sample_pdf
 from test.test_retrieval import word_file
 from test.test_work_sources import FakeWork, settings
+from test.test_automation import FakeEditor, settings as editor_settings
 
 
 class BrowserConnections(WorkspaceFixture):
@@ -72,8 +73,13 @@ class BrowserConnections(WorkspaceFixture):
         self.notion = FakeNotion()
         mail, drive, calendar = FakeGoogle(), FakeDrive(), FakeCalendar()
 
+        self.editor = FakeEditor()
+        self.enterContext(patch.dict(os.environ, editor_settings()))
+
         def google(method, url, **kwargs):
             refresh = kwargs.get("data", {}).get("refresh_token")
+            if refresh == "editor-refresh" or kwargs.get("headers", {}).get("Authorization") == "Bearer editor-token":
+                return self.editor(method, url, **kwargs)
             if refresh == "calendar-refresh" or url.startswith(google_oauth.CALENDAR_API):
                 return calendar(method, url, **kwargs)
             adapter = drive if refresh == "private-refresh" or url.startswith(google_oauth.DRIVE_API) else mail
@@ -85,6 +91,10 @@ class BrowserConnections(WorkspaceFixture):
         self.enterContext(patch.dict(os.environ, settings()))
         self.enterContext(patch.object(work_oauth, "request", FakeWork()))
         with self.sessions.begin() as db:
+            edit = Connection(id=uuid4(), owner_id=self.owner, provider="calendar_edit",
+                              alias="Calendar edits", binding="oauth")
+            edit.encrypted_credentials = google_oauth.seal(edit, self.editor.email, "editor-refresh")
+            db.add(edit)
             for provider, label in work_oauth.LABELS.items():
                 item = Connection(id=uuid4(), owner_id=self.owner, provider=provider, alias=label, binding="oauth")
                 work_oauth.exchange(item, code="fixture")
@@ -198,7 +208,7 @@ class BrowserConnections(WorkspaceFixture):
         script = Path(__file__).with_name("connections.js").read_text(encoding="utf-8")
         run("open", "about:blank", "--browser=chrome")
         self.addCleanup(run, "close")
-        for phase in ("permissions", "retry", "reauthorize", "unshared", "local"):
+        for phase in ("permissions", "retry", "reauthorize", "unshared", "automation", "local"):
             code = script.replace("__PORT__", str(port)).replace("__PHASE__", phase).replace("__RUN__", self.run_path)
             code = code.replace("__SEARCH_RUN__", self.search_path).replace("__EXECUTION__", self.search_execution)
             code = code.replace("__API__", str(api.getsockname()[1])).replace("__PASSWORD__", self.password)
@@ -221,6 +231,7 @@ class BrowserConnections(WorkspaceFixture):
                 output = run("run-code", "--filename=check.js")
             self.assertIn("passed " + phase, output)
         with self.sessions() as db:
+            self.assertEqual(len(self.editor.writes), 1)
             self.assertEqual(db.query(AgentGrant).count(), 0)
             self.assertEqual(db.query(AgentAction).filter_by(status="cancelled").count(), 1)
             messages = db.query(Conversation).one().messages

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, History, Bot, Cable, Cpu, Files, FolderOpen, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
+import { ClipboardCheck, Activity, History, Bot, Cable, Cpu, Files, FolderOpen, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { Brand } from "./brand";
 
@@ -13,6 +13,7 @@ export const navigation = [
   { label: "Documents", href: "/documents", icon: Files },
   { label: "Outputs", href: "/outputs", icon: FolderOpen },
   { label: "Connections", href: "/connections", icon: Cable },
+  { label: "Automation", href: "/automation", icon: ClipboardCheck },
   { label: "Model hub", href: "/models", icon: Cpu, admin: true },
   { label: "Runtime", href: "/runtime", icon: Activity, admin: true },
   { label: "Settings", href: "/settings", icon: Settings },
