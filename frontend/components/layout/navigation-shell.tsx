@@ -10,6 +10,7 @@ import LoginPage from "@/app/auth/login/page";
 
 const KNOWN_PROTECTED_PREFIXES = [
   "/welcome",
+  "/workspaces",
   "/agents",
   "/runs",
   "/outputs",

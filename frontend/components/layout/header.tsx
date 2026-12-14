@@ -45,7 +45,7 @@ export function Header({ open }: { open: () => void }) {
   return <header className="relative z-30 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-white px-3 md:px-6 lg:px-8 dark:bg-zinc-950">
     <div className="flex items-center gap-2 text-sm font-medium">
       <button className="wb-icon lg:hidden!" aria-label="Open navigation" onClick={open}><Menu size={20}/></button>
-      <span className="wb-muted hidden sm:inline">Workspace</span><ChevronRight className="wb-muted hidden sm:block" size={14}/>
+      <span className="wb-muted hidden sm:inline">{path.startsWith("/workspaces/") ? "Team" : "Personal"}</span><ChevronRight className="wb-muted hidden sm:block" size={14}/>
       <span className="hidden min-[390px]:inline">{title}</span>
     </div>
     <div ref={group} className="flex items-center gap-1 sm:gap-2">
