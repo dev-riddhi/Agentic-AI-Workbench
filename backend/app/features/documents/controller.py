@@ -7,6 +7,7 @@ from fastapi import HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.connectors import document_index
 from app.features.documents import model
 from database.models import Document
 
@@ -96,3 +97,4 @@ def delete_document_controller(db: Session, owner_id: UUID, doc_id: UUID) -> Non
             pass
 
     model.delete_document(db=db, document=document)
+    document_index.forget(doc_id)

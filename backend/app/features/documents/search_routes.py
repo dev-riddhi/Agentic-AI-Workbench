@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.connectors import local_notes as notes, pdf_text, pdf_worker, uploads
+from app.connectors import embeddings, local_notes as notes, pdf_text, pdf_worker, uploads
 from app.features.connections.routes import Actor, Database, prevent_caching, remove_grant, save_grant
 from database.models import Agent, Connection
 
@@ -17,6 +17,7 @@ References = Annotated[list[Annotated[str, Field(pattern=uploads.REF)]],
 
 
 class Search(uploads.Search):
+    ocr: bool = False
     document_ids: list[Annotated[UUID, Field(strict=False)]] = Field(min_length=1, max_length=uploads.MAX_FILES)
     resources: References | None = None
 
@@ -28,7 +29,12 @@ class Permission(BaseModel):
 
 
 def unavailable():
-    return HTTPException(409, "A file changed or is unavailable. Use UTF-8 .md or .txt up to 128 KiB or PDFs up to 4 MiB.")
+    return HTTPException(409, "A file changed or is unavailable. Use UTF-8 .md or .txt up to 128 KiB or PDF and DOCX up to 4 MiB.")
+
+
+@router.get("/search/options")
+def options(user: Actor):
+    return {"semantic": embeddings.available(), "ocr": pdf_text.ocr_available()}
 
 
 @router.post("/search")
@@ -36,11 +42,10 @@ def search(body: Search, db: Database, user: Actor):
     try:
         if body.offset and not body.resources:
             raise notes.Unavailable
-        files = uploads.load(db, user.id, body.document_ids, body.resources)
+        files = uploads.load(db, user.id, body.document_ids, body.resources, ocr=body.ocr)
         refs = [text.ref for text in files]
         result = uploads.search(files, body)
-        if any(text.pdf for text in files):
-            uploads.verify(db, user.id, refs)
+        uploads.verify(db, user.id, refs)
         return dict(resources=refs, **result)
     except pdf_text.Unavailable as exc:
         raise HTTPException(409, str(exc)) from None
@@ -52,11 +57,12 @@ def search(body: Search, db: Database, user: Actor):
 def excerpt(document_id: UUID, revision: Annotated[str, Query(pattern=notes.DIGEST)],
             line: Annotated[int, Query(ge=1, le=notes.MAX_BYTES)],
             start: Annotated[int, Query(ge=0, le=notes.MAX_BYTES)], db: Database, user: Actor,
-            page: Annotated[int | None, Query(ge=1, le=pdf_worker.MAX_PAGES)] = None):
+            page: Annotated[int | None, Query(ge=1, le=pdf_worker.MAX_PAGES)] = None,
+            ocr_revision: Annotated[str | None, Query(pattern=notes.DIGEST)] = None):
     try:
-        text, = uploads.selected(db, user.id, [f"{document_id}/{revision}"])
-        if text.pdf:
-            uploads.verify(db, user.id, [text.ref])
+        suffix = f"/ocr/{ocr_revision}" if ocr_revision else ""
+        text, = uploads.selected(db, user.id, [f"{document_id}/{revision}{suffix}"])
+        uploads.verify(db, user.id, [text.ref])
         return uploads.excerpt(text, line, start, page)
     except pdf_text.Unavailable as exc:
         raise HTTPException(409, str(exc)) from None
@@ -73,9 +79,8 @@ def grant(agent_id: UUID, body: Permission, db: Database, user: Actor):
     if not db.scalar(select(Agent.id).where(Agent.id == agent_id, Agent.owner_id == user.id)):
         raise HTTPException(404, "Agent not found")
     try:
-        files = uploads.selected(db, user.id, body.resources)
-        if any(text.pdf for text in files):
-            uploads.verify(db, user.id, body.resources)
+        uploads.selected(db, user.id, body.resources)
+        uploads.verify(db, user.id, body.resources)
     except pdf_text.Unavailable as exc:
         raise HTTPException(409, str(exc)) from None
     except notes.Unavailable:

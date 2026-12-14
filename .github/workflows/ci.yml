@@ -41,6 +41,14 @@ jobs:
         run: uv sync --locked
       - name: Check SQLite upgrades, rollback and legacy data
         run: uv run --no-sync python -m unittest -v test.ci.migrations
+      - name: Enable the local OCR integration test on Linux
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v tesseract || ! tesseract --list-langs | grep -qx eng; then
+            sudo apt-get update
+            sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
+          fi
+          echo "WORKBENCH_TESSERACT=$(command -v tesseract)" >> "$GITHUB_ENV"
       - name: Run isolated backend tests
         run: uv run --no-sync python -m unittest test.ci.regression
       - name: Verify file formats and tool registry
