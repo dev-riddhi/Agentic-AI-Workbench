@@ -26,7 +26,7 @@ Checks leave schedules and permissions intact. Pause a schedule separately if it
 
 | Provider | What the check reads |
 | --- | --- |
-| [Uploaded documents](document-search.md) | Read up to eight local Markdown, plain-text or [PDF](pdf-search.md) files and compare their digests with the approved revisions. This check skips PDF extraction. A missing or changed version requires selection review. |
+| [Uploaded documents](document-search.md) | Read up to eight local Markdown, plain-text, DOCX or [PDF](pdf-search.md) files and compare their digests with the approved revisions. Only [OCR grants](document-retrieval.md) repeat extraction. A missing or changed version requires selection review. |
 | [Local notes](connections.md) | Verify the approved folder identity and match saved path digests against a bounded directory scan. Note bodies remain unopened. A limited scan can leave some paths unverified. |
 | [Gmail](gmail.md) | Verify the label and, when saved, thread membership using message IDs, thread IDs and labels. An unavailable label also prevents checking its thread. No message bodies or attachments are requested. |
 | [Drive and Docs](drive.md) | Check file identity, trash status, supported type, size and download capability. For folder selections, verify the original parent. No media download or Docs content request runs. |

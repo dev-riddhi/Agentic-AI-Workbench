@@ -6,9 +6,9 @@
 
 | Check | Scope |
 | --- | --- |
-| Backend (ubuntu-24.04) | SQLite migration tests, isolated backend tests including [workspace pages and previews](scalability-redesign.md), concurrent [output writers](output-isolation.md) and [GGUF validation, network policy, sessions and cancellation](core-reliability.md), plus POSIX PDF limits, file formats, tool registry and OpenAPI generation |
-| Backend (windows-2025) | Same commands, including Windows paths and PDF worker job limits. Each platform reports separately even when the other fails. |
-| Console and browser | Locked npm install, ESLint, generated Next.js route types, TypeScript, production build and the [Playwright regression](../backend/test/browser_connections.py) against that build on Ubuntu, including a stop request and [agent stream recovery](agent-streams.md), [two-tab chat and retry checks](chat-turns.md), output navigation at desktop and phone widths, keyboard paging, timeline and schedule previews, refresh rotation and local-only controls |
+| Backend (ubuntu-24.04) | SQLite migration tests, isolated backend tests including [workspace pages and previews](scalability-redesign.md), concurrent [output writers](output-isolation.md) and [GGUF validation, network policy, sessions and cancellation](core-reliability.md), plus [OCR of a synthetic mixed PDF](document-retrieval.md), POSIX PDF limits, file formats, tool registry and OpenAPI generation |
+| Backend (windows-2025) | Covers Windows paths and worker job limits. Real OCR is provisioned on Linux. The optional semantic model test requires locally prepared weights. Each platform reports separately even when the other fails. |
+| Console and browser | Locked npm install, ESLint, generated Next.js route types, TypeScript, production build and the [Playwright regression](../backend/test/browser_connections.py) against that build on Ubuntu, including a stop request and [agent stream recovery](agent-streams.md), [two-tab chat and retry checks](chat-turns.md), output navigation at desktop and phone widths, keyboard paging, timeline and schedule previews, ranked DOCX retrieval, refresh rotation and local-only controls |
 
 The workflow requests read-only repository contents, disables retained checkout credentials and uses hosted runners. It has no deployment step, provider credentials, live model requirement or access to a workstation database. Dependency installation and the Next.js font build require network access. Making these checks mandatory for merging is a separate repository setting.
 
