@@ -1,13 +1,14 @@
 from datetime import datetime, timezone
+from threading import Event
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.features.agents import controller
+from app.features.agents.stream import AgentStreamResponse
 from app.features.agents.dashboard import Dashboard, RunDetail, dashboard, run_detail
 from app.features.agents.schemas import (
     AgentCreate,
@@ -179,19 +180,33 @@ def run_agent_stream(
     id: UUID = Depends(owned_agent),
 ):
     """Executes the agent and streams lifecycle events and keep-alive heartbeats in real-time via SSE."""
-    return StreamingResponse(
-        controller.run_agent_stream_controller(
-            db=db,
-            agent_id=id,
-            run_in=run_in,
-        ),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+    cancel = Event()
+    return AgentStreamResponse(
+        controller.run_agent_stream_controller(db, id, run_in, cancel), cancel,
     )
+
+
+class ExecutionStatus(BaseModel):
+    execution_id: UUID
+    status: str
+    action_id: UUID | None = None
+
+
+@router.get("/{id}/executions/{execution_id}", response_model=ExecutionStatus)
+def execution_status(
+    execution_id: UUID, response: Response, id: UUID = Depends(owned_agent), db: Session = Depends(get_db),
+):
+    """Resolve one run after disconnect without returning prompts or starting work."""
+    response.headers["Cache-Control"] = "no-store"
+    active = controller.get_agent_thread_status_controller(id)
+    if active.get("execution_id") == str(execution_id):
+        return ExecutionStatus(execution_id=execution_id, status=active["status"])
+    saved = db.execute(select(AgentAction.id, AgentAction.status).where(
+        AgentAction.agent_id == id, AgentAction.execution_id == str(execution_id)
+    )).one_or_none()
+    if not saved:
+        raise HTTPException(404, "No confirmed outcome for this execution")
+    return ExecutionStatus(execution_id=execution_id, status=saved.status, action_id=saved.id)
 
 
 @router.post("/{id}/stop", response_model=AgentStopResponse, status_code=status.HTTP_200_OK)

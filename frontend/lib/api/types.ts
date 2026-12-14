@@ -233,6 +233,10 @@ export interface AgentStopResponse {
 }
 
 export interface AgentStreamEvent {
+  action_id?: string | null;
+  skipped_events?: number;
+  truncated?: boolean;
+  details_omitted?: boolean;
   run_context?: RunContext;
   execution_id?: string;
   type:

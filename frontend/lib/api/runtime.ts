@@ -96,8 +96,8 @@ export const runtimeApi = {
     return response.data;
   },
 
-  stopAgent: async (agentId: string): Promise<{ success: boolean; message: string }> => {
-    const response = await apiClient.post(`/runtime/agents/${agentId}/stop`);
+  stopAgent: async (agentId: string, executionId: string): Promise<{ success: boolean; message: string }> => {
+    const response = await apiClient.post(`/runtime/agents/${agentId}/stop`, { execution_id: executionId });
     return response.data;
   },
 };

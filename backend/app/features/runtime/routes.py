@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.features.runtime import controller
 from app.features.agents.controller import run_agent_controller, stop_agent_controller
-from app.features.agents.schemas import AgentRunRequest
+from app.features.agents.schemas import AgentRunRequest, AgentStopRequest
 from app.features.agents.routes import owned_agent
 from app.features.runtime.schemas import (
     ActiveAgentRuntimeItem,
@@ -134,8 +134,9 @@ def start_agent(
 
 @router.post("/agents/{id}/stop", status_code=status.HTTP_200_OK)
 def stop_agent(
+    req: AgentStopRequest | None = None,
     agent_id: UUID = Depends(owned_agent),
     db: Session = Depends(get_db),
 ):
-    result = stop_agent_controller(db, agent_id)
+    result = stop_agent_controller(db, agent_id, req)
     return {"success": True, "message": result.message}

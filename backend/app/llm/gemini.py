@@ -12,7 +12,7 @@ Provides the exact same function and client interfaces as llama.cpp.py:
 All operations route to the latest free-tier model: `gemini-2.5-flash-lite` (with fallback to `gemini-3-flash-preview`).
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 import logging
 import os
 from pathlib import Path
@@ -193,6 +193,7 @@ def request_model(
     stream: bool = False,
     client: genai.Client | None = None,
     system_prompt: str | None = None,
+    request_budget: Callable[[], float] | None = None,
     **kwargs: Any,
 ) -> GeminiResponseWrapper | Iterator[GeminiResponseWrapper]:
     """Sends a generation request to the Gemini model (`gemini-2.5-flash-lite` with fallback).
@@ -238,6 +239,11 @@ def request_model(
 
     last_error: Exception | None = None
     for target_model in candidate_models:
+        if request_budget:
+            config.http_options = types.HttpOptions(
+                timeout=max(1, int(request_budget() * 1000)),
+                retry_options=types.HttpRetryOptions(attempts=1),
+            )
         try:
             if stream:
                 gen_stream = cli.models.generate_content_stream(

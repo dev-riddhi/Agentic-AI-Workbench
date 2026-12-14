@@ -251,7 +251,7 @@ export default function RuntimePage() {
     }
   };
 
-  const handleStopAgentWorker = async (agentId: string, agentName: string) => {
+  const handleStopAgentWorker = async (agentId: string, agentName: string, executionId: string) => {
     const ok = await confirm({
       title: 'Stop Agent Worker',
       message: `Request cancellation for agent "${agentName}"?`,
@@ -263,7 +263,7 @@ export default function RuntimePage() {
 
     setIsStoppingAgentId(agentId);
     try {
-      await runtimeApi.stopAgent(agentId);
+      await runtimeApi.stopAgent(agentId, executionId);
       refresh();
       toast.info(`Stop requested for "${agentName}". Check run history for the outcome.`);
     } catch (err: unknown) {
@@ -685,11 +685,11 @@ export default function RuntimePage() {
                           <button
                             type="button"
                             disabled={isStoppingAgentId === item.agent_id}
-                            onClick={() => handleStopAgentWorker(item.agent_id, item.agent_name)}
+                            onClick={() => handleStopAgentWorker(item.agent_id, item.agent_name, item.id)}
                             className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/20 border text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
                           >
                             <Square className="w-3 h-3 fill-current" />
-                            <span>{isStoppingAgentId === item.agent_id ? 'Stopping...' : 'Terminate'}</span>
+                            <span>{isStoppingAgentId === item.agent_id ? 'Stopping...' : 'Stop run'}</span>
                           </button>
                         </td>
                       </tr>
