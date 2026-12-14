@@ -15,7 +15,7 @@ from uuid import uuid4
 from cryptography.fernet import Fernet
 import uvicorn
 
-from app.connectors import consent, github_oauth, google_oauth, notion_oauth
+from app.connectors import consent, github_oauth, google_oauth, notion_oauth, work_oauth
 from app.features.chat import controller as chat
 from app.runtime.agent_runtime import agent_runtime
 from app.runtime.recovery import recover_on_startup
@@ -31,6 +31,7 @@ from test.test_notion import FakeNotion, PAGE
 from test.test_preview import local_model
 from test.test_pdf_search import sample_pdf
 from test.test_retrieval import word_file
+from test.test_work_sources import FakeWork, settings
 
 
 class BrowserConnections(WorkspaceFixture):
@@ -81,7 +82,13 @@ class BrowserConnections(WorkspaceFixture):
         self.enterContext(patch.object(github_oauth, "request", FakeGitHub()))
         self.enterContext(patch.object(google_oauth, "request", google))
         self.enterContext(patch.object(notion_oauth, "request", self.notion))
+        self.enterContext(patch.dict(os.environ, settings()))
+        self.enterContext(patch.object(work_oauth, "request", FakeWork()))
         with self.sessions.begin() as db:
+            for provider, label in work_oauth.LABELS.items():
+                item = Connection(id=uuid4(), owner_id=self.owner, provider=provider, alias=label, binding="oauth")
+                work_oauth.exchange(item, code="fixture")
+                db.add(item)
             db.get(AIModel, self.model_id).status = "ready"
             agent_id, action_id = uuid4(), uuid4()
             self.run_path = f"/agents/{agent_id}/runs/{action_id}"
@@ -111,13 +118,16 @@ class BrowserConnections(WorkspaceFixture):
             call = dict(name="calendar_agenda", result=dict(success=True, calendar_sources=[source]))
             repo = dict(repository="studio/workbench", number=8, kind="pull", updated="2026-03-08T08:00:00Z")
             digest = dict(name="github_digest", result=dict(success=True, github_sources=[repo]))
+            message = dict(provider="slack", citation="[S1234567890]",
+                           url="https://studio.slack.com/archives/C01234567/p1234567890123456")
+            source_call = dict(name="slack_read", result=dict(success=True, work_sources=[message]))
             db.add(AgentAction(id=action_id, agent_id=agent_id, agent_name="Release notes",
                                execution_id=str(uuid4()), status="output_failed", final_output="See 2026-03-08 C1.1",
                                run_context=dict(provider="llama.cpp", requested_model="Fixture",
                                                 models=["fixture.gguf"], trigger="schedule",
                                                 scheduled_for="2026-03-08T11:15:00Z", execution_status="completed",
                                                 instruction_revision=sha256(b"Summarize").hexdigest()),
-                               tool_calls_count=2, tool_calls=json.dumps([call, digest])))
+                               tool_calls_count=3, tool_calls=json.dumps([call, digest, source_call])))
             for days in range(2, 20):
                 db.add(AgentAction(agent_id=agent_id, agent_name="Release notes", status="completed",
                                    final_output="Historic answer", execution_time_seconds=days / 10,

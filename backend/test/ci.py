@@ -31,6 +31,7 @@ def regression():
         "test.test_notion",
         "test.test_calendar",
         "test.test_github",
+        "test.test_work_sources",
         "test.test_briefing",
         "test.test_preview",
         "test.test_document_search",

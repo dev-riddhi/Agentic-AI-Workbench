@@ -1,3 +1,4 @@
+import type { WorkProvider } from "./work-sources";
 import { apiClient } from "./client";
 
 export interface Connection {
@@ -9,14 +10,14 @@ export interface Connection {
 
 export interface AccessCheck {
   status: "ok" | "missing" | "limited" | "folder" | "setup" | "reauthorize" | "retry" |
-    "testing" | "tools" | "denied";
+    "testing" | "offline" | "tools" | "denied";
   missing: number;
   checked_at: string;
   next_run_at: string | null;
 }
 
 export interface Grant {
-  provider: "uploads" | "calendar" | "github" | "gmail" | "local_notes" | "notion" | "drive";
+  provider: WorkProvider | "uploads" | "calendar" | "github" | "gmail" | "local_notes" | "notion" | "drive";
   version: string;
   agent_id: string;
   connection_id: string;

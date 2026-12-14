@@ -16,10 +16,10 @@ const providers = {
   notion: { api: notion, picker: NotionPicker, icon: BookOpen, label: "Notion", service: "Notion" },
 };
 type Provider = keyof typeof providers;
-type Props = { provider: Provider; data: Catalog; reload: () => void };
+type Props = { provider: Provider; data: Catalog; paused: boolean; reload: () => void };
 type Agent = Catalog["agents"][number];
 
-export function DocumentPanel({ provider, data, reload }: Props) {
+export function DocumentPanel({ provider, data, paused, reload }: Props) {
   const { api, icon: Icon, label, service } = providers[provider];
   const isNotion = provider === "notion";
   const { toast, confirm } = useToast();
@@ -100,19 +100,19 @@ export function DocumentPanel({ provider, data, reload }: Props) {
           <p className="wb-muted leading-6">{isNotion
             ? "Choose which pages and databases to share in Notion. Sharing a parent can give Workbench access to child pages. Agents only see what you select here after connecting."
             : "Google grants Workbench read access to all your Drive files. You choose which files each agent can use after connecting."}</p>
-          <button className="wb-button wb-primary" disabled={busy || data.testing} onClick={connect}>Continue to {service} <ArrowUpRight size={16}/></button>
+          <button className="wb-button wb-primary" disabled={busy || paused} onClick={connect}>Continue to {service} <ArrowUpRight size={16}/></button>
         </div>}
       {!!assigned.length && <div className="border-t border-[var(--line)] p-5 sm:px-6 space-y-4">
         <h3 className="wb-kicker">Agent access</h3>
         {assigned.map(a => {
           const grant = grants.find(g => g.agent_id === a.id)!;
           return <AgentAccess key={grant.version} agent={a} grant={grant} busy={busy}
-            paused={a.has_tools || data.testing} canEdit={!!status?.configured && !data.testing}
+            paused={a.has_tools || paused} canEdit={!!status?.configured && !paused}
             summary={`${grant.resources.length} selected · ${grant.actions.includes(provider + "_read") ? "Search and read" : "Titles only"}`}
             edit={() => setSelected(a.id)} revoke={() => remove(a)}/>;
         })}
       </div>}
-      {id && status?.configured && !data.testing && <div className="border-t border-[var(--line)] p-5 sm:p-6 space-y-4">
+      {id && status?.configured && !paused && <div className="border-t border-[var(--line)] p-5 sm:p-6 space-y-4">
         <label className="block font-medium">Agent
           <select className="wb-input mt-2 font-normal" value={selected} onChange={e => setSelected(e.target.value)}>
             <option value="">Choose an agent</option>

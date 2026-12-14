@@ -4,7 +4,7 @@
 
 An operator can give a local agent a short list of Markdown and plain text files. The agent can find titles or read excerpts and cite specific lines. The source stays in its original folder. A separate connection is needed for each approved folder. Local notes use no background index, sync job or external account. [Gmail](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [Calendar](calendar.md) and [GitHub](github.md) are separate optional providers.
 
-Use [Check access](connector-health.md) beside an agent to verify its saved selection before a scheduled run. The same control is available for Gmail, Drive, Notion, Calendar and GitHub.
+Use [Check access](connector-health.md) beside an agent to verify its saved selection before a scheduled run. The same control is available for Gmail, Drive, Notion, Calendar, GitHub and the [five work connectors](work-connectors.md).
 
 ![Selecting two notes for a scheduled agent in the disposable workspace](output/playwright/connections.png)
 

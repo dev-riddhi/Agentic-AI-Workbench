@@ -18,6 +18,7 @@ Use **Connections → provider → Agent access → Check access** to verify one
 | Request denied | Review provider permissions and service restrictions. A denial alone cannot establish that an item was deleted. |
 | Couldn’t verify access | Wait before trying again. A timeout, rate limit or temporary provider error can leave the selection unverified. |
 | Access paused | Switch off Gemini testing or disable the agent's ordinary tools before checking again. |
+| Local-only mode | Hosted checks return `offline` without contacting the provider. Grants can still be revoked. |
 | Access changed | Refresh Connections to load the current grant. Another session may have edited or revoked it. |
 
 Checks leave schedules and permissions intact. Pause a schedule separately if it should wait for a repair. Results are snapshots held in the current view. Editing a grant, refreshing the page or switching providers clears them. An agent run still enforces its own permission checks.
@@ -30,6 +31,8 @@ Checks leave schedules and permissions intact. Pause a schedule separately if it
 | [Local notes](connections.md) | Verify the approved folder identity and match saved path digests against a bounded directory scan. Note bodies remain unopened. A limited scan can leave some paths unverified. |
 | [Gmail](gmail.md) | Verify the label and, when saved, thread membership using message IDs, thread IDs and labels. An unavailable label also prevents checking its thread. No message bodies or attachments are requested. |
 | [Drive and Docs](drive.md) | Check file identity, trash status, supported type, size and download capability. For folder selections, verify the original parent. No media download or Docs content request runs. |
+| [Slack, Teams and Jira](work-connectors.md) | Resolve the channel or project ID and check eligibility. No message history or issue search runs. |
+| [OneDrive and OneNote](work-connectors.md) | Resolve the file or page ID and check metadata and link format. No content download runs. |
 | [GitHub](github.md) | Verify app permissions, installation access and selected repository identities. No issue or pull request query runs. |
 | [Calendar](calendar.md) | Verify selected calendar identities, visibility, time zones and event access roles using the calendar list. No events are requested. |
 | [Notion](notion.md) | Check page metadata, trash state and data source membership for rows. Metadata responses can contain titles and properties. The check makes no block reads. |
@@ -46,7 +49,7 @@ A completed check returns `status`, `missing`, `checked_at` and `next_run_at`. I
 
 ## Repeatable verification
 
-Run the [focused backend and frontend checks](../README.md#focused-verification) first. The backend tests use synthetic fixtures to cover all six providers, metadata-only requests, inaccessible selections, owner isolation, configuration, authorization, temporary failures, paused access, stale versions and changes during a request.
+Run the [focused backend and frontend checks](../README.md#focused-verification) first. The backend tests use synthetic fixtures to cover all eleven providers, metadata-only requests, inaccessible selections, owner isolation, configuration, authorization, temporary failures, paused access, stale versions and changes during a request.
 
 The [browser fixture](../backend/test/browser_connections.py) requires a production frontend build configured for the loopback API on port 8000, Node, Chrome and the Playwright CLI installed by `npm ci` in `frontend`. See [continuous integration](ci.md). From the repository root, run the following after building the frontend.
 
@@ -55,4 +58,4 @@ Set-Location backend
 uv run python -m unittest test.browser_connections
 ```
 
-The fixture starts Next.js and FastAPI on temporary loopback ports with a disposable SQLite database and scheduler startup disabled. [Playwright](../backend/test/connections.js) redirects browser API traffic to the fixture and blocks other origins. The test searches uploaded files, edits and revokes access, and opens a saved reference before and after deletion. It evaluates all three [briefing previews](briefing-preview.md) with a scripted model, then grants, checks, narrows and revokes permissions for all six providers. It also checks error handling for a temporary outage, rejected authorization and a missing Notion page at phone width. It confirms a paired grant, checks that changing scope requires confirmation again and verifies that Calendar still works after GitHub revocation. It checks the mobile Calendar and GitHub pickers and both kinds of saved links. The fixture uses synthetic accounts and simulated providers. Live consent and model output quality remain separate checks.
+The fixture starts Next.js and FastAPI on temporary loopback ports with a disposable SQLite database and scheduler startup disabled. [Playwright](../backend/test/connections.js) redirects browser API traffic to the fixture and blocks other origins. The test searches uploaded files, edits and revokes access, and opens a saved reference before and after deletion. It evaluates all three [briefing previews](briefing-preview.md) with a scripted model, then grants, checks and revokes permissions for all eleven providers. It edits selections and verifies that changing a reviewed source hides the save button. It also checks error handling for a temporary outage, rejected authorization and a missing Notion page at phone width. It confirms a paired grant, checks that changing scope requires confirmation again and verifies that Calendar still works after GitHub revocation. It checks the mobile Calendar and GitHub pickers and saved Calendar, GitHub and Slack links. In local-only mode, it checks that hosted editors are hidden while disconnect remains available. The fixture uses synthetic accounts and simulated providers. Live consent and model output quality remain separate checks.

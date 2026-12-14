@@ -10,6 +10,9 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import network
+from app.connectors import work_sources as work
+from app.connectors.accounts import ACCOUNTS
 from app.connectors import calendar, consent, drive, github, gmail, local_notes as notes, notion, pdf_text, uploads
 from app.features.settings.model import get_is_testing
 from database.models import Agent, AgentGrant, Connection
@@ -21,7 +24,7 @@ class Check(BaseModel):
 
 
 Status = Literal["ok", "missing", "limited", "folder", "setup", "reauthorize",
-                 "retry", "testing", "tools", "denied"]
+                 "retry", "testing", "tools", "denied", "offline"]
 
 
 class Result(BaseModel):
@@ -50,6 +53,10 @@ def _verify(db: Session, item: Connection, refs: list[str]) -> tuple[Status, int
         missing = sum(key not in files for key in refs)
         if missing and limited:
             return "limited", 0
+    elif item.provider in work.ACTION:
+        with work.valid_response():
+            work.Reader(db, item).resolve(work.selection(item.provider, refs))
+        return "ok", 0
     elif item.provider == github.PROVIDER:
         selection = github.Selection.parse(refs)
         found, limited = github.Projects(db, item).repositories()
@@ -122,6 +129,8 @@ def check(db: Session, owner: UUID, connection: UUID, agent: UUID, version: UUID
         if row.version != version:
             raise HTTPException(409, "Grant changed. Refresh Connections.")
         paused = "testing" if get_is_testing(db) else "tools" if row.has_tools else None
+        if row.Connection.provider in ACCOUNTS and network.local_only():
+            paused = "offline"
         return row, paused
 
     row, status = current()
