@@ -208,7 +208,7 @@ def update_user(
     if user_in.email is not None or user_in.password is not None:
         with session.attempts.check(request, admin.email):
             controller.reauthenticate(db, admin, user_in.current_password or "")
-    return controller.update_user_controller(db=db, user_id=user_id, user_in=user_in)
+    return controller.update_user_controller(db=db, user_id=user_id, user_in=user_in, actor=admin)
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -221,4 +221,4 @@ def delete_user(
 ):
     with session.attempts.check(request, admin.email):
         controller.reauthenticate(db, admin, data.current_password)
-        controller.delete_user_controller(db=db, user_id=user_id)
+        controller.delete_user_controller(db=db, user_id=user_id, actor=admin)

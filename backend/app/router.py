@@ -17,6 +17,8 @@ from app.features.documents.search_routes import router as search_router
 from app.features.documents.routes import router as document_router
 from app.features.runtime.routes import router as runtime_router
 from app.features.settings.routes import router as settings_router
+from app.features.teams.routes import router as team_router
+from app.features.teams.agents import router as shared_router
 from app.features.user.routes import router as user_router
 from app.features.notifications.routes import router as notifications_router
 from app.features.agent_outputs.routes import router as outputs_router
@@ -26,6 +28,8 @@ router = APIRouter(prefix="/api/v1")
 router.include_router(automation_router, tags=["automation"])
 router.include_router(editor_router, tags=["calendar edits"])
 router.include_router(user_router, tags=["user"])
+router.include_router(team_router, tags=["teams"])
+router.include_router(shared_router, tags=["shared agents"])
 router.include_router(agent_router, tags=["agent"])
 router.include_router(preview_router, tags=["connections"])
 router.include_router(github_router, tags=["github"])
