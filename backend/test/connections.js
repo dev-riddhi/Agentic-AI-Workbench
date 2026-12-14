@@ -27,6 +27,11 @@ async page => {
       return route.abort();
     });
     await page.goto(origin + "/login");
+    await page.getByRole("link", { name: "Try the demo" }).click();
+    await visible(button("Run demo agent"));
+    await page.getByRole("link", { name: "Exit demo" }).click();
+    await visible(button("Sign in"));
+    if (await page.evaluate(() => localStorage.getItem("workbench_login"))) throw Error("Demo created a login");
     await page.getByLabel("Email address").fill("owner@example.com");
     await page.getByLabel("Password", { exact: true }).fill("__PASSWORD__");
     await button("Sign in").click();

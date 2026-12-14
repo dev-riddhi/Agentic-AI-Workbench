@@ -6,6 +6,7 @@ import { accounts, accountMessage, type Enrollment } from "@/lib/api/accounts";
 import { PasswordField } from "@/components/password-field";
 import Link from "next/link";
 import { useAuth } from "@/context/auth-context";
+import { DemoLink } from "@/components/demo-link";
 import { Brand } from "@/components/layout/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -176,6 +177,10 @@ export default function LoginPage() {
             <p role="alert">Check that the local API is running, then try again.</p>
             <button className="wb-button" onClick={() => window.location.reload()}>Try again</button>
           </div> : <AccessForm first={first}/>}
+        {!isAuthenticated && <div className="mt-6 text-center">
+          <DemoLink/>
+          <p className="wb-muted text-xs mt-2">Explore with sample data. No account needed.</p>
+        </div>}
       </div>
     </section>
     <section className="hidden lg:flex flex-col justify-center bg-[#083639] text-white m-4 ml-0 rounded-3xl overflow-hidden py-8">

@@ -13,7 +13,8 @@ The console uses the Next.js 16.3.4 App Router, React 19, TypeScript, Tailwind C
 ```text
 RootLayout
   Providers (theme from the system or saved preference)
-    AuthProvider (session and profile)
+    /demo → public simulation with sample records only
+    other routes → AuthProvider (session and profile)
       ToastProvider (feedback)
         NotificationProvider (recent items and live events)
           NavigationShell (pathname and session)
@@ -25,6 +26,7 @@ RootLayout
 | Route | Main task | Implementation notes |
 | --- | --- | --- |
 | `/`, `/login`, `/auth/login` | Start a session | The root sends authenticated users to Agents. The other paths share [sign-in, enrollment and recovery](account-access.md) |
+| [Demo](../frontend/app/demo/page.tsx) | Explore a sample agent | [Interactive demo](demo-workspace.md) with fixed citations, outage simulation and draft decisions. A full document navigation applies the demo network policy. |
 | [Welcome](../frontend/app/welcome/page.tsx) | Start using Workbench | Shows first steps by role and is available from My account |
 | [Agents](../frontend/app/agents/page.tsx) | Find, create or open an agent | Requests an owner-scoped [dashboard](../frontend/lib/api/dashboard.ts) with search, pagination, last outcomes, five recent runs, up to five pending [interruption reviews](run-recovery.md) and activity for seven UTC dates. Reloads every 20 seconds |
 | [New agent](../frontend/app/agents/new/page.tsx) | Compose instructions, select model, schedule, tools and documents | Fetches models and documents independently with `Promise.allSettled`. Serializes trigger text in the client. [Tool choices](../frontend/lib/use-tools.ts) match the API registry against local descriptions and icons |
