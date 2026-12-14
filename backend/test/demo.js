@@ -1,0 +1,105 @@
+// Playwright CLI runs this between the authenticated checks and the fresh installation.
+async page => {
+  const origin = "http://127.0.0.1:__PORT__";
+  await page.goto(origin + "/welcome");
+  const link = name => page.getByRole("link", { name, exact: true });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const box = name => page.getByRole("checkbox", { name, exact: true });
+  const see = text => page.getByText(text).first().waitFor({ state: "visible" });
+  const absent = async text => {
+    if (await page.getByText(text).count()) throw Error("Unexpected demo content " + text);
+  };
+  const fit = async () => {
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Demo overflow");
+  };
+  const storage = () => page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  const cookies = async () => JSON.stringify(await page.context().cookies());
+  await link("Try the demo").waitFor();
+  const before = await storage();
+  const existing = await cookies();
+  if (!before.includes("workbench_session") || !existing.includes("workbench_refresh")) throw Error("Expected signed-in fixture");
+
+  const unexpected = [];
+  const guard = async route => {
+    const url = new URL(route.request().url());
+    // Next prefetches console links until the new document commits.
+    if (page.url() === origin + "/welcome" && !route.request().isNavigationRequest()) {
+      return route.fallback();
+    }
+    if (url.origin === origin && (url.pathname === "/demo" || url.pathname === "/favicon.ico" ||
+        url.pathname.startsWith("/_next/static/")) && route.request().method() === "GET") {
+      return route.continue();
+    }
+    unexpected.push(route.request().resourceType() + " " + url.pathname);
+    return route.abort();
+  };
+  await page.addInitScript(() => {
+    if (location.pathname !== "/demo") return;
+    window.demoViolations = [];
+    document.addEventListener("securitypolicyviolation", event => window.demoViolations.push(event.effectiveDirective));
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key.startsWith("workbench_") || key.endsWith("_token")) window.demoViolations.push("session read");
+      return get.call(this, key);
+    };
+  });
+  const verify = async () => {
+    const blocked = await page.evaluate(() => window.demoViolations);
+    if (unexpected.length || blocked.length) throw Error("Demo isolation failed " + [...unexpected, ...blocked]);
+    if (await storage() !== before || await cookies() !== existing) throw Error("Demo modified browser state");
+    await fit();
+  };
+
+  // Register the guard only for demo documents, leaving the fixture's API routing intact.
+  await page.route("**/*", guard);
+  const response = page.waitForResponse(r => r.url() === origin + "/demo" && r.request().isNavigationRequest());
+  await link("Try the demo").click();
+  if (!(await response).headers()["content-security-policy"]?.includes("connect-src 'none'")) throw Error("Missing demo policy");
+  await see("Source preview");
+  await verify();
+  await box("Local notes").uncheck();
+  await absent(/Mira/);
+  await button("Run demo agent").click();
+  await see("Your briefing");
+  await page.locator("#result:focus").waitFor();
+  await page.locator("summary").filter({ hasText: "GitHub" }).press("Enter");
+  await see(/The date picker now works/);
+  await button("Review draft").click();
+  await see(/give the keyboard navigation fix/);
+  await absent(/Mira/);
+  await button("Approve draft").click();
+  await see("Draft approved");
+  await verify();
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await link("Reset demo").click();
+  await see("Source preview");
+  await see(/Mira/);
+  await fit();
+  await box("Simulate a GitHub outage").check();
+  await button("Run demo agent").click();
+  await see(/Read 2 of 3/);
+  await page.locator("#result:focus").waitFor();
+  await absent(/date picker/);
+  await button("Review draft").click();
+  await see(/hold the announcement/);
+  await absent(/PR #42/);
+  await fit();
+  await button("Reject draft").click();
+  await see("Draft rejected");
+  await button("Try another run").click();
+  await box("Calendar").uncheck();
+  await box("Local notes").uncheck();
+  await button("Run demo agent").click();
+  await see(/No sources responded/);
+  await absent("Review draft");
+  await button("Change sources").click();
+  await box("GitHub").uncheck();
+  if (await button("Run demo agent").isEnabled()) throw Error("Empty run allowed");
+  await verify();
+  await page.unroute("**/*", guard);
+  await page.setViewportSize({ width: 1366, height: 945 });
+  await link("Exit demo").click();
+  await page.waitForURL(origin + "/agents");
+  return "passed demo";
+}

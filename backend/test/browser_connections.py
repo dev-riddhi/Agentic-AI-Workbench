@@ -213,8 +213,9 @@ class BrowserConnections(WorkspaceFixture):
         script = Path(__file__).with_name("connections.js").read_text(encoding="utf-8")
         run("open", "about:blank", "--browser=chrome")
         self.addCleanup(run, "close")
-        for phase in ("permissions", "retry", "reauthorize", "unshared", "automation", "local", "onboarding", "reset"):
-            code = script.replace("__PORT__", str(port)).replace("__PHASE__", phase).replace("__RUN__", self.run_path)
+        for phase in ("permissions", "retry", "reauthorize", "unshared", "automation", "local", "demo", "onboarding", "reset"):
+            source = Path(__file__).with_name("demo.js").read_text(encoding="utf-8") if phase == "demo" else script
+            code = source.replace("__PORT__", str(port)).replace("__PHASE__", phase).replace("__RUN__", self.run_path)
             code = code.replace("__SEARCH_RUN__", self.search_path).replace("__EXECUTION__", self.search_execution)
             code = code.replace("__API__", str(api.getsockname()[1])).replace("__PASSWORD__", self.password)
             if phase == "onboarding":
