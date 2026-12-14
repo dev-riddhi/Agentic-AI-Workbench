@@ -2,6 +2,8 @@
 
 [Connections](connections.md) · [Access checks](connector-health.md) · [Scheduling](access-and-scheduling.md) · [Roadmap](roadmap.md)
 
+For owner-approved title changes see [Calendar edits](reviewed-automation.md#optional-google-calendar-editor). The agenda connection remains read-only and cannot be reused for editing.
+
 Prepare a local daily agenda from up to three selected calendars. Each agent gets a rolling window of one, three or seven calendar days. **Today only** and **Times only** are the defaults. Connecting a Google account grants no access to any agent.
 
 ![Choosing two calendars, a three-day window and optional titles for a scheduled agent](output/playwright/calendar.png)

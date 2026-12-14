@@ -2,7 +2,7 @@
 
 15 December 2026 · [Roadmap](roadmap.md) · [Original review](review.md) · [Verification commands](../README.md#focused-verification)
 
-**Recommended next PR — Phase 5, automation and release.** Start with local drafts and review of exact proposed changes. Keep external writes disabled until the approval lifecycle and provider checks pass.
+**The five implementation phases are covered.** The next milestone is [release validation](release-checks.md) with dedicated provider accounts and a disposable workstation. Keep the optional Calendar editor unconfigured until its live tests are authorized.
 
 The current target is one trusted workstation using non-sensitive test data. The original review describes an earlier revision. Use the status below for planning. Priorities reflect impact and dependencies, with separate requirements for wider deployment.
 
@@ -21,6 +21,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 | Multiple sources | [Calendar and GitHub briefings](combined-briefing.md) with a [synthetic preview](briefing-preview.md) | This is the supported pair. Combining arbitrary accounts or sources needs explicit policy and coverage tests. |
 | [Phase 3 · Document retrieval](document-retrieval.md) | [Revision-checked uploads](document-search.md), [PDF citations](pdf-search.md), DOCX paragraphs and tables, indexed ranking, optional local semantic search and OCR | English OCR covers pages without a text layer. Semantic search needs a prepared local model. Evaluate against representative documents before deployment. |
 | [Phase 4 · Read-only connectors](work-connectors.md) | Slack, Jira Cloud, OneDrive, OneNote and Teams with source review, agent grants, checks and citations. Local-only mode pauses all hosted pickers. | Synthetic accounts only. Verify each provider with a dedicated test account before wider use. |
+| [Phase 5 · Reviewed automation](reviewed-automation.md) | Local email drafts, immutable workflow versions, optional owner-approved Calendar title changes, decision history and [release exercises](release-checks.md) | No email send or remote draft action. Live Calendar consent, model evaluation and a complete workstation restore still need verification. |
 | [Saved run details](run-history.md) | Provider, responding models, trigger and instruction fingerprint, plus output and history warnings | A database rollback cannot undo an existing file write. |
 | [Continuous integration](ci.md) | Windows and Linux backend checks, SQLite migrations, frontend build and a browser regression with synthetic data | Live provider checks, load tests, branch protection and deployment are separate. |
 
@@ -29,7 +30,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 | Priority | Work | How to demonstrate completion |
 | --- | --- | --- |
 | Phase 4 · Live verification | Run the [provider checklist](work-connectors.md#dedicated-account-checklist) with dedicated test tenants. | Record consent, expiry, access changes, citations and disconnect results without private data. |
-| Phase 5 · Automation and release | Add reviewed actions, drafts, calendar updates and versioned workflows. Complete integration checks, benchmarks, documentation and release review. | Test exact-payload approval, stale edits and uncertain outcomes. Run backup, recovery and load exercises. |
+| Phase 5 · Release validation | Exercise a disposable Calendar editor account and a complete restore. | Verify stale edits and lost responses with synthetic events. Exercise local models, offline controls and sustained workload on the target host. |
 
 ## Before use with private data or on a shared installation
 
@@ -44,5 +45,5 @@ Treat these as release requirements even if the product backlog changes order.
 
 1. **Retrieval evaluation.** Expand labeled questions across noisy scans, mixed layouts, languages and source changes. Measure citation quality with local agents. Consider a persistent index only if repeated parsing costs justify it.
 2. **More sources.** Evaluate Slack or Jira in a multi-source briefing. Consider SharePoint libraries and restricted SQL views based on demand. Require explicit selection, revocation, bounded reads and verifiable citations for each adapter.
-3. **Actions with review.** Start with a local Gmail reply draft. Before any remote draft, send, comment or calendar change, show the exact account, destination and payload. Bind approval to that version, expire it on edits and reconcile uncertain provider responses before retrying.
-4. **Reusable workflows.** Version agent templates and compare outcomes against fixtures. Expand approved source combinations individually. Consider background sync or extensions only after access and deletion tests cover the full lifecycle.
+3. **Additional reviewed actions.** Consider provider-side reply drafts, tasks and comments separately. Require independent scopes, explicit destination review, short expiry and reconciliation for each.
+4. **Reusable workflows.** Expand versioned draft workflows to multi-step agent templates and compare outcomes against fixtures. Expand approved source combinations individually. Consider background sync or extensions only after access and deletion tests cover the full lifecycle.

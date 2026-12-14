@@ -4,10 +4,13 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 
 **Deployment scope** is a trusted single workstation with non-sensitive data. Google Drive, Gmail, Notion, Google Calendar, GitHub, Slack, Jira Cloud, OneDrive, OneNote and Teams connections, Gemini testing mode, model downloads and web tools can communicate externally. Document search supports selected Markdown, text, DOCX and PDF uploads with line and page references. Review the [remaining work and release requirements](.documents/remaining-work.md) before using private data, enabling scheduled actions or sharing an installation.
 
+**Optional changes to live data** require a separate Calendar editor registration and the owner’s approval for each event title. Local email drafts can be downloaded after review. Workbench has no email send action.
+
 ## Project guides
 
 - [Phase 1 · Core reliability](.documents/core-reliability.md) explains GGUF validation, browser sessions, cancellation and network modes. Set `WORKBENCH_NETWORK_MODE=local-only` before API startup to disable hosted requests. The default is `connected`.
 - [Phase 2 · Scalability and console design](.documents/scalability-redesign.md) covers Runs, source links, paginated searches, schedule previews and the 12,000-run benchmark.
+- [Phase 5 · Reviewed automation](.documents/reviewed-automation.md) covers versioned draft workflows, the approval queue, optional Calendar title changes and [release checks](.documents/release-checks.md).
 - [Phase 4 · Read-only connectors](.documents/work-connectors.md) covers Slack, Jira Cloud, OneDrive, OneNote and Teams setup, per-agent limits and dedicated account checks.
 - [Phase 3 · Document retrieval](.documents/document-retrieval.md) covers ranked search, Word tables, optional local English OCR, offline embeddings and citation evaluation.
 - [Continuous integration](.documents/ci.md) explains the pull request checks, local commands and failure recovery.
