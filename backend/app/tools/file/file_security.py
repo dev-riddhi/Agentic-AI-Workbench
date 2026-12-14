@@ -1,165 +1,108 @@
-"""File Security & Sandbox Utility for Tools.
-
-Restricts file operations performed by agent tools:
-- Read operations can execute across permitted folders (uploads, outputs).
-- Destructive/write operations (create, edit, delete, rename) are strictly constrained to the backend/outputs folder.
-"""
+"""Resolve file-tool paths against the active account and execution."""
 
 import os
-from uuid import UUID
 from pathlib import Path
+from uuid import UUID
 
 
 def _get_backend_dir() -> Path:
-    """Safely locates the backend root directory."""
-    current = Path(__file__).resolve().parent
-    for p in [current, *current.parents]:
-        if (p / "outputs").exists() or ((p / "app").exists() and (p / "main.py").exists()):
-            return p
     return Path(__file__).resolve().parents[3]
 
 
-def _owner_directory(root: Path, owner_id: UUID | None = None) -> Path:
+def _context() -> dict:
     from app.runtime.agent_runtime import current_execution_context
 
-    owner_id = owner_id or (current_execution_context.get() or {}).get("owner_id")
-    if owner_id is None:
-        return root
-    path = root / str(UUID(str(owner_id)))
-    if path.resolve() != path:
-        raise PermissionError("Workspace directory must not be redirected")
+    ctx = current_execution_context.get() or {}
+    if "pending_outputs" in ctx or ctx.get("execution_id") is not None:
+        if not ctx.get("owner_id") or not ctx.get("execution_id"):
+            raise PermissionError("Missing workspace identity")
+    return ctx
+
+
+def checked_path(root: Path, path: Path) -> Path:
+    """Require a direct path inside root, including for files yet to be created."""
+    if not path.is_relative_to(root) or ".." in path.parts:
+        raise PermissionError("File is outside the workspace.")
+    if os.name == "nt" and (os.path.isreserved(path) if hasattr(os.path, "isreserved") else path.is_reserved()):
+        raise PermissionError("Reserved file path.")
+    if path.resolve() != path or (path.is_file() and path.stat().st_nlink > 1):
+        raise PermissionError("Workspace files must not be redirected.")
     return path
 
 
 def get_upload_dir(owner_id: UUID | None = None) -> Path:
-    """Retrieves and creates the canonical uploads directory path."""
-    env_dir = os.getenv("UPLOAD_DIR")
-    if env_dir:
-        p = Path(env_dir)
-        if not p.is_absolute():
-            backend_dir = _get_backend_dir()
-            upload_dir = (backend_dir / p).resolve()
-        else:
-            upload_dir = p.resolve()
-    else:
-        backend_dir = _get_backend_dir()
-        upload_dir = (backend_dir / "uploads").resolve()
+    """Uploaded documents remain account-scoped."""
+    root = (_get_backend_dir() / (os.getenv("UPLOAD_DIR") or "uploads")).resolve()
+    owner_id = owner_id or _context().get("owner_id")
+    path = checked_path(root, root / str(UUID(str(owner_id)))) if owner_id else root
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
-    upload_dir = _owner_directory(upload_dir, owner_id)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    return upload_dir
+
+def output_root() -> Path:
+    root = _get_backend_dir() / "outputs"
+    return checked_path(root, root)
 
 
 def get_outputs_dir() -> Path:
-    """Retrieves and creates the canonical backend/outputs directory path."""
-    backend_dir = _get_backend_dir()
-    outputs_dir = (backend_dir / "outputs").resolve()
-    outputs_dir = _owner_directory(outputs_dir)
-    outputs_dir.mkdir(parents=True, exist_ok=True)
-    return outputs_dir
+    """Use the process root only for standalone calls outside an agent run."""
+    ctx = _context()
+    root = output_root()
+    path = root
+    if ctx.get("owner_id"):
+        path /= str(UUID(str(ctx["owner_id"])))
+    if ctx.get("execution_id"):
+        path = path / "runs" / str(UUID(str(ctx["execution_id"])))
+    checked_path(root, path)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
-def resolve_output_path(
-    user_path: str | Path | None,
-    default_to_root: bool = False,
-) -> Path:
-    """Resolves a user/agent provided path strictly within the backend/outputs directory.
-
-    Ensures all writes, creations, edits, and deletions are strictly confined to backend/outputs.
-
-    Args:
-        user_path: Target filename or relative path inside backend/outputs.
-        default_to_root: If True, empty paths default to outputs root.
-
-    Returns:
-        Path: Canonical resolved Path inside the backend/outputs directory.
-
-    Raises:
-        ValueError: If path is empty and default_to_root is False.
-        PermissionError: If path attempts path traversal or points outside backend/outputs.
-    """
-    outputs_dir = get_outputs_dir()
-
-    if not user_path or str(user_path).strip() in ("", "."):
-        if default_to_root:
-            return outputs_dir
-        raise ValueError("File path cannot be empty.")
-
-    raw = str(user_path).strip().replace("\\", "/")
+def _normalize(user_path: str | Path | None) -> str:
+    raw = str(user_path or "").strip().replace("\\", "/")
     while raw.startswith("./"):
         raw = raw[2:]
+    return raw
 
-    # Normalize leading prefixes for outputs
-    if raw.startswith("outputs/"):
-        raw = raw[len("outputs/") :]
-    elif raw.startswith("uploads/outputs/"):
-        raw = raw[len("uploads/outputs/") :]
+
+def output_path_in(root: Path, user_path: str | Path | None, default_to_root: bool = False) -> Path:
+    """Interpret historical prefixes relative to an explicitly supplied root."""
+    raw = _normalize(user_path)
+    if raw in ("", "."):
+        if default_to_root:
+            return root
+        raise ValueError("File path cannot be empty.")
+    if raw.startswith("uploads/outputs/"):
+        raw = raw.removeprefix("uploads/")
     elif raw.startswith("uploads/"):
-        raise PermissionError(
-            f"Access denied: Operation cannot target the uploads directory ('{user_path}'). Writes and mutations are strictly restricted to the outputs folder."
-        )
-
-    p = Path(raw)
-    if p.is_absolute():
-        resolved = p.resolve()
-    else:
-        resolved = (outputs_dir / p).resolve()
-
-    norm_resolved = Path(os.path.normcase(str(resolved)))
-    norm_outputs = Path(os.path.normcase(str(outputs_dir)))
-
-    # Strict containment check in outputs directory
-    if not (norm_resolved == norm_outputs or norm_resolved.is_relative_to(norm_outputs)):
-        raise PermissionError(
-            f"Access denied: Operation is strictly restricted to the outputs folder. Target '{user_path}' is outside permitted outputs directory ({outputs_dir})."
-        )
-
-    return resolved
+        raise PermissionError("Cannot write to uploads.")
+    return checked_path(root, root / raw.removeprefix("outputs/"))
 
 
-def resolve_safe_path(
-    user_path: str | Path | None,
-    default_to_root: bool = False,
-) -> Path:
-    """Resolves a path for reading and inspection tools.
+def resolve_output_path(user_path: str | Path | None, default_to_root: bool = False) -> Path:
+    return output_path_in(get_outputs_dir(), user_path, default_to_root)
 
-    Permits reading from the uploads directory as well as the outputs directory.
 
-    Args:
-        user_path: Relative or absolute path provided to a tool.
-        default_to_root: If True, empty paths default to the uploads root.
-
-    Returns:
-        Path: Canonical resolved Path.
-
-    Raises:
-        ValueError: If path is empty and default_to_root is False.
-        PermissionError: If path points outside permitted workspaces.
-    """
-    upload_dir = get_upload_dir()
-    outputs_dir = get_outputs_dir()
-
-    if not user_path or str(user_path).strip() in ("", "."):
+def resolve_safe_path(user_path: str | Path | None, default_to_root: bool = False) -> Path:
+    """Read the current run's files or the account's uploads."""
+    raw = _normalize(user_path)
+    if raw in ("", "."):
         if default_to_root:
-            return upload_dir
+            return get_upload_dir()
         raise ValueError("File path cannot be empty.")
-
-    raw = str(user_path).strip().replace("\\", "/")
-    while raw.startswith("./"):
-        raw = raw[2:]
-
     if raw.startswith(("outputs/", "uploads/outputs/")):
         return resolve_output_path(raw)
 
+    uploads = get_upload_dir()
     if raw == "uploads":
-        return upload_dir
-    relative = Path(raw.removeprefix("uploads/"))
-    path = (upload_dir / relative).resolve()
-    if not (path.is_relative_to(upload_dir) or path.is_relative_to(outputs_dir)):
-        raise PermissionError("File is outside the workspace.")
+        return uploads
+    if raw.startswith("uploads/"):
+        return checked_path(uploads, uploads / raw.removeprefix("uploads/"))
 
-    if not relative.is_absolute() and not path.exists():
-        candidate = (outputs_dir / relative).resolve()
-        if candidate.is_relative_to(outputs_dir) and candidate.exists():
-            return candidate
-    return path
+    outputs = get_outputs_dir()
+    path = Path(raw)
+    if path.is_absolute():
+        return checked_path(uploads if path.is_relative_to(uploads) else outputs, path)
+    # Prefer the file this run just wrote. Explicit uploads/ always selects the input.
+    candidate = checked_path(outputs, outputs / path)
+    return candidate if candidate.exists() else checked_path(uploads, uploads / path)

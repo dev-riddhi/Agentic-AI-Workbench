@@ -29,9 +29,10 @@ class RunOutcomes(unittest.TestCase):
         Base.metadata.create_all(engine)
         self.sessions = sessionmaker(bind=engine, autoflush=False)
         self.agent_id = uuid4()
+        self.owner = uuid4()
         with self.sessions.begin() as db:
             db.add(Agent(
-                id=self.agent_id, owner_id=uuid4(), model_id=uuid4(),
+                id=self.agent_id, owner_id=self.owner, model_id=uuid4(),
                 name="Test", instructions="Summarize", max_tool_calls=1,
             ))
 
@@ -43,11 +44,11 @@ class RunOutcomes(unittest.TestCase):
         self.enterContext(patch("database.database.SessionLocal", self.sessions))
         root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.outputs = root / "outputs"
-        self.uploads = root / "uploads"
+        self.uploads = root / "uploads" / str(self.owner)
         self.outputs.mkdir()
-        self.uploads.mkdir()
-        self.enterContext(patch("app.tools.file.file_security.get_outputs_dir", return_value=self.outputs))
-        self.enterContext(patch("app.tools.file.file_security.get_upload_dir", return_value=self.uploads))
+        self.uploads.mkdir(parents=True)
+        self.enterContext(patch("app.tools.file.file_security._get_backend_dir", return_value=root))
+        self.enterContext(patch.dict("os.environ", UPLOAD_DIR=str(root / "uploads")))
 
     def execute(self, caller, **kwargs):
         return self.runtime.execute_agent(
@@ -67,7 +68,7 @@ class RunOutcomes(unittest.TestCase):
         self.assertEqual(terminal[0]["execution_id"], execution_id)
         self.assertEqual(self.events[0]["execution_id"], execution_id)
         if status != "completed":
-            self.assertEqual(list(self.outputs.iterdir()), [])
+            self.assertFalse(any(p.is_file() for p in self.outputs.rglob("*")))
 
     def test_empty_owner_list_remains_empty(self):
         with self.sessions() as db:
@@ -114,13 +115,14 @@ class RunOutcomes(unittest.TestCase):
                 self.assertFalse(create_file(filename, content="Other", overwrite=False)["success"])
 
     def test_uploads_stay_separate_from_deliverables(self):
-        from app.features.agent_outputs.controller import _resolve_output_file_path
+        from app.tools.file.file_security import resolve_output_path
         from app.tools.file.read_file import read_file
 
         source = self.uploads / "note.md"
         source.write_text("source")
-        self.assertTrue(read_file("note.md")["success"])
-        self.assertIsNone(_resolve_output_file_path(str(source)))
+        self.assertTrue(read_file(str(source))["success"])
+        with self.assertRaises(PermissionError):
+            resolve_output_path(source)
         with self.sessions.begin() as db:
             agent = db.get(Agent, self.agent_id)
             agent.tools = ["read_file"]
@@ -132,17 +134,18 @@ class RunOutcomes(unittest.TestCase):
         self.assertTrue(result["tool_calls"][0]["result"]["success"])
         with self.sessions() as db:
             output = db.scalars(select(AgentOutput)).one()
-            self.assertEqual(_resolve_output_file_path(output.file_path).parent, self.outputs)
+            self.assertEqual(Path(output.file_path).parent, self.outputs / str(self.owner) / "runs" / result["execution_id"])
             self.assertEqual(read_file(output.file_path)["content"].strip(), "Summary")
 
     def test_files_outside_workspace_are_unavailable(self):
-        from app.features.agent_outputs.controller import _resolve_output_file_path
+        from app.tools.file.file_security import resolve_output_path
         from app.tools.file.read_file import read_file
 
         other = self.outputs.parent / "other.md"
         other.write_text("other")
         self.assertFalse(read_file(str(other))["success"])
-        self.assertIsNone(_resolve_output_file_path(str(other)))
+        with self.assertRaises(PermissionError):
+            resolve_output_path(other)
 
     def test_model_failure_has_one_terminal_event_and_no_deliverable(self):
         with self.assertLogs("app.runtime.agent_runtime", level="ERROR"):

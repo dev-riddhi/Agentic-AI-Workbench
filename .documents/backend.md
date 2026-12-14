@@ -52,7 +52,7 @@ Run commands from the backend directory. [database.py](../backend/database/datab
 | [Connections](connections.md) | `connections`, `agent_grants` | Owner, alias, folder identity digest or encrypted hosted account credentials, grant version, operations and selected IDs |
 | Configuration | `agents`, `agent_tools`, `agent_documents`, `settings` | Agent ownership, model reference, trigger, limits and associations. Settings rows hold JSON |
 | Catalog | `ai_models`, `documents` | File metadata, with model files under `AI_MODELS_DIR` (default `models`) and uploads under `UPLOAD_DIR` (default `uploads`) |
-| Execution | `schedule_claims`, `runtime`, `agent_actions`, `agent_outputs` | Durable occurrence claims, execution markers and interruption reviews, historical prompts, results, tool calls and references to files under `backend/outputs` |
+| Execution | `schedule_claims`, `runtime`, `agent_actions`, `agent_outputs` | Durable occurrence claims, execution markers and interruption reviews, historical prompts, results, tool calls and [isolated output files](output-isolation.md) under `backend/outputs/<owner>/runs/<execution>/` |
 | Interaction | `conversations`, `notifications` | Versioned JSON message histories, an indexed active turn ID and persisted notification records |
 | Process state | Python objects | Thread registry, cancellation events, notification subscriptions, download progress, model process handle and a 500-line log buffer disappear on restart |
 
@@ -129,5 +129,7 @@ The [active registry](../backend/app/tools/__init__.py) contains 15 static tool 
 | Generate and change outputs | `create_file`, `create_pdf_from_markdown`, `edit_file`, `delete_rename_file` |
 | Network | `web_search`, `fetch_webpage`, `extract_webpage_content`, `browse_links`, `search_news`, `search_images`, `query_apis` |
 | Notify | `system_notification` |
+
+The [file tools](../backend/app/tools/file/file_security.py) resolve writes relative to the active execution. Read tools can inspect those results and account uploads. The [output API](../backend/app/features/agent_outputs/storage.py) resolves a stored path separately using the owning agent and the saved execution.
 
 The [document controller](../backend/app/features/documents/controller.py) copies uploaded files and stores metadata. Attaching a document creates a relationship. Owners grant [line-level search](document-search.md) separately. Ordinary read tools have broader access and disable the dedicated search permission. There is no embedded vector store or automatic nearest-neighbor lookup in this flow. File metadata returns `stored` or `unavailable` and an unknown size is null.

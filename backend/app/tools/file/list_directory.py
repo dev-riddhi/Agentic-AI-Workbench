@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 
-from app.tools.file.file_security import resolve_safe_path
+from app.tools.file.file_security import checked_path, resolve_safe_path
 
 
 def list_directory(
@@ -59,6 +59,11 @@ def list_directory(
             entries = sorted(current_dir.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
             for entry in entries:
                 if not include_hidden and entry.name.startswith("."):
+                    continue
+
+                try:
+                    checked_path(root, entry)
+                except (OSError, ValueError, RuntimeError):
                     continue
 
                 if pattern and not entry.match(pattern):

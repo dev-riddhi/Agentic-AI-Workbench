@@ -8,6 +8,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 
 - [Continuous integration](.documents/ci.md) explains the pull request checks, local commands and failure recovery.
 - [Backend architecture and API](.documents/backend.md) covers inference paths, scheduler, registered tools, file storage and API groups.
+- [Output isolation](.documents/output-isolation.md) covers run-specific files, older links and deletion.
 - [Run history](.documents/run-history.md) explains model and instruction details, output warnings and recovery.
 - [Chat turns](.documents/chat-turns.md) covers retries, simultaneous tabs and recovering partial replies.
 - [Agent streams](.documents/agent-streams.md) explains stop requests and finding a saved result after a disconnect.

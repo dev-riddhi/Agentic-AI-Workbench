@@ -336,6 +336,21 @@ async page => {
     await visible(page.getByText("Answer to Recover me", { exact: true }));
     if (await page.getByText("Recover me", { exact: true }).count() !== 1) throw Error("Duplicate submission");
     await page.unroute("**/chat/*/stream");
+
+    await page.goto(origin + "/outputs");
+    const run = "Run " + "__EXECUTION__".slice(0, 8);
+    const outputRun = page.getByRole("link", { name: run + " for summary.md" });
+    await visible(outputRun);
+    if (await outputRun.getAttribute("href") !== "__SEARCH_RUN__") throw Error("Wrong output run");
+    await button("Cards").click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await visible(outputRun);
+    await button("Delete summary.md (" + run + ")").click();
+    await visible(page.getByText("Permanently delete “summary.md” (" + run + ")? This cannot be undone."));
+    await button("Cancel").click();
+    await outputRun.click();
+    await page.waitForURL(origin + "__SEARCH_RUN__");
+    await visible(button("[D1:L2] Launch plan.md"));
   }
   return "passed " + phase;
 }

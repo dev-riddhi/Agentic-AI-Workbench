@@ -17,6 +17,7 @@ def regression():
         "test.test_run_history.RunHistory",
         "test.test_recovery.Recovery",
         "test.test_run_outcomes",
+        "test.test_output_isolation",
         "test.test_agent_stream",
         "test.test_chat_turns.ChatTurns",
         "test.test_model_runtime_cli",

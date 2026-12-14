@@ -54,16 +54,11 @@ def verify_formats(sessions):
     print("🚀 STARTING AUTOMATED TOOLS & FILE CRUD TEST SUITE")
     print("=" * 60)
 
-    upload_dir = get_upload_dir()
-    outputs_dir = get_outputs_dir()
-    print(f"📁 Upload directory:  {upload_dir}")
-    print(f"📁 Outputs directory: {outputs_dir}")
-    assert outputs_dir.exists(), "Outputs directory must exist"
-
     # Set mock agent execution context to test db auto-recording
     mock_agent_id = uuid.uuid4()
-    mock_exec_id = f"exec-{uuid.uuid4().hex[:8]}"
+    mock_exec_id = str(uuid.uuid4())
     ctx_token = current_execution_context.set({
+        "owner_id": uuid.uuid4(),
         "agent_id": mock_agent_id,
         "agent_name": "Test Suite Agent",
         "execution_id": mock_exec_id,
@@ -71,6 +66,11 @@ def verify_formats(sessions):
     })
 
     try:
+        upload_dir = get_upload_dir()
+        outputs_dir = get_outputs_dir()
+        print(f"📁 Upload directory:  {upload_dir}")
+        print(f"📁 Outputs directory: {outputs_dir}")
+        assert outputs_dir.exists(), "Outputs directory must exist"
         # TEST 1: write_create_file routing and DB recording
         print("\n--- TEST 1: write_create_file output routing ---")
         write_res = write_create_file(

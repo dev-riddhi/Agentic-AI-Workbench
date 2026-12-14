@@ -1,5 +1,4 @@
 import mimetypes
-from pathlib import Path
 from typing import Sequence
 from uuid import UUID
 
@@ -9,19 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.features.agent_outputs import model
 from app.features.agent_outputs.schemas import AgentOutputPreviewResponse
-from app.tools.file.file_security import resolve_output_path
+from app.features.agent_outputs.storage import stored_file
 from database.models.agent_output import AgentOutput
-
-
-def _resolve_output_file_path(file_path: str | None) -> Path | None:
-    if not file_path:
-        return None
-
-    try:
-        path = resolve_output_path(file_path)
-    except (OSError, ValueError, RuntimeError):
-        return None
-    return path if path.is_file() else None
 
 
 def list_outputs_controller(
@@ -57,72 +45,31 @@ def get_output_by_id_controller(db: Session, output_id: UUID) -> AgentOutput:
 def download_output_controller(db: Session, output_id: UUID) -> Response:
     output = get_output_by_id_controller(db=db, output_id=output_id)
 
-    actual_file = _resolve_output_file_path(output.file_path)
-
-    if actual_file and actual_file.is_file():
-        actual_name = actual_file.name
-        actual_ext = actual_file.suffix.lower()
-
-        # If output.title is present, use it but guarantee it carries the actual file extension
-        if output.title and output.title.strip():
-            base_title = output.title.strip()
-            if actual_ext and not base_title.lower().endswith(actual_ext):
-                download_filename = f"{base_title}{actual_ext}"
-            else:
-                download_filename = base_title
-        else:
-            download_filename = actual_name
-
-        media_type = output.mime_type or mimetypes.guess_type(str(actual_file))[0] or "application/octet-stream"
+    actual_file = stored_file(db, output)
+    headers = {"Access-Control-Expose-Headers": "Content-Disposition", "Cache-Control": "private, no-store"}
+    if actual_file:
         return FileResponse(
-            path=str(actual_file),
-            filename=download_filename,
-            media_type=media_type,
-            headers={
-                "Access-Control-Expose-Headers": "Content-Disposition",
-                "Content-Disposition": f'attachment; filename="{download_filename}"',
-            },
+            path=str(actual_file), filename=actual_file.name, headers=headers,
+            media_type=output.mime_type or mimetypes.guess_type(str(actual_file))[0] or "application/octet-stream",
         )
-
-    # If physical file is missing but text content_preview is stored, stream it with proper extension
-    if output.content_preview:
-        ext = f".{output.output_type.lower().lstrip('.')}" if output.output_type else ".txt"
-        if ext in (".file", ".other", ".none", "."):
-            ext = ".txt"
-        elif ext == ".markdown":
-            ext = ".md"
-
-        if output.title and output.title.strip():
-            base_title = output.title.strip()
-            download_filename = base_title if base_title.lower().endswith(ext) else f"{base_title}{ext}"
-        else:
-            download_filename = f"output{ext}"
-
-        media_type = output.mime_type or mimetypes.guess_type(download_filename)[0] or "text/plain; charset=utf-8"
+    # A stored excerpt is never a replacement for a missing file.
+    if not output.file_path and output.content_preview:
         return Response(
-            content=output.content_preview.encode("utf-8"),
-            media_type=media_type,
-            headers={
-                "Access-Control-Expose-Headers": "Content-Disposition",
-                "Content-Disposition": f'attachment; filename="{download_filename}"',
-            },
+            content=output.content_preview, media_type="text/plain",
+            headers={**headers, "Content-Disposition": 'attachment; filename="output.txt"'},
         )
-
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail=f"Output file for '{output.title}' does not exist on storage.",
-    )
+    raise HTTPException(status_code=404, detail="Output file unavailable.")
 
 
 def preview_output_controller(db: Session, output_id: UUID) -> AgentOutputPreviewResponse:
     output = get_output_by_id_controller(db=db, output_id=output_id)
-    actual_file = _resolve_output_file_path(output.file_path)
+    actual_file = stored_file(db, output)
 
     text_extensions = {".txt", ".md", ".json", ".csv", ".tsv", ".xml", ".html", ".py", ".yaml", ".yml", ".sql"}
     is_text = False
     content_text: str | None = None
 
-    if actual_file and actual_file.is_file():
+    if actual_file:
         ext = actual_file.suffix.lower()
         if ext in text_extensions or (output.mime_type and "text" in output.mime_type):
             is_text = True
@@ -153,11 +100,11 @@ def preview_output_controller(db: Session, output_id: UUID) -> AgentOutputPrevie
 def delete_output_controller(db: Session, output_id: UUID) -> None:
     output = get_output_by_id_controller(db=db, output_id=output_id)
 
-    actual_file = _resolve_output_file_path(output.file_path)
-    if actual_file and actual_file.is_file():
+    actual_file = stored_file(db, output, deleting=True)
+    if actual_file:
         try:
             actual_file.unlink()
-        except OSError:
-            pass
+        except OSError as exc:
+            raise HTTPException(status_code=409, detail="Could not remove the file. Try again.") from exc
 
     model.delete_agent_output(db=db, output=output)

@@ -28,6 +28,37 @@ import { SkeletonTableRow } from "@/components/ui/skeleton";
 
 type OutputCategory = "all" | "pdf" | "data" | "json" | "markdown" | "other";
 
+function outputFilename(output: AgentOutput) {
+  return output.file_path?.split(/[\\/]/).pop() || output.title;
+}
+
+function runLabel(output: AgentOutput) {
+  const id = output.execution_id || output.action_id;
+  return id ? `Run ${id.slice(0, 8)}` : "Run unavailable";
+}
+
+function OutputOrigin({ output }: { output: AgentOutput }) {
+  const filename = outputFilename(output);
+  return (
+    <div className="mt-1 flex max-w-xs min-w-0 items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+      {filename !== output.title && (
+        <span className="truncate font-mono" title={filename}>{filename}</span>
+      )}
+      {output.agent_id && output.action_id ? (
+        <Link
+          href={`/agents/${output.agent_id}/runs/${output.action_id}`}
+          aria-label={`${runLabel(output)} for ${filename}`}
+          className="shrink-0 font-medium text-cyan-700 underline underline-offset-2 dark:text-cyan-400"
+        >
+          {runLabel(output)}
+        </Link>
+      ) : (
+        <span className="shrink-0">{runLabel(output)}</span>
+      )}
+    </div>
+  );
+}
+
 export default function OutputsPage() {
   const { toast, confirm } = useToast();
   const [outputs, setOutputs] = useState<AgentOutput[]>([]);
@@ -223,15 +254,7 @@ export default function OutputsPage() {
   const handleDownload = async (output: AgentOutput) => {
     setDownloadingId(output.id);
     try {
-      let targetName = output.title;
-      if (output.file_path) {
-        const parts = output.file_path.replace(/\\/g, '/').split('/');
-        const realFileName = parts[parts.length - 1];
-        if (realFileName && realFileName.includes('.')) {
-          targetName = output.title?.includes('.') ? output.title : realFileName;
-        }
-      }
-
+      const targetName = outputFilename(output);
       await outputsApi.downloadOutput(output.id, targetName, output.output_type);
       toast.success(`Download started for ${targetName || output.title}`);
     } catch (err: unknown) {
@@ -267,7 +290,7 @@ export default function OutputsPage() {
   const handleDelete = async (output: AgentOutput) => {
     const ok = await confirm({
       title: "Delete Output",
-      message: `Are you sure you want to permanently delete '${output.title}'? This cannot be undone.`,
+      message: `Permanently delete “${outputFilename(output)}” (${runLabel(output)})? This cannot be undone.`,
       confirmText: "Delete",
       danger: true,
     });
@@ -531,11 +554,7 @@ export default function OutputsPage() {
                             >
                               {output.title}
                             </div>
-                            {output.file_path && (
-                              <div className="text-[10px] text-zinc-400 font-mono truncate max-w-xs">
-                                {output.file_path.replace(/\\/g, "/")}
-                              </div>
-                            )}
+                            <OutputOrigin output={output} />
                           </div>
                         </div>
                       </td>
@@ -604,6 +623,7 @@ export default function OutputsPage() {
                             size="sm"
                             onClick={() => handleDelete(output)}
                             className="h-8 w-8 p-0 text-zinc-400 hover:text-red-500 hover:bg-red-500/10"
+                            aria-label={`Delete ${outputFilename(output)} (${runLabel(output)})`}
                             title="Delete Deliverable"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -647,6 +667,7 @@ export default function OutputsPage() {
                       <button
                         onClick={() => handleDelete(output)}
                         className="p-1 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                        aria-label={`Delete ${outputFilename(output)} (${runLabel(output)})`}
                         title="Delete Deliverable"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -654,7 +675,7 @@ export default function OutputsPage() {
                     </div>
                   </div>
 
-                  {/* Title & Path */}
+                  {/* Title & Run */}
                   <h4
                     onClick={() => handleOpenPreview(output)}
                     className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate cursor-pointer hover:text-cyan-500 dark:hover:text-cyan-400 transition-colors"
@@ -663,11 +684,7 @@ export default function OutputsPage() {
                     {output.title}
                   </h4>
 
-                  {output.file_path && (
-                    <p className="text-[10px] text-zinc-400 font-mono truncate mt-0.5">
-                      {output.file_path.replace(/\\/g, "/")}
-                    </p>
-                  )}
+                  <OutputOrigin output={output} />
 
                   {/* Content Preview Excerpt */}
                   {output.content_preview && (

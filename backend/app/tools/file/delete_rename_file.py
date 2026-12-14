@@ -92,7 +92,11 @@ def delete_rename_file(
                 }
 
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(src), str(dst))
+            if dst.is_dir():
+                dst = resolve_output_path(dst / src.name)
+            if dst.exists():
+                return {"success": False, "error": "Destination already exists."}
+            src.rename(dst)
 
             return {
                 "success": True,
