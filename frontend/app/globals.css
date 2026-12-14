@@ -208,6 +208,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   font-weight: 500;
   transition: background-color .15s;
 }
+.wb-icon[aria-disabled="true"] { opacity: .45; cursor: default; }
 .wb-icon { padding: .5rem; color: var(--hint); min-width: 2.375rem; }
 .wb-input { min-width: 0; width: 100%; }
 .wb-icon:hover, .wb-button:hover { background-color: color-mix(in srgb, var(--hint) 9%, var(--surface)); }

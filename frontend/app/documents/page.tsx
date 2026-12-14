@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePage } from "@/components/paged-list";
 import { DocumentSearch } from "./document-search";
 import { Download, FileText, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 import { useToast } from "@/context/toast-context";
@@ -16,52 +18,33 @@ function size(bytes: number | null) {
 
 export default function DocumentsPage() {
   const { toast, confirm } = useToast();
-  const [docs, setDocs] = useState<DocumentResponse[]>([]);
+  type AgentLink = { id: string; name: string };
+  type Item = DocumentResponse & { attached: AgentLink[]; grants: AgentLink[] };
   const [searching, setSearching] = useState(false);
   const [search, setSearch] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [version, setVersion] = useState(0);
+  const { data, pending: loading, failed: error, pager, retry } = usePage<{ total: number; items: Item[] }>(
+    searching ? null : "/documents/page", { search },
+  );
+  const visible = data?.items ?? [];
   const [progress, setProgress] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    async function load() {
-      const items: DocumentResponse[] = [];
-      try {
-        while (active) {
-          const batch = await documentsApi.getDocuments(items.length, 100);
-          items.push(...batch);
-          if (batch.length < 100) break;
-        }
-        if (active) {
-          setDocs(items);
-          if (window.location.hash === "#search") {
-            window.history.replaceState(null, "", window.location.pathname);
-            setSearching(true);
-          }
-          setError(false);
-        }
-      } catch {
-        if (active) setError(true);
-      } finally {
-        if (active) setLoading(false);
-      }
+    if (window.location.hash === "#search") {
+      window.history.replaceState(null, "", window.location.pathname);
+      queueMicrotask(() => setSearching(true));
     }
-    void load();
-    return () => { active = false; };
-  }, [version]);
+  }, []);
 
   async function upload() {
     if (!file || progress !== null) return;
     setProgress(0);
     try {
-      const uploaded = await documentsApi.uploadDocument(file, event => {
+      await documentsApi.uploadDocument(file, event => {
         if (event.total) setProgress(Math.round(100 * event.loaded / event.total));
       });
-      setDocs(prev => [uploaded, ...prev]);
+      retry();
       setFile(null);
       setSearch("");
       toast.success("Document uploaded");
@@ -76,15 +59,14 @@ export default function DocumentsPage() {
     if (!await confirm({ title: "Delete document?", message: `Remove “${doc.name}” from your workspace? Agents will lose access to this file.`, danger: true, confirmText: "Delete" })) return;
     try {
       await documentsApi.deleteDocument(doc.id);
-      setDocs(prev => prev.filter(item => item.id !== doc.id));
+      retry();
       toast.success("Document deleted");
     } catch {
       toast.error("Could not delete this document.");
     }
   }
 
-  const visible = docs.filter(doc => doc.name.toLowerCase().includes(search.trim().toLowerCase()));
-  if (searching) return <DocumentSearch docs={docs} close={() => setSearching(false)}/>;
+  if (searching) return <DocumentSearch close={() => { setSearching(false); retry(); }}/>;
   return <div className="space-y-6 text-sm">
     <div className="flex flex-wrap gap-3 justify-between items-center">
       <div><h1 className="wb-title">Documents</h1>
@@ -110,24 +92,30 @@ export default function DocumentsPage() {
     </section>
     <section className="wb-panel">
       <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <h2 className="font-semibold">Your files {!loading && !error && `(${docs.length})`}</h2>
+        <h2 className="font-semibold">Your files {!loading && !error && `(${data?.total})`}</h2>
         <div className="flex w-full sm:w-auto gap-2">
           <label className="relative flex-1"><Search size={16} className="absolute left-3 top-3 wb-muted"/>
-            <input className="wb-input pl-9!" aria-label="Search files" placeholder="Filter filenames" type="search" value={search} onChange={e => setSearch(e.target.value)}/></label>
-          <button className="wb-icon" aria-label="Refresh documents" disabled={loading || progress !== null} onClick={() => { setLoading(true); setVersion(v => v + 1); }}><RefreshCw size={16}/></button>
+            <input className="wb-input pl-9!" aria-label="Search files" placeholder="Filter filenames" type="search" maxLength={200} value={search} onChange={e => setSearch(e.target.value)}/></label>
+          <button className="wb-icon" aria-label="Refresh documents" disabled={loading || progress !== null} onClick={() => { retry(); }}><RefreshCw size={16}/></button>
         </div>
       </div>
       {loading || error || !visible.length ? <p className="p-9 text-center wb-muted" role="status">
-        {loading ? "Loading files…" : error ? "Could not load documents. Try refreshing." : docs.length ? "No matching files." : "No documents uploaded yet."}
+        {loading ? "Loading files…" : error ? "Could not load documents. Try refreshing." : search ? "No matching files." : "No documents uploaded yet."}
       </p> : visible.map(doc => <div key={doc.id} className="flex flex-wrap items-center gap-3 p-4 border-t border-[var(--line)]">
         <FileText className="text-[var(--accent)]" size={20}/>
         <div className="flex-1 min-w-36"><h3 className="font-medium wrap-anywhere">{doc.name}</h3>
-          <p className="text-xs wb-muted mt-1">{size(doc.size_bytes)} · {parseUTCDate(doc.created_at).toLocaleString()}</p></div>
+          <p className="text-xs wb-muted mt-1">{size(doc.size_bytes)} · {parseUTCDate(doc.created_at).toLocaleString()}</p>
+          {doc.attached.map(a => <Link key={a.id} className="block text-xs wb-link mt-1 wrap-anywhere"
+            href={`/agents/${a.id}?tab=knowledge`}>Attached to {a.name}</Link>)}
+          {doc.grants.map(a => <Link key={a.id} className="block text-xs wb-link mt-1 wrap-anywhere"
+            href={`/agents/${a.id}`}>Saved search grant · {a.name}</Link>)}
+        </div>
         <span className="wb-muted text-xs">{doc.status === "stored" ? "Stored" : "Unavailable"}</span>
         <button className="wb-icon" aria-label={`Download ${doc.name}`} disabled={doc.status !== "stored"}
           onClick={() => documentsApi.downloadDocument(doc.id, doc.name).catch(() => toast.error("Download failed."))}><Download size={16}/></button>
         <button className="wb-icon" aria-label={`Delete ${doc.name}`} onClick={() => remove(doc)}><Trash2 size={16}/></button>
       </div>)}
+      {pager}
     </section>
   </div>;
 }

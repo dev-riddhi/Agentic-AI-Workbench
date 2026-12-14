@@ -24,6 +24,7 @@ export interface RunDetail extends Run {
   final_output: string;
   tool_calls_count: number;
   tools: string[];
+  steps: { name: string; status: string; duration_ms: number | null }[];
   sources: Source[];
   document_sources: DocumentSource[];
   github_sources: GitHubSource[];

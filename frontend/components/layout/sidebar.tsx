@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Bot, Cable, Cpu, Files, FolderOpen, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
+import { Activity, History, Bot, Cable, Cpu, Files, FolderOpen, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { Brand } from "./brand";
 
 export const navigation = [
   { label: "Agents", href: "/agents", icon: Bot },
+  { label: "Runs", href: "/runs", icon: History },
   { label: "Chat", href: "/chat", icon: MessageSquare },
   { label: "Documents", href: "/documents", icon: Files },
   { label: "Outputs", href: "/outputs", icon: FolderOpen },
@@ -22,6 +23,7 @@ export function Sidebar({ compact = false, toggle, close }: {
 }) {
   const { user, logout } = useAuth();
   const path = usePathname();
+  const manageStart = navigation.findIndex(item => item.href === "/models");
   const Collapse = compact ? PanelLeftOpen : PanelLeftClose;
   return <div className="flex h-full flex-col bg-white dark:bg-zinc-950">
     <div className={`flex items-center px-5 ${compact ? "flex-col gap-3 pt-4" : "h-17 justify-between"}`}>
@@ -32,7 +34,7 @@ export function Sidebar({ compact = false, toggle, close }: {
     <nav aria-label="Workspace" className="min-h-0 flex-1 overflow-y-auto px-3">
       {["Workspace", "Manage"].map((label, index) => <div key={label} className="mt-7 space-y-1">
         {!compact && <p className="wb-kicker px-3 mb-3">{label}</p>}
-        {navigation.slice(index ? 5 : 0, index ? undefined : 5).filter(item => !item.admin || user?.is_admin).map(item => {
+        {navigation.slice(index ? manageStart : 0, index ? undefined : manageStart).filter(item => !item.admin || user?.is_admin).map(item => {
           const current = path === item.href || path.startsWith(item.href + "/") || (item.href === "/runtime" && path === "/operations");
           return <Link key={item.href} href={item.href} onClick={close} title={item.label} aria-label={item.label}
             aria-current={current ? "page" : undefined}

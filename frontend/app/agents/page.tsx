@@ -146,7 +146,7 @@ export default function AgentListPage() {
         Interrupted runs · {data.review_count} awaiting review
       </h2>
       <p className="wb-muted">Manual and scheduled runs are on hold for each affected agent until all its interruptions are reviewed.
-        {data.review_count > data.review.length && " Showing the five oldest first."}</p>
+        {data.review_count > data.review.length && <> Showing the five oldest first. <Link className="wb-link" href="/runs?review=1">View all pending runs</Link></>}</p>
       {data.review.map(run => <Link key={run.id} href={runPath(run)}
         className="flex flex-wrap items-center gap-3 pt-3 border-t border-[var(--line)] hover:underline">
         <strong className="wrap-anywhere">{run.name}</strong>
@@ -203,7 +203,7 @@ export default function AgentListPage() {
       </>}
     </section>
     {data && data.recent.length > 0 && <section className="wb-panel">
-      <h2 className="flex items-center gap-2 text-base font-semibold p-5"><Clock3 size={17} className="wb-muted"/>Recent runs</h2>
+      <h2 className="flex items-center gap-2 text-base font-semibold p-5"><Clock3 size={17} className="wb-muted"/>Recent runs<Link href="/runs" className="ml-auto text-sm wb-link">View all runs</Link></h2>
       {data.recent.map(run => <Link key={run.id} href={runPath(run)} className="flex items-center gap-3 border-t border-[var(--line)] py-3 px-4 md:px-5 hover:bg-[var(--canvas)]">
         <span className="flex-1 min-w-0 font-medium truncate">{run.name}<span className="block sm:inline sm:ml-4 text-xs wb-muted font-normal">{shortTime(run.created_at)}</span></span>
         <span className="wb-muted hidden sm:block">{run.execution_time_seconds?.toFixed(1)}{run.execution_time_seconds !== null && "s"}</span>

@@ -31,11 +31,12 @@ import {
   Save,
 } from 'lucide-react';
 import { ExecutionCheck, pendingExecution, useExecutionCheck } from '@/components/execution-check';
-import { RunSummary } from '@/components/run-context';
-import { Agent, AIModelResponse, DocumentResponse, AgentTrigger, AgentActionRecord, AgentOutput } from '@/lib/api/types';
+import { RunHistory } from '@/components/run-history';
+import { usePage } from '@/components/paged-list';
+import { SchedulePreview } from '@/components/schedule-preview';
+import { Agent, AIModelResponse, DocumentResponse, AgentTrigger, AgentOutput } from '@/lib/api/types';
 import { agentsApi } from '@/lib/api/agents';
 import { modelsApi } from '@/lib/api/models';
-import { documentsApi } from '@/lib/api/documents';
 import { outputsApi } from '@/lib/api/outputs';
 import { parseUTCDate } from '@/lib/utils/date';
 import { useToast } from '@/context/toast-context';
@@ -78,33 +79,14 @@ export default function AgentWorkspacePage({
       : 'chat'
   );
 
-  const [actions, setActions] = useState<AgentActionRecord[]>([]);
-  const [isLoadingActions, setIsLoadingActions] = useState(true);
-
-  const [agentOutputs, setAgentOutputs] = useState<AgentOutput[]>([]);
-  const [isLoadingOutputs, setIsLoadingOutputs] = useState(true);
   const [downloadingOutputId, setDownloadingOutputId] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
 
-  useEffect(() => {
-    let active = true;
-    if (activeTab === 'actions') {
-      agentsApi.getAgentActions(id)
-        .then(data => { if (active) setActions(data); })
-        .catch(() => { if (active) toast.error("Could not load run history."); })
-        .finally(() => { if (active) setIsLoadingActions(false); });
-    }
-    return () => { active = false; };
-  }, [id, activeTab, reload, toast]);
-
-  useEffect(() => {
-    let active = true;
-    outputsApi.getOutputs({ agent_id: id })
-      .then(data => { if (active) setAgentOutputs(data); })
-      .catch(() => { if (active) toast.error("Could not load outputs."); })
-      .finally(() => { if (active) setIsLoadingOutputs(false); });
-    return () => { active = false; };
-  }, [id, reload, toast]);
+  const outputPage = usePage<{ total: number; items: AgentOutput[] }>(
+    activeTab === 'outputs' ? '/outputs/page' : null, { agent_id: id }, reload,
+  );
+  const agentOutputs = outputPage.data?.items ?? [];
+  const isLoadingOutputs = outputPage.pending;
 
   const handleDownloadOutput = async (out: AgentOutput) => {
     setDownloadingOutputId(out.id);
@@ -129,7 +111,11 @@ export default function AgentWorkspacePage({
 
   const [agent, setAgent] = useState<Agent | null>(null);
   const [models, setModels] = useState<AIModelResponse[]>([]);
-  const [allDocs, setAllDocs] = useState<DocumentResponse[]>([]);
+  const [docSearch, setDocSearch] = useState("");
+  const docs = usePage<{ total: number; items: DocumentResponse[] }>(
+    activeTab === "knowledge" ? "/documents/page" : null, { search: docSearch },
+  );
+  const allDocs = docs.data?.items ?? [];
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
@@ -184,8 +170,7 @@ export default function AgentWorkspacePage({
     Promise.allSettled([
       agentsApi.getAgent(id),
       modelsApi.getModels(),
-      documentsApi.getDocuments(),
-    ]).then(([agentRes, modelsRes, docsRes]) => {
+    ]).then(([agentRes, modelsRes]) => {
       if (!active) return;
 
       let loadedAgent: Agent | null = null;
@@ -216,11 +201,6 @@ export default function AgentWorkspacePage({
           }
         }
       }
-      if (docsRes.status === 'fulfilled') {
-        setAllDocs(docsRes.value || []);
-      }
-
-
       // Resume by exact identity. Never replay a POST on reload.
       const pending = pendingExecution(id);
       if (pending) {
@@ -749,7 +729,7 @@ export default function AgentWorkspacePage({
               }`}
             >
               <FolderDown className="w-3.5 h-3.5" />
-              <span>Outputs ({agentOutputs.length})</span>
+              <span>Outputs</span>
             </button>
 
             <button
@@ -1277,15 +1257,17 @@ export default function AgentWorkspacePage({
             {(configTrigger === 'schedule' || configTrigger === 'onetime') && (
               <div className="space-y-1.5 sm:col-span-2">
                 <label className="block text-xs font-mono font-semibold text-zinc-700 dark:text-zinc-300 uppercase">
-                  Schedule Expression
+                  Schedule Expression (UTC)
                 </label>
                 <input
                   type="text"
+                  aria-label="Schedule expression (UTC)"
                   value={configSchedule}
                   onChange={(e) => setConfigSchedule(e.target.value)}
-                  placeholder={configTrigger === 'schedule' ? 'Every 1 day at 09:00 (UTC)' : 'Once on YYYY-MM-DD at HH:mm (UTC)'}
+                  placeholder={configTrigger === 'schedule' ? 'Every 1 day at 09:00' : 'Once on YYYY-MM-DD at HH:mm'}
                   className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 font-mono focus:outline-none focus:border-cyan-500"
                 />
+                <SchedulePreview trigger={configTrigger} schedule={configSchedule} agentId={id}/>
               </div>
             )}
           </div>
@@ -1568,9 +1550,11 @@ export default function AgentWorkspacePage({
             <h3 className="text-xs font-bold font-mono text-zinc-700 dark:text-zinc-400 uppercase">
               Available in Documents
             </h3>
-            {allDocs.filter((d) => !agent.documents?.some((ad) => ad.id === d.id)).length === 0 ? (
+            <input className="wb-input" aria-label="Filter attachments" placeholder="Filter filenames" type="search"
+              maxLength={200} value={docSearch} onChange={e => setDocSearch(e.target.value)}/>
+            {!docs.data ? null : allDocs.filter((d) => !agent.documents?.some((ad) => ad.id === d.id)).length === 0 ? (
               <div className="text-xs text-zinc-500 font-mono">
-                All available documents are currently attached, or no documents uploaded yet.
+                No unattached files on this page.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1597,153 +1581,12 @@ export default function AgentWorkspacePage({
                   ))}
               </div>
             )}
+            {docs.pager}
           </div>
         </div>
       )}
 
-      {/* TAB 5: EXECUTION AUDIT RUNS */}
-      {activeTab === 'actions' && (
-        <div className="p-6 max-w-5xl mx-auto space-y-6 animate-in fade-in duration-150">
-          <div className="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-zinc-800">
-            <div>
-              <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                <Activity className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-                <span>Agent Actions & Final Output Records</span>
-              </h2>
-              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-                Persistent execution records stored in the <code className="text-cyan-700 dark:text-cyan-400 font-mono">agent_actions</code> database table.
-              </p>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => { setIsLoadingActions(true); setReload(v => v + 1); }}
-              disabled={isLoadingActions}
-              leftIcon={<RotateCw className={`w-3.5 h-3.5 ${isLoadingActions ? 'animate-spin' : ''}`} />}
-            >
-              Refresh
-            </Button>
-          </div>
-
-          {isLoadingActions ? (
-            <div className="space-y-4">
-              {[1, 2].map((k) => (
-                <div key={k} className="p-5 rounded-2xl bg-white/80 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 animate-pulse space-y-3 shadow-xs">
-                  <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-1/4" />
-                  <div className="h-16 bg-zinc-100 dark:bg-zinc-800/60 rounded" />
-                </div>
-              ))}
-            </div>
-          ) : actions.length === 0 ? (
-            <div className="p-12 text-center rounded-2xl bg-white/50 dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800/80 space-y-3 shadow-xs">
-              <Activity className="w-8 h-8 text-zinc-400 dark:text-zinc-600 mx-auto" />
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-300">No Execution Records Yet</p>
-                <p className="text-xs text-zinc-500 max-w-sm mx-auto">
-                  Run this agent to generate execution actions and final output records in the database.
-                </p>
-              </div>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setActiveTab('chat')}
-                leftIcon={<Play className="w-3.5 h-3.5" />}
-              >
-                Run Agent Now
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {actions.map((act) => {
-                const isCompleted = act.status === 'completed';
-                return (
-                  <div
-                    key={act.id}
-                    className="p-5 rounded-2xl bg-white dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800/80 shadow-sm space-y-4 transition-all hover:border-zinc-300 dark:hover:border-zinc-700/80"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800/60 pb-3">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold font-mono ${
-                            isCompleted
-                              ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30'
-                              : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30'
-                          }`}
-                        >
-                          {isCompleted ? <CheckCircle2 className="w-3 h-3" /> : <AlertCircle className="w-3 h-3" />}
-                          <span className="capitalize">{act.status === 'output_failed' ? 'Output save failed' : act.status}</span>
-                        </span>
-                        <span className="text-xs text-zinc-600 dark:text-zinc-400 font-mono">
-                          {act.status === 'interrupted' ? 'Tool history unavailable' :
-                            `${act.tool_calls_count} ${act.tool_calls_count === 1 ? 'Tool Call' : 'Tool Calls'}`}
-                        </span>
-                        {act.execution_time_seconds !== null && act.execution_time_seconds !== undefined && (
-                          <span className="text-xs text-zinc-500 font-mono">
-                            · {act.execution_time_seconds.toFixed(1)}s
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[11px] text-zinc-500 font-mono">
-                        <Link className="wb-link" href={`/agents/${id}/runs/${act.id}`}>View run · {parseUTCDate(act.created_at).toLocaleString()}</Link>
-                      </span>
-                    </div>
-
-                    <RunSummary context={act.run_context}/>
-                    {act.prompt && (
-                      <div className="space-y-1">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 font-mono">
-                          Prompt / Task
-                        </div>
-                        <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-800 dark:text-zinc-300 whitespace-pre-wrap leading-relaxed">
-                          {act.prompt}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-zinc-500 font-mono">
-                        <span>Final Output Record</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(act.final_output);
-                            toast.success('Final output copied to clipboard');
-                          }}
-                          className="flex items-center gap-1 text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 normal-case cursor-pointer"
-                        >
-                          <Copy className="w-3 h-3" />
-                          <span>Copy</span>
-                        </button>
-                      </div>
-                      <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-cyan-200 dark:border-cyan-500/20 text-xs text-zinc-900 dark:text-zinc-100 whitespace-pre-wrap font-sans leading-relaxed">
-                        {act.final_output}
-                      </div>
-                    </div>
-
-                    {act.tool_calls && Array.isArray(act.tool_calls) && act.tool_calls.length > 0 && (
-                      <details className="text-xs text-zinc-600 dark:text-zinc-400">
-                        <summary className="cursor-pointer hover:text-zinc-900 dark:hover:text-zinc-200 font-mono text-[11px]">
-                          View {act.tool_calls.length} Tool Execution Traces
-                        </summary>
-                        <div className="mt-2 p-3 rounded-xl bg-zinc-100 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800/80 font-mono text-[11px] space-y-2 overflow-x-auto max-h-60 overflow-y-auto">
-                          {act.tool_calls.map((tc, tcIdx) => (
-                            <div key={tcIdx} className="border-b border-zinc-200 dark:border-zinc-800/60 pb-2 last:border-0 last:pb-0">
-                              <span className="text-cyan-700 dark:text-cyan-400 font-semibold">{tc.name || 'tool'}</span>
-                              <pre className="text-[10px] text-zinc-600 dark:text-zinc-400 mt-1 overflow-x-auto">
-                                {JSON.stringify(tc.result || tc.arguments, null, 2)}
-                              </pre>
-                            </div>
-                          ))}
-                        </div>
-                      </details>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+      {activeTab === 'actions' && <RunHistory agentId={id}/>}
 
       {/* TAB 6: OUTPUTS & DELIVERABLES */}
       {activeTab === 'outputs' && (
@@ -1762,7 +1605,7 @@ export default function AgentWorkspacePage({
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => { setIsLoadingOutputs(true); setReload(v => v + 1); }}
+                onClick={() => { setReload(v => v + 1); }}
                 disabled={isLoadingOutputs}
                 leftIcon={<RotateCw className={`w-3.5 h-3.5 ${isLoadingOutputs ? 'animate-spin' : ''}`} />}
               >
@@ -1786,7 +1629,7 @@ export default function AgentWorkspacePage({
                 </div>
               ))}
             </div>
-          ) : agentOutputs.length === 0 ? (
+          ) : outputPage.failed ? null : agentOutputs.length === 0 ? (
             <div className="p-12 text-center rounded-2xl bg-white/50 dark:bg-zinc-900/30 border border-zinc-200 dark:border-zinc-800/80 space-y-3 shadow-xs">
               <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex items-center justify-center mx-auto border border-cyan-500/20 shadow-[0_0_20px_-5px_rgba(6,182,212,0.3)]">
                 <FolderDown className="w-6 h-6" />
@@ -1899,6 +1742,7 @@ export default function AgentWorkspacePage({
               })}
             </div>
           )}
+          {outputPage.pager}
         </div>
       )}
     </div>

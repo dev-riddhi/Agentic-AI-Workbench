@@ -93,7 +93,7 @@ class BrowserConnections(WorkspaceFixture):
             search_id = uuid4()
             self.search_path = f"/agents/{agent_id}/runs/{search_id}"
             self.search_execution = str(uuid4())
-            search = dict(name="documents_search", result=dict(success=True,
+            search = dict(name="documents_search", duration_ms=42, result=dict(success=True,
                           document_sources=evidence.json()["document_sources"]))
             db.add(AgentAction(id=search_id, agent_id=agent_id, agent_name="Release notes",
                                execution_id=self.search_execution, status="completed", final_output="Friday [D1:L2]",
@@ -116,6 +116,10 @@ class BrowserConnections(WorkspaceFixture):
                                                 scheduled_for="2026-03-08T11:15:00Z", execution_status="completed",
                                                 instruction_revision=sha256(b"Summarize").hexdigest()),
                                tool_calls_count=2, tool_calls=json.dumps([call, digest])))
+            for days in range(2, 20):
+                db.add(AgentAction(agent_id=agent_id, agent_name="Release notes", status="completed",
+                                   final_output="Historic answer", execution_time_seconds=days / 10,
+                                   created_at=datetime.now(timezone.utc) - timedelta(days=days)))
             for provider in ("notion", "drive", "gmail", "calendar", "github"):
                 prefix = "WORKBENCH_GITHUB" if provider == "github" else provider.upper()
                 self.enterContext(patch.dict(os.environ, {

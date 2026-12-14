@@ -1,5 +1,6 @@
 "use client";
 
+import { SchedulePreview } from "@/components/schedule-preview";
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -21,7 +22,7 @@ import {
 } from 'lucide-react';
 import { agentsApi } from '@/lib/api/agents';
 import { modelsApi } from '@/lib/api/models';
-import { documentsApi } from '@/lib/api/documents';
+import { usePage } from '@/components/paged-list';
 import { AIModelResponse, DocumentResponse, AgentTrigger } from '@/lib/api/types';
 import { useToast } from '@/context/toast-context';
 import { Button } from '@/components/ui/button';
@@ -96,7 +97,9 @@ export default function NewAgentPage() {
 
   // Data Loading & Submission States
   const [models, setModels] = useState<AIModelResponse[]>([]);
-  const [documents, setDocuments] = useState<DocumentResponse[]>([]);
+  const [docSearch, setDocSearch] = useState("");
+  const docs = usePage<{ total: number; items: DocumentResponse[] }>("/documents/page", { search: docSearch });
+  const documents = docs.data?.items ?? [];
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,21 +111,10 @@ export default function NewAgentPage() {
     async function loadData() {
       setIsLoading(true);
       try {
-        const [modelsData, docsData] = await Promise.allSettled([
-          modelsApi.getModels(),
-          documentsApi.getDocuments(),
-        ]);
-
-        if (modelsData.status === 'fulfilled' && modelsData.value && modelsData.value.length > 0) {
-          setModels(modelsData.value);
-          // Prefer loaded model or default to first
-          const loadedModel = modelsData.value.find((m) => m.status === 'loaded') || modelsData.value[0];
-          setModelId(loadedModel.id);
-        }
-
-        if (docsData.status === 'fulfilled' && docsData.value && docsData.value.length > 0) {
-          setDocuments(docsData.value);
-        }
+        const available = await modelsApi.getModels();
+        setModels(available);
+        const preferred = available.find(m => m.status === 'loaded') ?? available[0];
+        if (preferred) setModelId(preferred.id);
       } catch {
         // Handled silently
       } finally {
@@ -136,6 +128,13 @@ export default function NewAgentPage() {
   const selectedModel = useMemo(() => {
     return models.find((m) => m.id === modelId) || null;
   }, [models, modelId]);
+
+  const formattedSchedule =
+    trigger === 'schedule'
+      ? `Every ${scheduleInterval} ${scheduleUnit}${scheduleInterval > 1 ? 's' : ''} at ${scheduleTime}`
+      : trigger === 'onetime'
+      ? `Once on ${onetimeDate} at ${onetimeTime}`
+      : undefined;
 
   const scheduleHumanSummary = useMemo(() => {
     if (trigger === 'manual') return 'Executes purely on operator dispatch';
@@ -203,13 +202,6 @@ export default function NewAgentPage() {
     }
     setIsSubmitting(true);
     setError(null);
-
-    const formattedSchedule =
-      trigger === 'schedule'
-        ? `Every ${scheduleInterval} ${scheduleUnit}${scheduleInterval > 1 ? 's' : ''} at ${scheduleTime}`
-        : trigger === 'onetime'
-        ? `Once on ${onetimeDate} at ${onetimeTime}`
-        : undefined;
 
     try {
       const newAgent = await agentsApi.createAgent({
@@ -557,9 +549,7 @@ export default function NewAgentPage() {
                   <span className="text-[11px] text-zinc-500 font-mono">UTC</span>
                 </div>
 
-                <div className="text-[11px] font-mono text-cyan-800 dark:text-cyan-300/80 bg-white/80 dark:bg-zinc-950/60 p-2.5 rounded-lg border border-cyan-200/80 dark:border-zinc-800/80">
-                  Preview: {scheduleHumanSummary}
-                </div>
+                <SchedulePreview trigger={trigger} schedule={formattedSchedule ?? ""}/>
               </div>
             )}
 
@@ -588,9 +578,7 @@ export default function NewAgentPage() {
                   />
                 </div>
 
-                <div className="text-[11px] font-mono text-cyan-800 dark:text-cyan-300/80 bg-white/80 dark:bg-zinc-950/60 p-2.5 rounded-lg border border-cyan-200/80 dark:border-zinc-800/80">
-                  Preview: {scheduleHumanSummary}
-                </div>
+                <SchedulePreview trigger={trigger} schedule={formattedSchedule ?? ""}/>
               </div>
             )}
           </div>
@@ -755,7 +743,9 @@ export default function NewAgentPage() {
               </span>
             </div>
 
-            {documents.length > 0 ? (
+            <input className="wb-input" aria-label="Filter attachments" placeholder="Filter filenames" type="search"
+              maxLength={200} value={docSearch} onChange={e => setDocSearch(e.target.value)}/>
+            {!docs.data ? null : documents.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {documents.map((doc) => {
                   const isAttached = selectedDocs.includes(doc.id);
@@ -791,9 +781,10 @@ export default function NewAgentPage() {
               </div>
             ) : (
               <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-dashed border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 font-mono text-center">
-                No files yet. Upload a file in Documents.
+                No matching files. Upload files in Documents.
               </div>
             )}
+            {docs.pager}
           </div>
 
           {/* STEP 6: Safety Constraints & Execution Limits */}

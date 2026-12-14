@@ -9,8 +9,45 @@ import { DocumentSources } from "@/components/document-sources";
 import { NoteSources } from "@/components/note-sources";
 import { RunFacts } from "@/components/run-context";
 import { RunStatus } from "@/components/run-status";
+import { agentsApi } from "@/lib/api/agents";
+import type { AgentActionRecord } from "@/lib/api/types";
 import { outputsApi } from "@/lib/api/outputs";
 import { useToast } from "@/context/toast-context";
+
+function Traces({ run }: { run: RunDetail }) {
+  const [calls, setCalls] = useState<AgentActionRecord["tool_calls"]>();
+  const [pending, setPending] = useState(false);
+  const [open, setOpen] = useState(false);
+  async function toggle() {
+    if (open || calls) {
+      setOpen(!open);
+      return;
+    }
+    setPending(true);
+    try {
+      const [action] = await agentsApi.getAgentActions(run.agent_id, 1, run.id);
+      const trace = action?.id === run.id ? action.tool_calls : null;
+      setCalls(trace ?? null);
+      setOpen(!!trace);
+    } catch {
+      setCalls(null);
+    } finally {
+      setPending(false);
+    }
+  }
+  return <div>
+    <button type="button" className="wb-link" aria-expanded={open} onClick={toggle} disabled={pending}>
+      {pending ? "Loading traces…" : open ? "Hide tool traces" : "View tool traces"}
+    </button>
+    {calls === null && <p role="status">Unable to load traces. Try again.</p>}
+    {open && calls?.map((call, index) => <div key={index} className="mt-3">
+      <strong>{call.name || "Tool"}</strong>
+      <pre tabIndex={0} className="text-xs max-h-60 overflow-auto whitespace-pre-wrap bg-[var(--canvas)] p-3">
+        {JSON.stringify(call.result ?? call.arguments, null, 2)}
+      </pre>
+    </div>)}
+  </div>;
+}
 
 export default function RunPage({ params }: { params: Promise<{ id: string; actionId: string }> }) {
   const { id, actionId } = use(params);
@@ -26,6 +63,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
 
   return <div className="space-y-6 text-sm wrap-anywhere">
     <Link href="/agents" className="wb-link inline-flex items-center gap-2"><ArrowLeft size={16}/>All agents</Link>
+    <Link href="/runs" className="wb-link ml-4">All runs</Link>
     {!run ? <p role="status">{run === null ? "Run unavailable. Check your connection or account access." : "Loading run…"}</p> : <>
       <div className="flex flex-wrap gap-4 items-center justify-between">
         <div><h1 className="wb-title">{run.name}</h1><p className="wb-muted mt-2">Saved run · {new Date(run.created_at).toLocaleString()}</p></div>
@@ -42,6 +80,15 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
           {run.prompt && <div><h2 className="font-semibold mb-2">Request</h2><p className="whitespace-pre-wrap leading-6">{run.prompt}</p></div>}
           <div><h2 className="font-semibold mb-2">{run.status === "completed" ? "Result" : "Outcome"}</h2>
             <p className="whitespace-pre-wrap leading-6">{run.final_output || "No response recorded."}</p></div>
+          {run.final_output && <button type="button" className="wb-link" onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(run.final_output);
+              toast.success("Result copied");
+            } catch {
+              toast.error("Could not copy the result.");
+            }
+          }}>Copy result</button>}
+          {!!run.steps?.length && <Traces key={run.id} run={run}/>}
           {!!run.github_sources?.length && <section>
             <h2 className="font-semibold mb-2">GitHub issues and pull requests</h2>
             {run.github_sources.map(({ repository, number, kind, updated }) =>
@@ -97,8 +144,21 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
               onClick={() => outputsApi.downloadOutput(file.id, file.title, file.output_type).catch(() => toast.error("Unable to download file."))}>
               <Download className="shrink-0" size={15}/>{file.title}</button>)}
           </section>
-          <section className="wb-panel p-5 space-y-3"><h2 className="font-semibold flex items-center gap-2"><Wrench size={16}/>{run.status === "interrupted" ? "Tool history unavailable" : `Tool calls (${run.tool_calls_count})`}</h2>
-            {run.tools.map((tool, index) => <p className="font-mono text-xs" key={index}>{index + 1}. {tool}</p>)}
+          <section className="wb-panel p-5 space-y-3 wrap-anywhere" aria-label="Run timeline">
+            <h2 className="font-semibold flex items-center gap-2"><Wrench size={16}/>Run timeline</h2>
+            <ol className="border-l border-[var(--line)] ml-1 space-y-4 pl-4 text-xs">
+              {run.run_context?.scheduled_for && <li>Scheduled for {new Date(run.run_context.scheduled_for).toLocaleString()}</li>}
+              {run.status === "interrupted" ? <li className="wb-muted">Tool history unavailable</li> :
+                <li className="wb-muted">Tool calls ({run.tool_calls_count})</li>}
+              {run.steps?.map((step, index) => <li key={index} className="relative">
+                <span aria-hidden className="absolute -left-[1.3rem] top-1 size-2 rounded-full bg-[var(--accent)]"/>
+                <code>{index + 1}. {step.name}</code>
+                <p className="wb-muted mt-1">{step.status === "success" ? "Succeeded" : step.status === "failed" ? "Failed" : "Outcome unavailable"}
+                  {step.duration_ms != null && ` · ${step.duration_ms} ms`}</p>
+              </li>)}
+              <li><RunStatus status={run.status}/><p className="mt-1 wb-muted">Saved {new Date(run.created_at).toLocaleString()}</p></li>
+              {run.reviewed_at && <li>Reviewed {new Date(run.reviewed_at).toLocaleString()}</li>}
+            </ol>
             <p className="wb-muted text-xs">Execution ID</p><code className="text-xs">{run.execution_id || "Unavailable"}</code>
           </section>
         </aside>
