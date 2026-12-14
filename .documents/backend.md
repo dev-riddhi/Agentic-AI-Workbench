@@ -48,7 +48,7 @@ Run commands from the backend directory. [database.py](../backend/database/datab
 
 | Data | Representation | Lifetime |
 | --- | --- | --- |
-| Identity | `users`, `refresh_tokens` | Password hashes, expiring and revocable sessions |
+| Identity | `users`, `refresh_tokens`, `account_codes` | Password hashes, expiring and revocable sessions, digests of single-use codes |
 | [Connections](connections.md) | `connections`, `agent_grants` | Owner, alias, folder identity digest or encrypted hosted account credentials, grant version, operations and selected IDs |
 | Configuration | `agents`, `agent_tools`, `agent_documents`, `settings` | Agent ownership, model reference, trigger, limits and associations. Settings rows hold JSON |
 | Catalog | `ai_models`, `documents` | File metadata, with model files under `AI_MODELS_DIR` (default `models`) and uploads under `UPLOAD_DIR` (default `uploads`) |
@@ -62,7 +62,7 @@ Use `http://127.0.0.1:8000/docs` and `/openapi.json` for exact request, validati
 
 | Feature | Primary operations |
 | --- | --- |
-| [Users](../backend/app/features/user/routes.py) | `POST /users/login` with email and password. `POST /users/refresh` and `POST /users/logout` take a refresh token. `GET /users/me` returns the profile. `GET, POST /users/` and `GET, PUT, PATCH, DELETE /users/{user_id}` handle directory entries |
+| [Users](../backend/app/features/user/routes.py) | `POST /users/login` with email and password. `POST /users/refresh` and `POST /users/logout` take a refresh token. `GET /users/me` returns the profile. `GET, POST /users/` and `GET, PUT, PATCH, DELETE /users/{user_id}` handle directory entries. See [account access](account-access.md) for enrollment, invitations, password confirmation, profile changes and session revocation |
 | [Agents](../backend/app/features/agents/routes.py) | `GET, POST /agents/`, `GET, PUT, PATCH, DELETE /agents/{id}`, `GET /agents/tools`, `GET /agents/running`, `GET /agents/actions/latest`. See [history and schedule preview](scalability-redesign.md#api-and-storage) for `GET /agents/history` and `POST /agents/schedule-preview`. Use `GET /agents/dashboard` for the filtered activity view and `GET /agents/{id}/actions/{action_id}` for one saved result. Under `/agents/{id}` use `GET` for `documents`, `thread-status`, `executions/{execution_id}` and `actions` or `POST` for `run`, `run/stream`, `stop` and `actions/{action_id}/review` |
 | [Models](../backend/app/features/ai_model/routes.py) | `GET /models/`, `GET, DELETE /models/{id}`, `POST /models/upload`, `POST /models/download`, `GET /models/{id}/progress`, `GET /models/check` or `/models/status`. Under `/models/runtime` use `POST` for `start` and `stop` or `GET` for `status` and `logs` |
 | [Runtime](../backend/app/features/runtime/routes.py) | `GET /runtime/overview` and `/runtime/status`. Under `/runtime/models` use `GET` for `status` and `logs` or `POST` for `start`, `stop` and `test`. `GET /runtime/agents` and `/runtime/agents/status` show activity. The runtime status response includes the configured inference provider. `POST /runtime/agents/scheduler/start` and `/stop` control dispatch. The per-agent `/runtime/agents/{agent_id}/start` and `/stop` operations run the agent synchronously and request cancellation respectively |
@@ -84,7 +84,7 @@ Use `http://127.0.0.1:8000/docs` and `/openapi.json` for exact request, validati
 | [Settings](../backend/app/features/settings/routes.py) | `GET, PUT, PATCH /settings/`. Testing mode also has a dedicated `/settings/is_testing` update route. Settings are shared across the installation |
 | [Notifications](../backend/app/features/notifications/routes.py) | `GET, POST, DELETE /notifications/`, `PATCH /notifications/{id}/read`, `POST /notifications/mark-all-read` and `GET /notifications/stream` |
 
-The [network policy and browser sessions](core-reliability.md) apply to the API and agent workers. The console uses `POST /users/session/login`, `refresh` and `logout`. Bearer access tokens have a 30-minute lifetime. Refresh tokens have a seven-day lifetime and rotate on refresh. Requests verify the session and account in SQLite. The [access matrix](access-and-scheduling.md) separates personal resources from shared administrative controls.
+The [network policy and browser sessions](core-reliability.md) apply to the API and agent workers. The console uses `POST /users/session/login`, `resume`, `refresh` and `logout`. Bearer access tokens have a 30-minute lifetime. Refresh tokens have a seven-day lifetime and rotate on refresh. Requests verify the session and account in SQLite. The [access matrix](access-and-scheduling.md) separates personal resources from shared administrative controls.
 
 ## Agent execution
 
