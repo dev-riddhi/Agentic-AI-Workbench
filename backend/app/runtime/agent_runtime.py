@@ -126,7 +126,7 @@ from sqlalchemy import select
 from database.models import AgentAction, Runtime
 from app.runtime.recovery import held, reconcile
 from app.runtime.schedule_dispatch import Occurrence, claim, due_occurrences
-from app.runtime.run_history import RunContext, SAVE_ERRORS, save_run
+from app.runtime.run_history import RunContext, SAVE_ERRORS, save_run, stage_output
 from app.connectors import uploads
 from app.features.connections import policy
 from app.features.connections.briefing import Briefing, briefing_instructions
@@ -949,6 +949,7 @@ class AgentRuntime:
 
         action_id = uuid4()
         pending_outputs = {}
+        output_failed = False
         ctx_token = current_execution_context.set({
             "pending_outputs": pending_outputs,
             "owner_id": owner_id,
@@ -1128,6 +1129,8 @@ class AgentRuntime:
                             "error": f"Exception executing tool '{tool_name}': {str(exc)}",
                         }
 
+                if not stage_output(pending_outputs, tool_name, tool_output):
+                    output_failed = True
                 if briefing:
                     briefing.record(tool_name, tool_args, tool_output)
                 recorded_output = policy.audit(tool_output, access) if is_connector else tool_output
@@ -1194,7 +1197,7 @@ class AgentRuntime:
                 )
                 with SessionLocal() as db:
                     run_status, saved_outputs_info = save_run(
-                        db, action, pending_outputs, executed_tool_calls, detected_target_format or "md",
+                        db, action, pending_outputs, output_failed, detected_target_format or "md",
                     )
             except Exception:
                 logger.error("Could not confirm history commit for execution %s", execution_id_str)

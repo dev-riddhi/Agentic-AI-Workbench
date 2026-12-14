@@ -6,9 +6,9 @@
 
 | Check | Scope |
 | --- | --- |
-| Backend (ubuntu-24.04) | SQLite migration tests, isolated backend tests including POSIX PDF limits, file formats, tool registry and OpenAPI generation |
+| Backend (ubuntu-24.04) | SQLite migration tests, isolated backend tests including concurrent [output writers](output-isolation.md) and POSIX PDF limits, file formats, tool registry and OpenAPI generation |
 | Backend (windows-2025) | Same commands, including Windows paths and PDF worker job limits. Each platform reports separately even when the other fails. |
-| Console and browser | Locked npm install, ESLint, generated Next.js route types, TypeScript, production build and the [Playwright regression](../backend/test/browser_connections.py) against that build on Ubuntu, including a stop request and [agent stream recovery](agent-streams.md), plus [two-tab chat and retry checks](chat-turns.md) |
+| Console and browser | Locked npm install, ESLint, generated Next.js route types, TypeScript, production build and the [Playwright regression](../backend/test/browser_connections.py) against that build on Ubuntu, including a stop request and [agent stream recovery](agent-streams.md), [two-tab chat and retry checks](chat-turns.md) and output navigation at desktop and phone widths |
 
 The workflow requests read-only repository contents, disables retained checkout credentials and uses hosted runners. It has no deployment step, provider credentials, live model requirement or access to a workstation database. Dependency installation and the Next.js font build require network access. Making these checks mandatory for merging is a separate repository setting.
 

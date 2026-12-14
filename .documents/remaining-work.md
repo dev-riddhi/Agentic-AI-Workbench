@@ -2,7 +2,7 @@
 
 14 December 2026 · [Roadmap](roadmap.md) · [Original review](review.md) · [Verification commands](../README.md#focused-verification)
 
-**Recommended next PR — isolate generated files by execution.** Keep same-named outputs from different runs separate. Verify download and deletion permissions and preserve access to older files.
+**Recommended next PR — validate model files before activation.** Check GGUF imports and downloads before publishing them. Preserve the installed model when an import fails.
 
 The current target is one trusted workstation using non-sensitive test data. The original review describes an earlier revision. Use the status below for planning. Priorities reflect impact and dependencies, with separate requirements for wider deployment.
 
@@ -13,6 +13,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 | Runtime and access | [Ownership checks, session rotation, UTC schedule claims and cancellation](access-and-scheduling.md) | [Interrupted runs](run-recovery.md) require owner review. Four agent slots are shared by one API process. Blocking tools can delay shutdown. |
 | [Agent streams](agent-streams.md) | Bounded progress buffers, targeted stops and saved results by execution ID | Blocking tools can outlast a stop request. The first event must reach the tab for automatic lookup by ID. |
 | [Chat turns](chat-turns.md) | Stable submission IDs, concurrent tab checks, partial replies and startup recovery | One active reply per conversation. A hard exit can lose text after the last checkpoint. Long conversations still rewrite JSON. |
+| [Output isolation](output-isolation.md) | Execution directories, file ownership checks, links to saved runs and deletion of individual results | Earlier overwritten bytes require a backup. Ambiguous older files need operator review. |
 | Workspace | [Responsive console](workspace-redesign.md), dashboard, run links, source previews and provider status | Older records without execution details remain marked unknown. |
 | Six read-only connectors | [Local notes](connections.md), [Gmail](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [Calendar](calendar.md) and [GitHub](github.md) with per-agent grants and [health checks](connector-health.md) | Scope varies by provider. Gmail covers label searches and selected threads. Live account verification remains separate. |
 | Multiple sources | [Calendar and GitHub briefings](combined-briefing.md) with a [synthetic preview](briefing-preview.md) | This is the supported pair. Combining arbitrary accounts or sources needs explicit policy and coverage tests. |
@@ -24,8 +25,8 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 | Priority | Work | How to demonstrate completion |
 | --- | --- | --- |
-| 1 · File isolation | Put each execution’s generated files in a dedicated directory. Preserve owner checks and existing file links. | Run two agents with identical filenames. Verify independent file contents, downloads and deletions, cross-account denial and legacy links. |
-| 2 · Runtime and code quality | Measure and limit blocking tool operations. Validate model files before activation. Separate persistence and dispatch from the runtime loop as these paths gain tests. | Exercise slow tools, duplicate filenames, invalid model files and low disk space. Measure cancellation latency and verify recovery without overwritten outputs. |
+| 1 · Model files | Validate GGUF structure before activation and stage imports separately from installed files. | Exercise invalid and truncated files, duplicate names, interrupted downloads and low disk space. Keep the prior installation usable after failure. |
+| 2 · Runtime and code quality | Measure and limit blocking tool operations. Separate persistence and dispatch from the runtime loop as these paths gain tests. | Exercise slow tools and interrupted runs. Measure cancellation latency and verify recovery without overwritten outputs. |
 | 3 · Design and performance | Add a run timeline, source-to-agent navigation and a timezone-aware schedule preview. Measure list and history queries before changing storage. | Check keyboard navigation, focus return, screen-reader status, 200% zoom, both themes and narrow screens. Measure long histories, concurrent runs, memory, latency and database waits. Page large lists on the server. |
 
 ## Before use with private data or on a shared installation

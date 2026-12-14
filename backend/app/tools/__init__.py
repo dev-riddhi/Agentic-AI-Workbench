@@ -55,11 +55,11 @@ TOOLS: list[dict[str, Any]] = [
         "name": "read_file",
         "callable": read_file,
         "handler": read_file,
-        "description": "Reads and automatically extracts content from any file inside the uploads directory. Automatically detects rich formats (PDF, Excel, CSV, Word, PowerPoint) and text files.",
+        "description": "Reads uploaded files and outputs created in this run. Automatically detects rich formats (PDF, Excel, CSV, Word, PowerPoint) and text files.",
         "parameters": {
             "properties": {
                 "file_path": {
-                    "description": "Path or filename inside uploads (e.g. 'data.xlsx', 'report.pdf', 'summary.txt', 'outputs/final.pdf').",
+                    "description": "Use uploads/ for inputs and outputs/ for this run (e.g. 'data.xlsx', 'report.pdf', 'summary.txt', 'outputs/final.pdf').",
                     "type": "string",
                 },
                 "encoding": {
@@ -102,11 +102,11 @@ TOOLS: list[dict[str, Any]] = [
         "function": ToolFunctionDict(
             read_file,
             name="read_file",
-            description="Reads and automatically extracts content from any file inside the uploads directory. Automatically detects rich formats (PDF, Excel, CSV, Word, PowerPoint) and text files.",
+            description="Reads uploaded files and outputs created in this run. Automatically detects rich formats (PDF, Excel, CSV, Word, PowerPoint) and text files.",
             parameters={
                 "properties": {
                     "file_path": {
-                        "description": "Path or filename inside uploads (e.g. 'data.xlsx', 'report.pdf', 'summary.txt', 'outputs/final.pdf').",
+                        "description": "Use uploads/ for inputs and outputs/ for this run (e.g. 'data.xlsx', 'report.pdf', 'summary.txt', 'outputs/final.pdf').",
                         "type": "string",
                     },
                     "encoding": {
@@ -154,11 +154,11 @@ TOOLS: list[dict[str, Any]] = [
         "name": "create_file",
         "callable": create_file,
         "handler": create_file,
-        "description": "Creates output files strictly inside the backend/outputs directory and registers them in the agent_outputs database. Automatically generates the native format requested: Excel (.xlsx), PDF (.pdf), Word (.docx), PowerPoint (.pptx), CSV (.csv), or Markdown (.md).",
+        "description": "Creates an output in this run. Reusing a name can replace the file in this run. Automatically generates the native format requested: Excel (.xlsx), PDF (.pdf), Word (.docx), PowerPoint (.pptx), CSV (.csv), or Markdown (.md).",
         "parameters": {
             "properties": {
                 "file_path": {
-                    "description": "Destination filename with extension inside backend/outputs/ (e.g. 'sales_data.xlsx', 'report.pdf', 'document.docx', 'presentation.pptx', 'data.csv', 'notes.md').",
+                    "description": "Destination filename with extension inside this run's outputs/ (e.g. 'sales_data.xlsx', 'report.pdf', 'document.docx', 'presentation.pptx', 'data.csv', 'notes.md').",
                     "type": "string",
                 },
                 "content": {
@@ -191,11 +191,11 @@ TOOLS: list[dict[str, Any]] = [
         "function": ToolFunctionDict(
             create_file,
             name="create_file",
-            description="Creates output files strictly inside the backend/outputs directory and registers them in the agent_outputs database. Automatically generates the native format requested: Excel (.xlsx), PDF (.pdf), Word (.docx), PowerPoint (.pptx), CSV (.csv), or Markdown (.md).",
+            description="Creates an output in this run. Reusing a name can replace the file in this run. Automatically generates the native format requested: Excel (.xlsx), PDF (.pdf), Word (.docx), PowerPoint (.pptx), CSV (.csv), or Markdown (.md).",
             parameters={
                 "properties": {
                     "file_path": {
-                        "description": "Destination filename with extension inside backend/outputs/ (e.g. 'sales_data.xlsx', 'report.pdf', 'document.docx', 'presentation.pptx', 'data.csv', 'notes.md').",
+                        "description": "Destination filename with extension inside this run's outputs/ (e.g. 'sales_data.xlsx', 'report.pdf', 'document.docx', 'presentation.pptx', 'data.csv', 'notes.md').",
                         "type": "string",
                     },
                     "content": {
@@ -233,7 +233,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "create_pdf_from_markdown",
         "callable": create_pdf_from_markdown,
         "handler": create_pdf_from_markdown,
-        "description": "Generates a styled, publication-ready PDF deliverable from LLM markdown content (supporting headings, tables, code blocks, lists, blockquotes) and saves it in outputs/, registering it in the agent_outputs database.",
+        "description": "Generates a styled, publication-ready PDF deliverable from LLM markdown content (supporting headings, tables, code blocks, lists, blockquotes) and saves it in this run's outputs/.",
         "parameters": {
             "properties": {
                 "file_path": {
@@ -266,7 +266,7 @@ TOOLS: list[dict[str, Any]] = [
         "function": ToolFunctionDict(
             create_pdf_from_markdown,
             name="create_pdf_from_markdown",
-            description="Generates a styled, publication-ready PDF deliverable from LLM markdown content (supporting headings, tables, code blocks, lists, blockquotes) and saves it in outputs/, registering it in the agent_outputs database.",
+            description="Generates a styled, publication-ready PDF deliverable from LLM markdown content (supporting headings, tables, code blocks, lists, blockquotes) and saves it in this run's outputs/.",
             parameters={
                 "properties": {
                     "file_path": {
@@ -341,7 +341,7 @@ TOOLS: list[dict[str, Any]] = [
         "function": ToolFunctionDict(
             edit_file,
             name="edit_file",
-            description="Performs find-and-replace or targeted substring edits strictly within files inside the backend/outputs directory.",
+            description="Performs find-and-replace or targeted substring edits strictly within files inside this run's output directory.",
             parameters={
                 "properties": {
                     "encoding": {
@@ -350,7 +350,7 @@ TOOLS: list[dict[str, Any]] = [
                         "type": "string",
                     },
                     "file_path": {
-                        "description": "Path to the file to edit inside backend/outputs/.",
+                        "description": "Path to the file to edit inside this run's outputs/.",
                         "type": "string",
                     },
                     "is_regex": {
@@ -383,7 +383,7 @@ TOOLS: list[dict[str, Any]] = [
         "name": "delete_rename_file",
         "callable": delete_rename_file,
         "handler": delete_rename_file,
-        "description": "Safely deletes or renames/moves files and directories strictly inside the backend/outputs directory.",
+        "description": "Safely deletes or renames/moves files and directories strictly inside this run's output directory.",
         "parameters": {
             "properties": {
                 "action": {
@@ -397,11 +397,11 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "boolean",
                 },
                 "source_path": {
-                    "description": "Source file or directory path inside backend/outputs/.",
+                    "description": "Source file or directory path inside this run's outputs/.",
                     "type": "string",
                 },
                 "target_path": {
-                    "description": "Target destination path inside backend/outputs/ (required for 'rename').",
+                    "description": "Target destination path inside this run's outputs/ (required for 'rename').",
                     "type": "string",
                 },
             },
@@ -411,7 +411,7 @@ TOOLS: list[dict[str, Any]] = [
         "function": ToolFunctionDict(
             delete_rename_file,
             name="delete_rename_file",
-            description="Safely deletes or renames/moves files and directories strictly inside the backend/outputs directory.",
+            description="Safely deletes or renames/moves files and directories strictly inside this run's output directory.",
             parameters={
                 "properties": {
                     "action": {

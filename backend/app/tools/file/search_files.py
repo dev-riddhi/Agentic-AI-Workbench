@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 
-from app.tools.file.file_security import resolve_safe_path
+from app.tools.file.file_security import checked_path, resolve_safe_path
 
 
 def search_files(
@@ -58,7 +58,11 @@ def search_files(
         for path in root.rglob(file_pattern):
             if len(results) >= max_results:
                 break
-            if not path.resolve().is_relative_to(root) or not path.is_file():
+            try:
+                checked_path(root, path)
+            except (OSError, ValueError, RuntimeError):
+                continue
+            if not path.is_file():
                 continue
 
             # If no content query provided, match by filename pattern

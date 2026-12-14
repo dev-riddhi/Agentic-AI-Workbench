@@ -2,6 +2,7 @@
 from hashlib import sha256
 import logging
 import mimetypes
+from pathlib import Path
 import re
 from typing import Literal
 from uuid import UUID, uuid4
@@ -58,24 +59,31 @@ def _deliverable(action: AgentAction, target: str) -> dict:
     return result
 
 
-def prepare_outputs(action: AgentAction, pending: dict, calls: list[dict], target: str) -> tuple[list[AgentOutput], bool]:
-    """Writers stage metadata in the execution context. Recheck every path at completion."""
-    from app.tools.file.file_security import resolve_output_path
-
-    failed = False
-    # Some writers return a path without calling record_tool_generated_output.
-    for call in calls:
-        if call["name"] not in {"create_file", "write_create_file", "edit_file", "create_pdf_from_markdown"}:
-            continue
-        result = call.get("result")
-        if not isinstance(result, dict) or not result.get("success"):
-            failed = True
-            continue
+def stage_output(pending: dict, name: str, result: dict) -> bool:
+    """Track successful writes and moves in call order, including reused filenames."""
+    if name in {"create_file", "write_create_file", "edit_file", "create_pdf_from_markdown"}:
         path = result.get("file_path") or result.get("output_path")
-        if isinstance(path, str) and path:
-            pending.setdefault(path, {})
-        else:
-            failed = True
+        if not result.get("success") or not isinstance(path, str) or not path:
+            return False
+        # Some writers return a path without staging metadata.
+        pending.setdefault(path, {})
+    elif name == "delete_rename_file" and result.get("success"):
+        source = Path(result["source_path"])
+        for path in list(pending):
+            file = Path(path)
+            if file.is_relative_to(source):
+                metadata = pending.pop(path)
+                if result["action"] == "rename":
+                    moved = Path(result["target_path"]) / file.relative_to(source)
+                    if file == source:
+                        metadata.update(title=moved.name, output_type=moved.suffix.lstrip(".").lower())
+                    pending[str(moved)] = metadata
+    return True
+
+
+def prepare_outputs(action: AgentAction, pending: dict, failed: bool, target: str) -> tuple[list[AgentOutput], bool]:
+    """Recheck staged paths against the execution directory before saving history."""
+    from app.tools.file.file_security import resolve_output_path
 
     if not pending and action.status == "completed" and action.final_output.strip():
         result = _deliverable(action, target)
@@ -102,10 +110,10 @@ def prepare_outputs(action: AgentAction, pending: dict, calls: list[dict], targe
     return list(records.values()), failed
 
 
-def save_run(db: Session, action: AgentAction, pending: dict, calls: list[dict], target: str) -> tuple[str, list[dict]]:
+def save_run(db: Session, action: AgentAction, pending: dict, failed: bool, target: str) -> tuple[str, list[dict]]:
     """Publish output IDs only after commit. Keep the answer if an output insert fails."""
     try:
-        outputs, failed = prepare_outputs(action, pending, calls, target)
+        outputs, failed = prepare_outputs(action, pending, failed, target)
     except Exception:
         outputs, failed = [], True
     db.add(action)

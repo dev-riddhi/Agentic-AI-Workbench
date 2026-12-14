@@ -20,7 +20,7 @@ from app.features.chat import controller as chat
 from app.runtime.agent_runtime import agent_runtime
 from app.runtime.recovery import recover_on_startup
 from database.models.agent import ScheduleClaim
-from database.models import Agent, AgentAction, AgentGrant, AgentTrigger, Connection, Conversation
+from database.models import Agent, AgentAction, AgentGrant, AgentOutput, AgentTrigger, Connection, Conversation
 from main import app
 from test.test_access_and_schedule import WorkspaceFixture
 from test.test_calendar import FakeCalendar
@@ -97,6 +97,13 @@ class BrowserConnections(WorkspaceFixture):
             db.add(AgentAction(id=search_id, agent_id=agent_id, agent_name="Release notes",
                                execution_id=self.search_execution, status="completed", final_output="Friday [D1:L2]",
                                tool_calls_count=1, tool_calls=json.dumps([search])))
+            db.flush()
+            file = self.root / "outputs" / str(self.owner) / "runs" / self.search_execution / "summary.md"
+            file.parent.mkdir(parents=True)
+            file.write_text("Weekly summary", encoding="utf-8")
+            db.add(AgentOutput(agent_id=agent_id, agent_name="Release notes", action_id=search_id,
+                               execution_id=self.search_execution, title="Weekly summary", output_type="md",
+                               file_path=str(file), file_size=file.stat().st_size))
             source = dict(citation="2026-03-08 C1.1", eid="TOKEN")
             call = dict(name="calendar_agenda", result=dict(success=True, calendar_sources=[source]))
             repo = dict(repository="studio/workbench", number=8, kind="pull", updated="2026-03-08T08:00:00Z")
