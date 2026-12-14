@@ -112,6 +112,20 @@ class GmailTests(WorkspaceFixture):
         with self.sessions() as db:
             return policy.dispatch(db, access, name, args)
 
+    def test_local_only_blocks_existing_grant_before_inference(self):
+        self.connect()
+        access = self.grant()
+        with patch.dict(os.environ, WORKBENCH_NETWORK_MODE="local-only"):
+            with self.sessions() as db:
+                self.assertIsNone(policy.snapshot(db, self.owner, self.agent, uuid4()))
+            self.assertFalse(self.dispatch(access)["success"])
+            with patch.object(AgentRuntime, "_call_model") as model:
+                result = AgentRuntime().execute_agent(self.agent, print_to_terminal=False)
+            model.assert_not_called()
+            self.assertEqual(result["status"], "failed")
+            self.assertIn("Local-only", result["error"])
+            self.assertEqual(self.client.delete(self.grants).status_code, 204)
+
     def test_pkce_encryption_and_disconnect(self):
         self.connect()
         verifier = self.google.calls[0][2]["data"]["code_verifier"]

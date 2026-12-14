@@ -21,6 +21,8 @@ def regression():
         "test.test_agent_stream",
         "test.test_chat_turns.ChatTurns",
         "test.test_model_runtime_cli",
+        "test.test_model_imports",
+        "test.test_core_policy",
         "test.test_connections",
         "test.test_gmail",
         "test.test_drive",

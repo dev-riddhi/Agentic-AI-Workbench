@@ -1,8 +1,8 @@
-import json
 import time
-import urllib.error
-import urllib.request
 from uuid import UUID
+
+import httpx
+from app import network
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -101,7 +101,7 @@ def test_model(req: ModelTestRequest):
             detail="llama-server is still loading weights into memory. Please retry in a few seconds.",
         )
 
-    endpoint = f"http://{model_runtime.host}:{model_runtime.port}/v1/chat/completions"
+    endpoint = network.runtime_url(model_runtime.host, model_runtime.port, "/v1/chat/completions")
     payload = {
         "messages": [
             {"role": "system", "content": "You are a helpful and concise local AI assistant."},
@@ -113,16 +113,11 @@ def test_model(req: ModelTestRequest):
 
     start_t = time.time()
     try:
-        data_bytes = json.dumps(payload).encode("utf-8")
-        http_req = urllib.request.Request(
-            endpoint,
-            data=data_bytes,
-            headers={"Content-Type": "application/json", "User-Agent": "Agentic-Workbench"},
-            method="POST",
-        )
-        with urllib.request.urlopen(http_req, timeout=30.0) as resp:
+        with httpx.Client(timeout=30, trust_env=False, follow_redirects=False) as client:
+            resp = client.post(endpoint, json=payload)
+            resp.raise_for_status()
             elapsed_ms = round((time.time() - start_t) * 1000, 2)
-            res_json = json.loads(resp.read().decode("utf-8"))
+            res_json = resp.json()
             message_content = ""
             if "choices" in res_json and len(res_json["choices"]) > 0:
                 choice = res_json["choices"][0]
@@ -202,6 +197,7 @@ def get_runtime_status(db: Session, owner_id: UUID) -> RuntimeStatusResponse:
     from app.features.settings.model import get_is_testing
 
     return RuntimeStatusResponse(
+        network_mode=network.mode(),
         provider="gemini" if get_is_testing(db) else "llama.cpp",
         model_runtime=ModelRuntimeStatusResponse(**get_model_status()),
         agent_runtime=get_agent_runtime_status(db, owner_id),

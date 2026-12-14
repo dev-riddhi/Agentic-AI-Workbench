@@ -8,12 +8,12 @@ import subprocess
 import threading
 import time
 from typing import Any
-import urllib.request
-import urllib.error
-import json
+import httpx
 from uuid import UUID
 
-from database.database import SessionLocal
+from app import network
+from app.features.ai_model import storage
+from database import database
 from database.models.ai_model import AIModel
 
 logger = logging.getLogger(__name__)
@@ -66,65 +66,52 @@ class ModelRuntime:
         )
 
     def resolve_model_path(self, model_identifier: str | Path | UUID) -> tuple[Path, str]:
-        """Resolves a model identifier (file path, filename, model name, or UUID)
-        to an absolute Path and friendly name.
-        """
-        backend_dir = Path(__file__).resolve().parents[2]
-        models_base_dir = backend_dir / "models"
-
-        # 1. Direct path check
-        candidate_path = Path(str(model_identifier))
-        if not candidate_path.is_absolute():
-            candidate_path = backend_dir / candidate_path
-
-        if candidate_path.is_file() and candidate_path.suffix.lower() == ".gguf":
-            return candidate_path, candidate_path.stem
-
-        # 2. Check within models_base_dir by filename
-        str_id = str(model_identifier).strip()
-        if not str_id.lower().endswith(".gguf"):
-            search_filename = f"{str_id}.gguf"
-        else:
-            search_filename = str_id
-
-        direct_in_models = models_base_dir / search_filename
-        if direct_in_models.is_file():
-            return direct_in_models, direct_in_models.stem
-
-        # Search recursively in models directory
-        for gguf_file in models_base_dir.rglob("*.gguf"):
-            if gguf_file.name.lower() == search_filename.lower() or gguf_file.stem.lower() == str_id.lower():
-                return gguf_file, gguf_file.stem
-
-        # 3. Lookup in database by UUID or Name
-        with SessionLocal() as db:
-            db_model = None
+        """Prefer the catalog by ID, then an unambiguous name or local file."""
+        base = storage.root()
+        backend = Path(__file__).resolve().parents[2]
+        key = str(model_identifier).strip()
+        filename = key if key.lower().endswith(".gguf") else key + ".gguf"
+        with database.SessionLocal() as db:
             try:
-                # Try parsing as UUID
-                model_uuid = UUID(str_id)
-                db_model = db.query(AIModel).filter(AIModel.id == model_uuid).first()
-            except (ValueError, AttributeError):
-                # Search by friendly name or filename
-                db_model = (
-                    db.query(AIModel)
-                    .filter(
-                        (AIModel.name == str_id)
-                        | (AIModel.filename == search_filename)
-                        | (AIModel.filename == str_id)
-                    )
-                    .first()
-                )
+                model_id = UUID(key)
+            except ValueError:
+                rows = db.query(AIModel).filter(
+                    (AIModel.name == key) | (AIModel.filename == filename) | (AIModel.filename == key)
+                ).limit(2).all()
+                if len(rows) > 1:
+                    raise ValueError("Multiple models match. Select a model by ID.")
+                row = rows[0] if rows else None
+            else:
+                row = db.get(AIModel, model_id)
+                if not row:
+                    raise FileNotFoundError("Model not found.")
+            if row:
+                if row.status != "ready":
+                    raise ValueError("Model installation is incomplete.")
+                path = backend / row.file_path
+                name = row.name
+                expected_size = row.size_bytes
+            else:
+                candidate = Path(filename)
+                if candidate.is_absolute() or candidate.parts[0] == base.name:
+                    path = backend / candidate
+                elif len(candidate.parts) > 1:
+                    path = base / candidate
+                else:
+                    matches = [p for p in base.rglob("*.gguf") if ".staging" not in p.parts
+                               and p.name.casefold() == filename.casefold()]
+                    if len(matches) != 1:
+                        raise ValueError("Select a unique installed GGUF model.")
+                    path = matches[0]
+                name, expected_size = path.stem, None
 
-            if db_model and db_model.file_path:
-                db_path = Path(db_model.file_path)
-                if not db_path.is_absolute():
-                    db_path = backend_dir / db_path
-                if db_path.is_file():
-                    return db_path, db_model.name
-
-        raise FileNotFoundError(
-            f"GGUF model '{model_identifier}' could not be resolved in {models_base_dir} or the database."
-        )
+        if (not path.is_relative_to(base) or ".staging" in path.parts or path.resolve() != path
+                or path.suffix.lower() != ".gguf" or not path.is_file()):
+            raise ValueError("Choose a GGUF file inside the configured model directory.")
+        if expected_size is not None and path.stat().st_size != expected_size:
+            raise ValueError(storage.INVALID)
+        storage.validate(path)
+        return path, name
 
     def _stream_process_logs(self, proc: subprocess.Popen):
         """Reads stdout/stderr lines from the subprocess into the log ring buffer."""
@@ -151,13 +138,10 @@ class ModelRuntime:
         if not self.is_running():
             return False
 
-        url = f"http://{self.host}:{self.port}/health"
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Agentic-Workbench"})
-            with urllib.request.urlopen(req, timeout=1.5) as resp:
-                if resp.status == 200:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    return data.get("status") == "ok"
+            url = network.runtime_url(self.host, self.port, "/health")
+            response = httpx.get(url, trust_env=False, follow_redirects=False, timeout=1.5)
+            return response.status_code == 200 and response.json().get("status") == "ok"
         except Exception:
             return False
 
@@ -165,8 +149,8 @@ class ModelRuntime:
 
     def wait_until_ready(self, timeout: float = 30.0, check_interval: float = 0.5) -> bool:
         """Waits until the server reports ready or timeout is reached."""
-        deadline = time.time() + timeout
-        while time.time() < deadline:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
             if not self.is_running():
                 return False
             if self.is_ready():
@@ -192,6 +176,9 @@ class ModelRuntime:
         extra_args: list[str] | None = None,
     ) -> dict[str, Any]:
         """Starts the llama-server subprocess with the selected model."""
+        network.runtime_url(host, port, "/health")
+        if network.local_only() and extra_args:
+            raise ValueError("Custom server arguments are disabled in local-only mode.")
         server_exe = self.resolve_llama_server_path()
         model_path, model_name = self.resolve_model_path(model_identifier)
 

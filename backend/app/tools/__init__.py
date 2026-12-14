@@ -1112,6 +1112,9 @@ def get_tool(name: str) -> Callable[..., dict[str, Any]] | None:
 
 def run_tool(name: str, **kwargs: Any) -> dict[str, Any]:
     """Executes a tool by name with the given keyword arguments."""
+    from app import network
+    if network.local_only() and name in network.WEB_TOOLS:
+        return {"success": False, "error": network.BLOCKED}
     handler = get_tool(name)
     if not handler:
         return {

@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import network
 from app.connectors import calendar, consent, drive, github, gmail, local_notes as notes, notion, uploads
 from app.connectors.accounts import ACCOUNTS
 from app.features.settings.model import get_is_testing
@@ -77,8 +78,14 @@ def _current(db: Session, access: Access):
                  if row[0].id == access.connection), None)
 
 
+def hosted_grant(db: Session, owner: UUID, agent: UUID) -> bool:
+    return any(item.provider in ACCOUNTS for item, _ in _grants(db, owner, agent))
+
+
 def snapshot_all(db: Session, owner: UUID, agent: UUID, execution: UUID) -> tuple[Access, ...]:
     rows = _grants(db, owner, agent)
+    if network.local_only() and any(item.provider in ACCOUNTS for item, _ in rows):
+        return ()
     started_at = datetime.now(timezone.utc)
     snapshots = []
     for connection, grant in rows:
@@ -177,7 +184,7 @@ def _recheck(db: Session, access: Access):
 def dispatch(db: Session, access: Access, name: str, arguments: dict) -> dict:
     try:
         row = _current(db, access)
-        if not row or get_is_testing(db):
+        if not row or get_is_testing(db) or (network.local_only() and row[0].provider in ACCOUNTS):
             raise notes.Unavailable
         connection, grant = row
         if (connection.id != access.connection or connection.provider != access.provider

@@ -275,6 +275,7 @@ def get_agent_documents_controller(db: Session, agent_id: UUID) -> list[Document
 
 
 def get_available_tools_controller() -> list[dict[str, Any]]:
+    from app import network
     from app.tools import TOOLS
 
     return [
@@ -284,7 +285,7 @@ def get_available_tools_controller() -> list[dict[str, Any]]:
             "description": t.get("description", ""),
             "parameters": t.get("parameters", {}),
         }
-        for t in TOOLS
+        for t in TOOLS if not network.local_only() or t["name"] not in network.WEB_TOOLS
     ]
 
 

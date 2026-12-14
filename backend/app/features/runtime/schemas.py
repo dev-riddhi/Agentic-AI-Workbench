@@ -1,11 +1,11 @@
 from datetime import datetime
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ModelStartRequest(BaseModel):
     model: str
-    port: int = 8080
+    port: int = Field(default=8080, ge=1, le=65535)
     host: str = "127.0.0.1"
     ctx_size: int = 4096
     n_gpu_layers: int = 99
@@ -16,7 +16,7 @@ class ModelStartRequest(BaseModel):
     cache_type_k: str | None = None
     cache_type_v: str | None = None
     wait_ready: bool = True
-    timeout: float = 30.0
+    timeout: float = Field(default=30, gt=0, le=300)
 
 
 class ModelTestRequest(BaseModel):
@@ -73,6 +73,7 @@ class AgentRuntimeStatusResponse(BaseModel):
 
 
 class RuntimeStatusResponse(BaseModel):
+    network_mode: str
     provider: str
     model_runtime: ModelRuntimeStatusResponse
     agent_runtime: AgentRuntimeStatusResponse

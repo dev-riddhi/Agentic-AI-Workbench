@@ -6,7 +6,7 @@ import json
 import re
 from typing import Any
 import urllib.parse
-import httpx
+from app import network
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -40,7 +40,7 @@ def search_images(
     }
 
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+        with network.web_client(timeout=timeout, follow_redirects=True) as client:
             # 1. Obtain session token (vqd)
             token_url = f"https://duckduckgo.com/?q={urllib.parse.quote_plus(clean_query)}&iax=images&ia=images"
             token_resp = client.get(token_url, headers=headers)

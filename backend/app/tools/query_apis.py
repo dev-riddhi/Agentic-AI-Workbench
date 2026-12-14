@@ -4,7 +4,7 @@ Dispatches arbitrary HTTP REST requests (GET, POST, PUT, DELETE, PATCH) with JSO
 
 import time
 from typing import Any
-import httpx
+from app import network
 
 DEFAULT_USER_AGENT = "Agentic-AI-Workbench/1.0"
 
@@ -44,7 +44,7 @@ def query_apis(
     start_time = time.time()
 
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+        with network.web_client(timeout=timeout, follow_redirects=True) as client:
             resp = client.request(
                 method=req_method,
                 url=clean_url,

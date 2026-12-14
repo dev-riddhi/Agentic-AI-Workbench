@@ -4,6 +4,7 @@ Fetches the raw content of a given URL with support for custom headers, redirect
 
 from typing import Any
 import httpx
+from app import network
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -37,7 +38,7 @@ def fetch_webpage(
         req_headers.update(headers)
 
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+        with network.web_client(timeout=timeout, follow_redirects=True) as client:
             resp = client.get(clean_url, headers=req_headers)
             content_type = resp.headers.get("content-type", "")
             raw_text = resp.text

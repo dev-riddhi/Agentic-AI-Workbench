@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app import network
 from app.connectors import consent
 from app.connectors.accounts import ACCOUNTS
 from app.features.connections.routes import Actor, Database, prevent_caching, remove_grant
@@ -22,6 +23,7 @@ class Ticket(BaseModel):
 
 @contextmanager
 def local_mode(db):
+    network.require_connected()
     if get_is_testing(db):
         raise HTTPException(409, "Switch off Gemini testing before using hosted connections.")
     try:
@@ -101,7 +103,7 @@ def account_router(provider: str):
         token = provider_account.revocation(item)
         db.delete(item)
         db.commit()
-        if token:
+        if token and not network.local_only():
             try:
                 oauth.revoke(token)
                 return {"revoked": True}
