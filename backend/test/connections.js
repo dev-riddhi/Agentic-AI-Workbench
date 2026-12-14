@@ -258,6 +258,39 @@ async page => {
         await revoke();
       }
     }
+  } else if (phase === "automation") {
+    await page.setViewportSize({ width: 1366, height: 945 });
+    await page.goto(origin + "/automation");
+    await button("Draft workflow").click();
+    await page.getByRole("combobox", { name: "Agent", exact: true }).selectOption({ label: "Release notes" });
+    await page.getByLabel("Recipient", { exact: true }).fill("studio@example.org");
+    await page.getByLabel("Subject", { exact: true }).fill("Launch window");
+    await page.getByLabel("Message template").fill("Hi team,\n\nHere is the latest update from the launch plan.\n\n{{result}}\n\nThanks,\nRelease team");
+    await button("Save version").click();
+    await page.getByLabel("Completed run").selectOption("__SEARCH_RUN__".split("/").pop());
+    await button("Prepare draft").click();
+    await visible(page.getByText("Launch window", { exact: false }).first());
+    await visible(button("Approve draft"));
+    await page.setViewportSize({ width: 390, height: 844 });
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Draft overflow");
+    await button("Approve draft").click();
+    await visible(button("Download draft"));
+    await button("Calendar edits").click();
+    await button("List upcoming events").click();
+    await page.getByRole("combobox", { name: "Upcoming event", exact: true }).selectOption("1234abc");
+    await page.getByLabel("New title", { exact: true }).fill("Launch readiness");
+    await button("Prepare change").click();
+    await visible(page.getByText("Launch readiness", { exact: true }));
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Calendar edit overflow");
+    await button("Review live update").click();
+    await button("Cancel").click();
+    await button("Review live update").click();
+    await button("Update event").click();
+    await visible(page.getByText("Title updated", { exact: true }));
+    await page.setViewportSize({ width: 1366, height: 945 });
+    await button("History").click();
+    await visible(button("Download draft"));
+    await visible(page.getByText("Title updated", { exact: true }));
   } else if (phase === "local") {
     const marker = await page.evaluate(() => {
       if (localStorage.getItem("refresh_token")) throw Error("Long-lived browser token exposed");

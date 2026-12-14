@@ -13,6 +13,7 @@ const KNOWN_PROTECTED_PREFIXES = [
   "/runs",
   "/outputs",
   "/connections",
+  "/automation",
   "/documents",
   "/models",
   "/chat",
