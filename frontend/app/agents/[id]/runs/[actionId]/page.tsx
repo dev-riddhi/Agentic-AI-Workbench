@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, FileText, Wrench } from "lucide-react";
+import { workNames } from "@/lib/api/work-sources";
 import { getRun, type RunDetail } from "@/lib/api/dashboard";
 import { InterruptedRun } from "@/components/interrupted-run";
 import { DocumentSources } from "@/components/document-sources";
@@ -89,6 +90,14 @@ export default function RunPage({ params }: { params: Promise<{ id: string; acti
             }
           }}>Copy result</button>}
           {!!run.steps?.length && <Traces key={run.id} run={run}/>}
+          {!!run.work_sources?.length && <section>
+            <h2 className="font-semibold mb-2">Connected sources</h2>
+            {run.work_sources.map(({ provider, citation, url }) =>
+              <a key={citation} className="wb-link block py-1" href={url} target="_blank" rel="noopener noreferrer">
+                {citation} · Open in {workNames[provider]} ↗
+              </a>)}
+            <p className="wb-muted text-xs mt-2">Items may have changed since this run. Provider access is required.</p>
+          </section>}
           {!!run.github_sources?.length && <section>
             <h2 className="font-semibold mb-2">GitHub issues and pull requests</h2>
             {run.github_sources.map(({ repository, number, kind, updated }) =>

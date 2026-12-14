@@ -19,6 +19,7 @@ const guidance = {
   reauthorize: "Authorization failed. Check consent and reconnect the account.",
   retry: "Couldn’t verify access. Wait a moment and check again.",
   denied: "Provider denied the request. Review permissions or try again later.",
+  offline: "Access paused. This host is in local-only mode.",
   testing: "Access paused. Switch off Gemini testing to check this selection.",
   tools: "Access paused. Disable ordinary tools on this agent first.",
   changed: "Access changed. Refresh Connections to review the current selection.",

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Sunrise, BookOpen, CalendarDays, GitPullRequest, HardDrive, Mail, Folder, FolderPlus, NotebookText, RefreshCw, ShieldCheck } from "lucide-react";
+import { Cloud, Hash, ListChecks, MessagesSquare, Notebook, Sunrise, BookOpen, CalendarDays, GitPullRequest, HardDrive, Mail, Folder, FolderPlus, NotebookText, RefreshCw, ShieldCheck } from "lucide-react";
 import { connections, type Catalog } from "@/lib/api/connections";
 import { useRuntime } from "@/context/runtime-context";
 import { useToast } from "@/context/toast-context";
@@ -16,7 +16,10 @@ import { github } from "@/lib/api/github";
 import { calendar } from "@/lib/api/calendar";
 import { FolderAccess } from "./folder-access";
 
-const providers = { drive, gmail, notion, calendar, github };
+import { WorkPanel } from "./work-panel";
+import { isWorkProvider, workAccounts } from "@/lib/api/work-sources";
+
+const providers = { ...workAccounts, drive, gmail, notion, calendar, github };
 
 const tabs = [
   { id: "notes", label: "Local notes", icon: NotebookText },
@@ -25,6 +28,11 @@ const tabs = [
   { id: "notion", label: "Notion", icon: BookOpen },
   { id: "calendar", label: "Calendar", icon: CalendarDays },
   { id: "github", label: "GitHub", icon: GitPullRequest },
+  { id: "slack", label: "Slack", icon: Hash },
+  { id: "jira", label: "Jira", icon: ListChecks },
+  { id: "onedrive", label: "OneDrive", icon: Cloud },
+  { id: "onenote", label: "OneNote", icon: Notebook },
+  { id: "teams", label: "Teams", icon: MessagesSquare },
 ] as const;
 
 export default function ConnectionsPage() {
@@ -82,6 +90,7 @@ export default function ConnectionsPage() {
   }
   const provider = data?.providers.find(p => p.id === "local_notes");
   const active = data?.connections.find(item => item.id === selected) ?? data?.connections[0];
+  const paused = !!data?.testing || status?.network_mode === "local-only";
   const available = provider?.aliases.filter(name => !data?.connections.some(c => c.alias === name));
 
   return <div className="mx-auto max-w-6xl space-y-6 text-sm wrap-anywhere">
@@ -107,9 +116,10 @@ export default function ConnectionsPage() {
       </div>
       {status?.network_mode === "local-only" && <p role="status" className="wb-panel p-4">Local only. Hosted access is paused. You can still revoke grants or use local notes.</p>}
       {data.testing && <p role="status" className="wb-panel p-4">Connection access is paused in Gemini testing mode. Ask an administrator to switch to local inference.</p>}
-      {tab === "drive" || tab === "notion" ?
-        <DocumentPanel key={tab} provider={tab} data={data} reload={reload}/> :
-        tab !== "notes" ? <AccountPanel key={tab} provider={tab} data={data} reload={reload}/> : <div className="grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)] items-start">
+      {isWorkProvider(tab) ? <WorkPanel key={tab + paused} provider={tab} data={data} paused={paused} reload={reload}/> :
+        tab === "drive" || tab === "notion" ?
+        <DocumentPanel key={tab + paused} paused={paused} provider={tab} data={data} reload={reload}/> :
+        tab !== "notes" ? <AccountPanel key={tab + paused} paused={paused} provider={tab} data={data} reload={reload}/> : <div className="grid gap-5 md:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)] items-start">
         <aside className="wb-panel min-w-0 p-4 space-y-4">
           <div className="flex items-center gap-3">
             <span className="rounded-xl bg-[var(--tint)] text-[var(--accent)] p-2.5"><NotebookText size={21}/></span>

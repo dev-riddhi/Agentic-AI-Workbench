@@ -19,14 +19,14 @@ const providers = {
   calendar: { api: calendar, title: "Google Calendar", service: "Google", icon: CalendarDays, resources: "calendars" },
   github: { api: github, title: "GitHub", service: "GitHub", icon: GitPullRequest, resources: "repositories" },
 };
-type Props = { provider: keyof typeof providers; data: Catalog; reload: () => void };
+type Props = { provider: keyof typeof providers; data: Catalog; paused: boolean; reload: () => void };
 type Agent = Catalog["agents"][number];
 
 function sourceSummary(grant: Grant) {
   return grant.provider === "calendar" ? "Calendar · " + calendarSummary(grant) : "GitHub · " + githubSummary(grant);
 }
 
-export function AccountPanel({ provider, data, reload }: Props) {
+export function AccountPanel({ provider, data, paused, reload }: Props) {
   const { api, title, service, icon: Icon, resources } = providers[provider];
   const isCalendar = provider === "calendar";
   const isGitHub = provider === "github";
@@ -52,7 +52,7 @@ export function AccountPanel({ provider, data, reload }: Props) {
     api.status(signal).then(async result => {
       if (signal.aborted) return;
       setAccount(result);
-      if (result.id && result.configured && !data.testing) {
+      if (result.id && result.configured && !paused) {
         const choices: Inventory = isGitHub
           ? { type: "github", list: await github.list(result.id, signal) }
           : isCalendar
@@ -62,7 +62,7 @@ export function AccountPanel({ provider, data, reload }: Props) {
       }
     }).catch(err => { if (!signal.aborted) setError(accountError(err)); });
     return () => request.abort();
-  }, [api, data.testing, isCalendar, isGitHub]);
+  }, [api, paused, isCalendar, isGitHub]);
 
   async function connect() {
     if (window.location.origin !== "http://127.0.0.1:3000") {
@@ -128,7 +128,7 @@ export function AccountPanel({ provider, data, reload }: Props) {
           : isCalendar
           ? "Google grants Workbench read access to your calendar list and events. You choose calendars, dates and title access for each agent."
           : "Google grants Workbench read access to your entire mailbox. Workbench applies label and thread limits to each agent."} No agent gets access until you save a permission.</p>
-        <button className="wb-button wb-primary" disabled={busy || data.testing} onClick={connect}>Continue to {service} <ArrowUpRight size={16}/></button>
+        <button className="wb-button wb-primary" disabled={busy || paused} onClick={connect}>Continue to {service} <ArrowUpRight size={16}/></button>
       </div>}
       {!!agents.length && <div className="p-5 sm:px-6 space-y-4 border-t border-[var(--line)]">
         <h3 className="wb-kicker">Agent access</h3>
@@ -139,13 +139,13 @@ export function AccountPanel({ provider, data, reload }: Props) {
           const labels = inventory?.type === "gmail" ? inventory.labels : [];
           const mailbox = labels.find(l => l.id === label)?.name ?? label;
           return <AgentAccess key={grant.version} agent={a} grant={grant} busy={busy}
-            paused={a.has_tools || data.testing} canEdit={!!inventory}
+            paused={a.has_tools || paused} canEdit={!!inventory}
             summary={partner ? sourceSummary(grant) + (paired ? " / " + paired.summary : "")
               : `${mailbox} · ${thread ? "Read thread " + thread : "Search headers only"}`}
             edit={() => setSelected(a.id)} revoke={() => remove(a)}/>;
         })}
       </div>}
-      {id && !data.testing && account?.configured && !error && !inventory && <p role="status" className="px-6 pb-5">Checking {resources} with {service}…</p>}
+      {id && !paused && account?.configured && !error && !inventory && <p role="status" className="px-6 pb-5">Checking {resources} with {service}…</p>}
       {id && inventory && <div className="p-5 sm:p-6 space-y-4 border-t border-[var(--line)]">
         <h3 className="font-semibold text-base">Agent permissions</h3>
         <label className="block font-medium">Agent

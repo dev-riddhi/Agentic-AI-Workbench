@@ -1,3 +1,4 @@
+import type { WorkSource } from "./work-sources";
 import { apiClient } from "./client";
 import type { GitHubSource } from "./github";
 import type { NotionSource } from "./notion";
@@ -27,6 +28,7 @@ export interface RunDetail extends Run {
   steps: { name: string; status: string; duration_ms: number | null }[];
   sources: Source[];
   document_sources: DocumentSource[];
+  work_sources: WorkSource[];
   github_sources: GitHubSource[];
   gmail_threads: string[];
   calendar_sources: { citation: string; eid: string }[];

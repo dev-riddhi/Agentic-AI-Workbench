@@ -157,6 +157,38 @@ async page => {
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Preview overflow");
     await page.setViewportSize({ width: 1366, height: 945 });
     await page.goto(origin + "/connections");
+    for (const [tab, field, value, title] of [
+      ["Slack", "Channel ID", "C01234567", "#release-updates"],
+      ["Jira", "Project key", "REL", "REL · Release planning"],
+      ["OneDrive", "Path in My files", "Plans/Launch.md", "Launch.md"],
+      ["OneNote", "Page ID", "page-1", "Launch checklist"],
+      ["Teams", "Teams channel link", "https://teams.microsoft.com/l/channel/19%3Alaunch%40thread.tacv2/Launch?groupId=78127d5c-57d9-4bb9-ae1e-09562d640ccc", "Launch team"],
+    ]) {
+      await button(tab).click();
+      await page.getByRole("combobox", { name: "Agent", exact: true }).selectOption({ label: "Release notes" });
+      if (tab === "OneNote") {
+        await button("List recent pages").click();
+        await page.getByLabel("Recent pages").selectOption(value);
+      } else await page.getByLabel(field, { exact: true }).fill(value);
+      await button("Review source").click();
+      await visible(page.getByRole("heading", { name: title, exact: true }));
+      if (tab === "Slack") {
+        await visible(page.getByText("#release-updates", { exact: true }));
+        await page.getByLabel(field, { exact: true }).fill("C01234568");
+        if (await button("Save access").count()) throw Error("Stale source selection");
+        await page.getByLabel(field, { exact: true }).fill(value);
+        await button("Review source").click();
+      }
+      if (tab === "Teams") {
+        await page.setViewportSize({ width: 390, height: 844 });
+        if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Teams overflow");
+        await page.setViewportSize({ width: 1366, height: 945 });
+      }
+      await button("Save access").click();
+      await row.getByRole("button", { name: "Check access" }).click();
+      await visible(row.getByText(/Selection available/));
+      await revoke();
+    }
     for (const [tab, name] of [
       ["Local notes", /Launch.md/], ["Gmail", /Also read one thread/],
       ["Drive & Docs", /Team updates/], ["Calendar", /Team meetings/],
@@ -240,6 +272,15 @@ async page => {
     if (await button("Hugging Face Hub").isEnabled()) throw Error("Downloads enabled");
     await page.getByRole("button", { name: /^Local only/ }).click();
     await visible(page.getByText(/Web tools, hosted connectors and model downloads are disabled/));
+    await page.goto(origin + "/connections");
+    await visible(page.getByText(/Local only. Hosted access is paused/));
+    for (const tab of ["Gmail", "Drive & Docs", "Teams"]) {
+      await button(tab).click();
+      await visible(button("Disconnect"));
+      if (await page.getByRole("combobox", { name: "Agent", exact: true }).count()) {
+        throw Error("Hosted permission editor still visible");
+      }
+    }
   } else if (phase === "retry" || phase === "reauthorize") {
     await button("Check access").click();
     await visible(row.getByText(phase === "retry" ? /Wait a moment/ : /Authorization failed/));
@@ -261,6 +302,11 @@ async page => {
     await facts.getByText(/Instruction revision/).click();
     await visible(facts.getByText(/^[0-9a-f]{64}$/));
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Run overflow");
+    const message = page.getByRole("link", { name: /S1234567890.*Open in Slack/ });
+    await visible(message);
+    if (await message.getAttribute("href") !== "https://studio.slack.com/archives/C01234567/p1234567890123456") {
+      throw Error("Incorrect Slack citation");
+    }
     const pull = page.getByRole("link", { name: /workbench#8 · Pull request/ });
     await visible(pull);
     if (await pull.getAttribute("href") !== "https://github.com/studio/workbench/pull/8") {
