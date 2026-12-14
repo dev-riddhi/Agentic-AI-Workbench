@@ -10,8 +10,9 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 | Area | Available now | Boundary |
 | --- | --- | --- |
+| [Team workspaces](team-workspaces.md) | Owner transfer, in-app invitations, shared manual agents, granular permissions and activity | Application-level separation on one trusted installation. Team runs use one local inference without tools. |
 | [Demo workspace](demo-workspace.md) | Try a sample agent, verify citations and review a draft without signing in | Fictional records and fixed output. No model, connector access or saved actions. |
-| [Account access](account-access.md) | Shared sign-in, first administrator setup, member invitations, recovery and session revocation | Code delivery is manual. Host access is privileged. Separate organizations, email verification, SSO and stronger factors remain open. |
+| [Account access](account-access.md) | Shared sign-in, first administrator setup, member invitations, recovery and session revocation | Code delivery is manual. Host access is privileged. Hosted tenant isolation, email verification, SSO and stronger factors remain open. |
 | Runtime and access | [Ownership checks, session rotation, UTC schedule claims and cancellation](access-and-scheduling.md) | [Interrupted runs](run-recovery.md) require owner review. Four agent slots are shared by one API process. Blocking tools can delay shutdown. |
 | [Phase 1 · Core reliability](core-reliability.md) | GGUF validation, browser refresh cookies, login limits, local-only policy and bounded reads | Requires real model and offline deployment checks. Mutations still finish cooperatively. |
 | [Phase 2 · Scalability and console design](scalability-redesign.md) | Indexed history, paged lists, live status, tool timeline, source navigation and time zone previews | UTC schedules remain fixed. Workstation benchmarks and browser checks leave sustained load and screen reader listening tests open. |
@@ -36,7 +37,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 ## Future onboarding work
 
-Before adding shared workspaces, define membership, ownership transfer, resource permissions and organization isolation tests.
+Before sharing connectors or scheduled agents with a team, define how credentials are delegated, who owns saved outputs and what happens to running jobs on departure. Evaluate stronger authentication, invitation privacy and independent audit retention.
 
 ## Before use with private data or on a shared installation
 

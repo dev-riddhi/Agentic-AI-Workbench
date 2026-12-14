@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardCheck, Activity, History, Bot, Cable, Cpu, Files, FolderOpen, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
+import { Building2, ClipboardCheck, Activity, History, Bot, Cable, Cpu, Files, FolderOpen, LogOut, MessageSquare, PanelLeftClose, PanelLeftOpen, Settings, X } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { Brand } from "./brand";
 
 export const navigation = [
+  { label: "Workspaces", href: "/workspaces", icon: Building2 },
   { label: "Agents", href: "/agents", icon: Bot },
   { label: "Runs", href: "/runs", icon: History },
   { label: "Chat", href: "/chat", icon: MessageSquare },
@@ -33,7 +34,7 @@ export function Sidebar({ compact = false, toggle, close }: {
         : <button className="wb-icon" onClick={toggle} aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}><Collapse size={17}/></button>}
     </div>
     <nav aria-label="Workspace" className="min-h-0 flex-1 overflow-y-auto px-3">
-      {["Workspace", "Manage"].map((label, index) => <div key={label} className="mt-7 space-y-1">
+      {["Personal", "Manage"].map((label, index) => <div key={label} className="mt-7 space-y-1">
         {!compact && <p className="wb-kicker px-3 mb-3">{label}</p>}
         {navigation.slice(index ? manageStart : 0, index ? undefined : manageStart).filter(item => !item.admin || user?.is_admin).map(item => {
           const current = path === item.href || path.startsWith(item.href + "/") || (item.href === "/runtime" && path === "/operations");

@@ -11,6 +11,7 @@ def migrations():
         "test.test_workspace_pages.PageMigration",
         "test.test_automation.AutomationMigration",
         "test.test_onboarding.CodeMigration",
+        "test.test_teams.Migration",
     ])
 
 
@@ -27,6 +28,7 @@ def regression():
         "test.test_automation.Automation",
         "test.test_onboarding.FirstRun",
         "test.test_onboarding.Accounts",
+        "test.test_teams.Teams",
         "test.test_model_runtime_cli",
         "test.test_model_imports",
         "test.test_core_policy",

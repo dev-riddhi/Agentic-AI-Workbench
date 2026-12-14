@@ -29,6 +29,7 @@ export default function Welcome() {
     </div>
     <div className="flex gap-3 flex-wrap">
       <Link className="wb-button wb-primary" href="/agents">Go to agents <ArrowRight size={16}/></Link>
+      <Link className="wb-button" href="/workspaces">Explore workspaces</Link>
       <DemoLink/>
     </div>
   </main>;

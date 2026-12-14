@@ -17,9 +17,10 @@ This change targets **one API process on a trusted workstation**. It adds accoun
 
 ## Access matrix
 
+These installation roles govern personal work and shared infrastructure. See the [team role matrix](team-workspaces.md#who-can-do-what) for team-owned agents.
 | Capability | Member | Administrator |
 | --- | --- | --- |
-| Agents, runs, actions, outputs and conversations | Own resources | Own resources |
+| Personal agents, runs, actions, outputs and conversations | Own resources | Own resources |
 | Uploaded documents, file tools and notifications | Own account | Own account |
 | Model catalog, runtime health and own activity | Read | Read |
 | Models, inference tests, logs and scheduler controls | Restricted | Manage |

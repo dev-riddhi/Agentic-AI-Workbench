@@ -213,8 +213,10 @@ class BrowserConnections(WorkspaceFixture):
         script = Path(__file__).with_name("connections.js").read_text(encoding="utf-8")
         run("open", "about:blank", "--browser=chrome")
         self.addCleanup(run, "close")
-        for phase in ("permissions", "retry", "reauthorize", "unshared", "automation", "local", "demo", "onboarding", "reset"):
-            source = Path(__file__).with_name("demo.js").read_text(encoding="utf-8") if phase == "demo" else script
+        for phase in ("permissions", "retry", "reauthorize", "unshared", "automation", "local", "demo", "teams", "onboarding", "reset"):
+            source = script
+            if phase in ("demo", "teams"):
+                source = Path(__file__).with_name(f"{phase}.js").read_text(encoding="utf-8")
             code = source.replace("__PORT__", str(port)).replace("__PHASE__", phase).replace("__RUN__", self.run_path)
             code = code.replace("__SEARCH_RUN__", self.search_path).replace("__EXECUTION__", self.search_execution)
             code = code.replace("__API__", str(api.getsockname()[1])).replace("__PASSWORD__", self.password)
@@ -244,7 +246,10 @@ class BrowserConnections(WorkspaceFixture):
 
                 self.enterContext(patch.object(agent_runtime, "_call_model", side_effect=waiting_model))
             errors = {"retry": consent.Unavailable, "reauthorize": consent.Reauthorize}
-            if phase in errors:
+            if phase == "teams":
+                with patch("app.features.teams.agents.infer", return_value="The calendar now supports keyboard navigation."):
+                    output = run("run-code", "--filename=check.js")
+            elif phase in errors:
                 with patch.object(notion_oauth, "request", side_effect=errors[phase]("Fixture error")):
                     output = run("run-code", "--filename=check.js")
             else:

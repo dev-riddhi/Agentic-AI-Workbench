@@ -219,7 +219,7 @@ def get_user_by_id_controller(db: Session, user_id: UUID) -> User:
     return user
 
 
-def update_user_controller(db: Session, user_id: UUID, user_in: UserUpdate) -> User:
+def update_user_controller(db: Session, user_id: UUID, user_in: UserUpdate, actor: User) -> User:
     user = model.get_user_by_id(db=db, user_id=user_id)
     if not user:
         raise HTTPException(
@@ -236,6 +236,9 @@ def update_user_controller(db: Session, user_id: UUID, user_in: UserUpdate) -> U
                 detail="Email already registered",
             )
 
+    if user_in.password or (user_in.email and user_in.email != user.email):
+        from app.features.teams.policy import directory_change
+        directory_change(db, actor, user)
     password_hash = hash_password(user_in.password) if user_in.password else None
 
     return model.update_user(
@@ -247,7 +250,7 @@ def update_user_controller(db: Session, user_id: UUID, user_in: UserUpdate) -> U
     )
 
 
-def delete_user_controller(db: Session, user_id: UUID) -> None:
+def delete_user_controller(db: Session, user_id: UUID, actor: User) -> None:
     user = model.get_user_by_id(db=db, user_id=user_id)
     if not user:
         raise HTTPException(
@@ -260,6 +263,8 @@ def delete_user_controller(db: Session, user_id: UUID) -> None:
     from database.models import ActionRequest, Workflow
     from app.connectors.accounts import ACCOUNTS
 
+    from app.features.teams.policy import directory_change
+    directory_change(db, actor, user, removing=True)
     tokens = []
     for item in user.connections:
         if item.provider == "calendar_edit":

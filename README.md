@@ -10,6 +10,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 
 ## Project guides
 
+- [Personal and team workspaces](.documents/team-workspaces.md) explains joining a team, sharing agent instructions, granting access, transferring ownership and checking activity.
 - [Account setup and security](.documents/account-access.md) explains the first administrator, member invitations, recovery and sign-out on all devices.
 - [Phase 1 · Core reliability](.documents/core-reliability.md) explains GGUF validation, browser sessions, cancellation and network modes. Set `WORKBENCH_NETWORK_MODE=local-only` before API startup to disable hosted requests. The default is `connected`.
 - [Phase 2 · Scalability and console design](.documents/scalability-redesign.md) covers Runs, source links, paginated searches, schedule previews and the 12,000-run benchmark.

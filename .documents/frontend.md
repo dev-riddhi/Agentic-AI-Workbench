@@ -27,6 +27,7 @@ RootLayout
 | --- | --- | --- |
 | `/`, `/login`, `/auth/login` | Start a session | The root sends authenticated users to Agents. The other paths share [sign-in, enrollment and recovery](account-access.md) |
 | [Demo](../frontend/app/demo/page.tsx) | Explore a sample agent | [Interactive demo](demo-workspace.md) with fixed citations, outage simulation and draft decisions. A full document navigation applies the demo network policy. |
+| [Workspaces](../frontend/app/workspaces/page.tsx) | Switch to a team or personal agents | [Team console](../frontend/app/workspaces/team-console.tsx) uses the team ID in the route, refreshes on tab return and keeps local prompts and replies out of browser storage. See [roles and permissions](team-workspaces.md). |
 | [Welcome](../frontend/app/welcome/page.tsx) | Start using Workbench | Shows first steps by role and is available from My account |
 | [Agents](../frontend/app/agents/page.tsx) | Find, create or open an agent | Requests an owner-scoped [dashboard](../frontend/lib/api/dashboard.ts) with search, pagination, last outcomes, five recent runs, up to five pending [interruption reviews](run-recovery.md) and activity for seven UTC dates. Reloads every 20 seconds |
 | [New agent](../frontend/app/agents/new/page.tsx) | Compose instructions, select model, schedule, tools and documents | Fetches models and documents independently with `Promise.allSettled`. Serializes trigger text in the client. [Tool choices](../frontend/lib/use-tools.ts) match the API registry against local descriptions and icons |
