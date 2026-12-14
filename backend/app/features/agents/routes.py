@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.features.agents import controller
+from app.features.agents import activity, controller
 from app.features.agents.stream import AgentStreamResponse
 from app.features.agents.dashboard import Dashboard, RunDetail, dashboard, run_detail
 from app.features.agents.schemas import (
@@ -85,7 +85,7 @@ def get_available_tools(
 
 @router.get("/actions/latest", response_model=list[AgentActionResponse], status_code=status.HTTP_200_OK)
 def get_latest_agent_actions(
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -97,12 +97,31 @@ def get_latest_agent_actions(
 def get_dashboard(
     search: str = Query("", max_length=100),
     group: str = Query("all", pattern="^(all|running|scheduled|manual)$"),
-    skip: int = Query(0, ge=0),
+    skip: int = Query(0, ge=0, le=2147483647),
     limit: int = Query(12, ge=1, le=50),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     return dashboard(db, user.id, search, group, skip, limit)
+
+
+@router.get("/history", response_model=activity.History)
+def history(
+    agent_id: UUID | None = None,
+    outcome: str = Query("all", pattern="^(all|completed|cancelled|issues|review|failed|timed_out|interrupted|output_failed|tool_limit)$"),
+    days: int = Query(0, ge=0, le=365),
+    search: str = Query("", max_length=100),
+    skip: int = Query(0, ge=0, le=2147483647),
+    limit: int = Query(15, ge=1, le=50),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return activity.history(db, user.id, agent_id, outcome, days, search, skip, limit)
+
+
+@router.post("/schedule-preview", response_model=activity.Preview)
+def schedule_preview(body: activity.PreviewRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return activity.preview(db, user.id, body, datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 @router.get("/{id}/actions/{action_id}", response_model=RunDetail)
@@ -240,11 +259,12 @@ def get_agent_thread_status(
 
 @router.get("/{id}/actions", response_model=list[AgentActionResponse], status_code=status.HTTP_200_OK)
 def get_agent_actions(
-    limit: int = 50,
+    action_id: UUID | None = None,
+    limit: int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
     id: UUID = Depends(owned_agent),
 ):
     """Retrieves executed agent actions and final output records for a specific agent."""
-    return controller.get_agent_actions_controller(db=db, agent_id=id, limit=limit)
+    return controller.get_agent_actions_controller(db=db, agent_id=id, limit=limit, action_id=action_id)
 
 

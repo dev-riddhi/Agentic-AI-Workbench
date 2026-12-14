@@ -8,6 +8,7 @@ def migrations():
         "test.test_run_history.HistoryMigration",
         "test.test_recovery.RecoveryMigration",
         "test.test_chat_turns.ChatMigration",
+        "test.test_workspace_pages.PageMigration",
     ])
 
 
@@ -15,6 +16,7 @@ def regression():
     return unittest.defaultTestLoader.loadTestsFromNames([
         "test.test_access_and_schedule.WorkspaceTests",
         "test.test_run_history.RunHistory",
+        "test.test_workspace_pages.WorkspacePages",
         "test.test_recovery.Recovery",
         "test.test_run_outcomes",
         "test.test_output_isolation",

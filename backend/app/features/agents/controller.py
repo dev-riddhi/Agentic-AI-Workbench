@@ -293,6 +293,7 @@ def get_agent_actions_controller(
     db: Session,
     agent_id: UUID,
     limit: int = 50,
+    action_id: UUID | None = None,
 ) -> list[dict[str, Any]]:
     agent = model.get_agent(db=db, agent_id=agent_id)
     if not agent:
@@ -300,7 +301,7 @@ def get_agent_actions_controller(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Agent not found",
         )
-    actions = model.get_agent_actions(db=db, agent_id=agent_id, limit=limit)
+    actions = model.get_agent_actions(db=db, agent_id=agent_id, limit=limit, action_id=action_id)
     return _action_history(actions)
 
 

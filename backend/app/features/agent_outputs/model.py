@@ -71,7 +71,7 @@ def get_agent_outputs(
             )
         )
 
-    query = query.order_by(AgentOutput.created_at.desc()).offset(skip).limit(limit)
+    query = query.order_by(AgentOutput.created_at.desc(), AgentOutput.id.desc()).offset(skip).limit(limit)
     return db.scalars(query).all()
 
 

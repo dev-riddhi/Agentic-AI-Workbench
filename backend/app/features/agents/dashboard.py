@@ -60,6 +60,24 @@ class Artifact(BaseModel):
     output_type: str
 
 
+class Step(BaseModel):
+    name: str
+    status: str
+    duration_ms: int | None
+
+
+def _step(call: dict) -> Step:
+    status = call.get("status")
+    result = call.get("result")
+    if status not in ("success", "failed"):
+        status = "unknown"
+        if isinstance(result, dict) and isinstance(result.get("success"), bool):
+            status = "success" if result["success"] else "failed"
+    ms = call.get("duration_ms")
+    return Step(name=str(call.get("name") or call.get("tool") or "Tool"), status=status,
+                duration_ms=ms if type(ms) is int and ms >= 0 else None)
+
+
 class RunDetail(Run):
     reviewed_at: UTCDateTime | None
     next_run_at: UTCDateTime | None
@@ -69,6 +87,7 @@ class RunDetail(Run):
     final_output: str
     tool_calls_count: int
     tools: list[str]
+    steps: list[Step]
     sources: list[Source]
     gmail_threads: list[str]
     drive_sources: list[drive.Source]
@@ -111,7 +130,7 @@ def dashboard(db: Session, owner: UUID, search: str, group: str, skip: int, limi
         filters.append(scheduled)
     elif group == "manual":
         filters.append(Agent.trigger == AgentTrigger.MANUAL)
-    matched = db.scalar(select(func.count(Agent.id)).where(*filters))
+    matched = total if len(filters) == 1 else db.scalar(select(func.count(Agent.id)).where(*filters))
     order = (AgentAction.created_at.desc(), AgentAction.id.desc())
     latest = (
         select(AgentAction.id).where(AgentAction.agent_id == Agent.id)
@@ -135,12 +154,13 @@ def dashboard(db: Session, owner: UUID, search: str, group: str, skip: int, limi
         .where(mine).order_by(*order).limit(5)
     )
     review = (
-        select(Agent.id.label("agent_id"), Agent.name, *columns).join(AgentAction)
-        .where(mine, *PENDING).order_by(AgentAction.created_at, AgentAction.id).limit(5)
+        select(Agent.id.label("agent_id"), Agent.name, *columns, func.count().over().label("pending_count"))
+        .join(AgentAction).where(mine, *PENDING).order_by(AgentAction.created_at, AgentAction.id).limit(5)
     )
-    review_count = db.scalar(select(func.count()).select_from(Agent).join(AgentAction).where(mine, *PENDING))
+    reviews = db.execute(review).mappings().all()
+    review_count = reviews[0]["pending_count"] if reviews else 0
     return Dashboard(total=total, running=running, scheduled=pending, matched=matched,
-                     review_count=review_count, review=db.execute(review).mappings().all(),
+                     review_count=review_count, review=reviews,
                      days=list(days.values()), agents=agents, recent=db.execute(recent).mappings().all())
 
 
@@ -152,7 +172,7 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
         calls = json.loads(action.tool_calls or "[]")
     except ValueError:
         calls = []
-    tools = [str(c.get("name") or c.get("tool") or "Tool") for c in calls if isinstance(c, dict)] if isinstance(calls, list) else []
+    steps = [_step(c) for c in calls if isinstance(c, dict)] if isinstance(calls, list) else []
     sources = []
     drive_sources = []
     notion_sources = []
@@ -202,7 +222,8 @@ def run_detail(db: Session, agent_id: UUID, action_id: UUID) -> RunDetail:
         reviewed_at=action.reviewed_at, next_run_at=action.agent.next_run_at,
         run_context=action.run_context, status=action.status, created_at=action.created_at, execution_id=action.execution_id,
         execution_time_seconds=action.execution_time_seconds, prompt=action.prompt,
-        final_output=action.final_output, tools=tools, sources=sources, tool_calls_count=action.tool_calls_count,
+        final_output=action.final_output, tools=[step.name for step in steps],
+        steps=steps, sources=sources, tool_calls_count=action.tool_calls_count,
         document_sources=document_sources,
         github_sources=github_sources, calendar_sources=calendar_sources, gmail_threads=mail, drive_sources=drive_sources, notion_sources=notion_sources,
         outputs=db.execute(outputs).mappings().all(),

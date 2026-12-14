@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, Table
+from sqlalchemy import Column, ForeignKey, Index, Table
 from sqlalchemy.types import Uuid
 
 from .base import Base
@@ -19,4 +19,5 @@ agent_documents = Table(
         ForeignKey("documents.id"),
         primary_key=True,
     ),
+    Index("ix_agent_document_lookup", "document_id", "agent_id"),
 )

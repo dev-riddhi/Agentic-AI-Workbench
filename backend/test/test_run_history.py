@@ -143,7 +143,10 @@ class RunHistory(WorkspaceFixture):
             result = self.execute()
         self.assertFalse(result["success"])
         self.assertEqual(result["status"], "output_failed")
-        self.assertEqual(self.detail()["run_context"]["execution_status"], "completed")
+        detail = self.detail()
+        self.assertEqual(detail["run_context"]["execution_status"], "completed")
+        self.assertEqual(detail["steps"][0]["status"], "failed")
+        self.assertGreaterEqual(detail["steps"][0]["duration_ms"], 0)
 
     def test_cancelled_and_failed_runs_do_not_claim_a_model_response(self):
         stop = Event()

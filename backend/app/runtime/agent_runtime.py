@@ -1123,6 +1123,7 @@ class AgentRuntime:
                     print(f"\n⚙️ [TASK: TOOL INVOCATION #{tool_call_count}] Tool: `{tool_name}`")
                     print(f"   Parameters: {json.dumps(recorded_args, default=str)}")
 
+                tool_start = time.perf_counter()
                 is_authorized = (
                     tool_name in accessible_tool_names
                     or (tool_name in ("create_file", "write_create_file") and any(a in accessible_tool_names for a in ("create_file", "write_create_file")))
@@ -1161,10 +1162,12 @@ class AgentRuntime:
                 if briefing:
                     briefing.record(tool_name, tool_args, tool_output)
                 recorded_output = policy.audit(tool_output, access) if is_connector else tool_output
+                duration_ms = round((time.perf_counter() - tool_start) * 1000)
                 executed_tool_calls.append({
                     "name": tool_name,
                     "arguments": recorded_args,
                     "result": recorded_output,
+                    "duration_ms": duration_ms,
                     "status": "success" if tool_output.get("success", True) else "failed",
                 })
 
@@ -1183,6 +1186,7 @@ class AgentRuntime:
                     "call_index": tool_call_count,
                     "tool": tool_name,
                     "result": recorded_output,
+                    "duration_ms": duration_ms,
                     "status": "success" if tool_output.get("success", True) else "failed",
                     "timestamp": datetime.now().isoformat(),
                 })

@@ -310,14 +310,17 @@ def get_agent_actions(
     db: Session,
     agent_id: UUID,
     limit: int = 50,
+    action_id: UUID | None = None,
 ) -> list:
     from database.models.agent_action import AgentAction
     statement = (
         select(AgentAction)
         .where(AgentAction.agent_id == agent_id)
-        .order_by(AgentAction.created_at.desc())
+        .order_by(AgentAction.created_at.desc(), AgentAction.id.desc())
         .limit(limit)
     )
+    if action_id is not None:
+        statement = statement.where(AgentAction.id == action_id)
     return list(db.scalars(statement).all())
 
 
@@ -330,7 +333,7 @@ def get_latest_agent_actions(
         select(AgentAction)
         .join(Agent, AgentAction.agent_id == Agent.id)
         .where(Agent.owner_id == owner_id)
-        .order_by(AgentAction.created_at.desc())
+        .order_by(AgentAction.created_at.desc(), AgentAction.id.desc())
         .limit(limit)
     )
     return list(db.scalars(statement).all())

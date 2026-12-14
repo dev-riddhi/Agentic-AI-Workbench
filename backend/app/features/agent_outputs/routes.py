@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.features.agent_outputs import controller
 from app.features.agent_outputs.schemas import AgentOutputPreviewResponse, AgentOutputResponse
+from app.features.agent_outputs.pages import Category, OutputPage, output_page
 from app.features.user.controller import get_current_user
 from database.database import get_db
 from database.models import Agent, AgentOutput, User
@@ -42,6 +43,19 @@ def list_outputs(
         search=search,
         owner_id=current_user.id,
     )
+
+
+@router.get("/page")
+def list_page(
+    agent_id: UUID | None = None,
+    category: Category = "all",
+    search: str = Query("", max_length=200),
+    skip: int = Query(0, ge=0, le=2147483647),
+    limit: int = Query(20, ge=1, le=50),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> OutputPage:
+    return output_page(db, current_user.id, agent_id, search, category, skip, limit)
 
 
 @router.get("/{id}", response_model=AgentOutputResponse, status_code=status.HTTP_200_OK)
