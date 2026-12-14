@@ -11,6 +11,7 @@ from uuid import UUID
 from cryptography.fernet import Fernet, InvalidToken
 import httpx
 
+from app import network
 from app.connectors import consent
 from app.connectors.consent import Unavailable
 from database.models import Connection
@@ -36,6 +37,8 @@ def config(provider="github"):
 
 
 def request(method, path, *, token=None, **kwargs):
+    if network.local_only():
+        raise consent.Unavailable(network.BLOCKED)
     exchange = path == "/access_token"
     url = (LOGIN if exchange else API) + path
     headers = {"Accept": "application/json" if exchange else "application/vnd.github+json"}
@@ -79,6 +82,8 @@ def request(method, path, *, token=None, **kwargs):
 
 
 def start(owner: UUID, session: UUID, provider: str):
+    if network.local_only():
+        raise consent.Unavailable(network.BLOCKED)
     client, _, _ = config(provider)
     verifier = secrets.token_urlsafe(48)
     challenge = urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("=")

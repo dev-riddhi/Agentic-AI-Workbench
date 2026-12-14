@@ -11,6 +11,7 @@ import logging
 import os
 from typing import Any, cast
 
+from app import network
 from openai import APIConnectionError, APIError, OpenAI
 from openai.types.chat import (
     ChatCompletion,
@@ -36,6 +37,7 @@ def get_client(
         api_key=api_key,
         timeout=timeout,
         max_retries=max_retries,
+        **network.inference_options(base_url, timeout),
     )
 
 
@@ -73,6 +75,9 @@ def get_running_models(
     except APIError as exc:
         logger.error("API error while listing models from llama.cpp: %s", exc)
         raise
+    finally:
+        if client is None:
+            cli.close()
 
 
 def get_running_models_details(

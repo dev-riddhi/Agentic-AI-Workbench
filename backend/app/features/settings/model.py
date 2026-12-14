@@ -2,6 +2,7 @@ import logging
 from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from app import network
 from sqlalchemy.orm.attributes import flag_modified
 
 from database.models.setting import Setting
@@ -37,6 +38,8 @@ def get_or_create_settings(db: Session, key: str = "general") -> Setting:
 
 def get_is_testing(db: Session | None = None) -> bool:
     """Retrieves is_testing flag from the settings table. Defaults to False."""
+    if network.local_only():
+        return False
     try:
         if db is not None:
             # The console and inference paths read the same setting.
@@ -52,6 +55,8 @@ def get_is_testing(db: Session | None = None) -> bool:
 
 
 def update_settings(db: Session, update_data: dict[str, Any], key: str = "general") -> Setting:
+    if update_data.get("is_testing"):
+        network.require_connected()
     setting = get_or_create_settings(db, key=key)
     current_data = dict(setting.data or {})
 

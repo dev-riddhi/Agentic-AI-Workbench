@@ -60,7 +60,9 @@ export default function LoginPage() {
     try {
       await login(String(data.get("email")).trim(), String(data.get("password")));
     } catch (err) {
-      setError(isAxiosError(err) && err.response?.status === 401
+      setError(isAxiosError(err) && err.response?.status === 429
+        ? "Too many attempts. Wait a minute and try again."
+        : isAxiosError(err) && err.response?.status === 401
         ? "The email or password is incorrect."
         : "Unable to sign in. Check your connection to the workbench and try again.");
     }

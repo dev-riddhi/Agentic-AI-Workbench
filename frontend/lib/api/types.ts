@@ -8,7 +8,7 @@ export interface User {
 
 export interface TokenResponse {
   access_token: string;
-  refresh_token: string;
+  session_marker: string;
   token_type: string;
   expires_in: number;
 }
@@ -105,6 +105,7 @@ export interface AgentRuntimeStatus {
 }
 
 export interface RuntimeStatusResponse {
+  network_mode: 'connected' | 'local-only';
   provider: 'llama.cpp' | 'gemini';
   model_runtime: ModelRuntimeStatus;
   agent_runtime: AgentRuntimeStatus;

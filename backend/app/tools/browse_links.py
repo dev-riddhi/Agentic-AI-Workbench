@@ -5,7 +5,7 @@ Scrapes and normalizes all hyperlinks from a webpage, distinguishing internal fr
 from typing import Any
 import urllib.parse
 from bs4 import BeautifulSoup
-import httpx
+from app import network
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -38,7 +38,7 @@ def browse_links(
     base_domain = parsed_base.netloc.lower()
 
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+        with network.web_client(timeout=timeout, follow_redirects=True) as client:
             resp = client.get(clean_url, headers={"User-Agent": DEFAULT_USER_AGENT})
             resp.raise_for_status()
             html_text = resp.text

@@ -124,14 +124,21 @@ if callable(reconfigure_err):
 from app.features.agents import model
 from sqlalchemy import select
 from database.models import AgentAction, Runtime
+from app.runtime.bounded import read_until
 from app.runtime.recovery import held, reconcile
 from app.runtime.schedule_dispatch import Occurrence, claim, due_occurrences
 from app.runtime.run_history import RunContext, SAVE_ERRORS, save_run, stage_output
+from app import network
 from app.connectors import uploads
 from app.features.connections import policy
 from app.features.connections.briefing import Briefing, briefing_instructions
 from app.tools import TOOLS, get_tool, run_tool
 from database.database import SessionLocal
+
+
+READ_ONLY_TOOLS = (network.WEB_TOOLS - {"query_apis", "download_files"}) | {
+    "read_file", "get_file_metadata", "search_files",
+}
 
 
 def _tool_arguments(name: str, args: dict, remaining: float) -> dict:
@@ -150,6 +157,8 @@ def _tool_arguments(name: str, args: dict, remaining: float) -> dict:
 def build_accessible_tools(assigned_tool_names: list[str]) -> list[dict[str, Any]]:
     """Filters the global TOOLS registry to include only tools assigned to the agent."""
     assigned_set = set(assigned_tool_names or [])
+    if network.local_only():
+        assigned_set.difference_update(network.WEB_TOOLS)
     if "create_file" in assigned_set:
         assigned_set.add("write_create_file")
     if "write_create_file" in assigned_set:
@@ -634,21 +643,24 @@ class AgentRuntime:
                 "is_testing is True (from settings): routing agent model invocation to Gemini model '%s'",
                 gemini_model,
             )
-            resp = gemini.request_model(
+            resp = read_until(lambda: gemini.request_model(
                 model=gemini_model,
                 request_budget=budget,
                 messages=messages,
                 system_prompt=system_prompt,
                 stream=False,
-            )
+            ), time.monotonic() + budget(), cancel_event)
         else:
             from app.llm import llama_cpp
 
             # The server can advertise the GGUF filename instead of the catalog label.
             identifiers = {model_name, model_filename}
             if model_filename:
-                identifiers.add(Path(model_filename).stem)
-            matches = [name for name in llama_cpp.get_running_models(timeout=min(5, budget())) if name in identifiers]
+                identifiers.update({Path(model_filename).name, Path(model_filename).stem})
+            lookup_timeout = min(5, budget())
+            names = read_until(lambda: llama_cpp.get_running_models(timeout=lookup_timeout),
+                               time.monotonic() + lookup_timeout, cancel_event)
+            matches = [name for name in names if name in identifiers]
             if len(matches) != 1:
                 raise RuntimeError("Selected model is unavailable or ambiguous")
             chosen_model = matches[0]
@@ -658,14 +670,14 @@ class AgentRuntime:
             llama_fn = self._get_llama_request_model()
             req_fn = llama_fn if llama_fn is not None else llama_cpp.request_model
 
-            with llama_cpp.get_client(timeout=budget(), max_retries=0) as client:
-                resp = req_fn(
-                    model=chosen_model,
-                    messages=messages,
-                    system_prompt=system_prompt,
-                    stream=False,
-                    client=client,
-                )
+            def generate():
+                with llama_cpp.get_client(timeout=budget(), max_retries=0) as client:
+                    return req_fn(
+                        model=chosen_model, messages=messages, system_prompt=system_prompt,
+                        stream=False, client=client,
+                    )
+
+            resp = read_until(generate, time.monotonic() + budget(), cancel_event)
 
         if run_context is not None:
             served = getattr(resp, "model", None)
@@ -806,7 +818,11 @@ class AgentRuntime:
 
             # Assigned tools and attached documents
             assigned_tool_names = list(agent.tools or [])
-            sources = () if is_testing or assigned_tool_names else policy.snapshot_all(
+            blocked = network.local_only() and (
+                bool(network.WEB_TOOLS.intersection(assigned_tool_names))
+                or policy.hosted_grant(db, owner_id, agent_id)
+            )
+            sources = () if blocked or is_testing or assigned_tool_names else policy.snapshot_all(
                 db, owner_id, agent_id, execution_id
             )
             document_snippets = []
@@ -967,6 +983,9 @@ class AgentRuntime:
                     run_status = "cancelled"
                     final_answer = "Execution halted by operator."
                     break
+                if blocked:
+                    final_answer = network.BLOCKED
+                    break
                 if time.monotonic() >= deadline:
                     run_status = "timed_out"
                     final_answer = f"Execution exceeded {max_exec_minutes} minutes."
@@ -1121,7 +1140,15 @@ class AgentRuntime:
                         tool_output = policy.dispatch(db, access, tool_name, tool_args)
                 else:
                     try:
-                        tool_output = run_tool(tool_name, **_tool_arguments(tool_name, tool_args, remaining))
+                        args = _tool_arguments(tool_name, tool_args, remaining)
+                        if tool_name in READ_ONLY_TOOLS:
+                            limit = min(deadline, time.monotonic() + args.get("timeout", 30))
+                            tool_output = read_until(
+                                lambda name=tool_name, params=args: run_tool(name, **params),
+                                limit, cancel_event,
+                            )
+                        else:
+                            tool_output = run_tool(tool_name, **args)
                     except Exception as exc:
                         logger.error("Exception executing tool '%s': %s", tool_name, exc)
                         tool_output = {

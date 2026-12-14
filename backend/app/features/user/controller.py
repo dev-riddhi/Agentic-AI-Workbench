@@ -69,11 +69,11 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _issue_session(db: Session, user_id: UUID) -> TokenResponse:
+def _issue_session(db: Session, user_id: UUID, expires_at: datetime | None = None) -> TokenResponse:
     raw = secrets.token_urlsafe(64)
     session = RefreshToken(
         user_id=user_id, token=_digest(raw),
-        expires_at=datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
+        expires_at=expires_at or datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
     )
     db.add(session)
     db.flush()
@@ -90,14 +90,16 @@ def _unauthorized() -> HTTPException:
 
 def login_controller(db: Session, login_data: LoginRequest) -> TokenResponse:
     user = model.get_user_by_email(db, login_data.email)
-    if not user or not verify_password(login_data.password, user.password_hash):
+    # Run the same password derivation when there is no matching account.
+    encoded = user.password_hash if user else "pbkdf2_sha256$600000$" + "00" * 16 + "$" + "00" * 32
+    if not verify_password(login_data.password, encoded) or not user:
         raise HTTPException(status_code=401, detail="Invalid email or password")
     return _issue_session(db, user.id)
 
 
 def refresh_token_controller(db: Session, refresh_token_str: str) -> TokenResponse:
     # Claim the token and issue its replacement in one transaction.
-    user_id = db.scalar(
+    claimed = db.execute(
         update(RefreshToken)
         .where(
             RefreshToken.token == _digest(refresh_token_str),
@@ -105,13 +107,13 @@ def refresh_token_controller(db: Session, refresh_token_str: str) -> TokenRespon
             RefreshToken.expires_at > datetime.now(timezone.utc),
         )
         .values(revoked=True)
-        .returning(RefreshToken.user_id)
+        .returning(RefreshToken.user_id, RefreshToken.expires_at)
         .execution_options(synchronize_session=False)
-    )
-    if not user_id or not db.get(User, user_id):
+    ).first()
+    if not claimed or not db.get(User, claimed.user_id):
         db.rollback()
         raise _unauthorized()
-    return _issue_session(db, user_id)
+    return _issue_session(db, claimed.user_id, claimed.expires_at)
 
 
 def logout_controller(db: Session, refresh_token_str: str) -> None:

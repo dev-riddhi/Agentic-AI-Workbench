@@ -12,6 +12,7 @@ from openai.types.chat import ChatCompletionMessageParam
 from sqlalchemy import delete, desc, select
 from sqlalchemy.orm import Session
 
+from app import network
 from app.features.settings.model import get_is_testing
 from app.features.chat.schemas import (
     ChatCreateRequest,
@@ -197,8 +198,10 @@ def generate(turn: turns.Turn, *, stream: bool) -> Generator[str, None, None]:
         return
 
     messages = _build_api_messages(turn.messages[:-1], req.system_prompt)
-    base = f"http://{model_runtime.host}:{model_runtime.port}/v1"
-    with OpenAI(base_url=base, api_key="llama-cpp", timeout=120 if stream else 60, max_retries=0) as client:
+    base = network.runtime_url(model_runtime.host, model_runtime.port, "/v1")
+    timeout = 120 if stream else 60
+    with OpenAI(base_url=base, api_key="llama-cpp", timeout=timeout, max_retries=0,
+                **network.inference_options(base, timeout)) as client:
         response = client.chat.completions.create(
             model=turn.model_name, messages=cast(list[ChatCompletionMessageParam], messages),
             stream=stream, **options,

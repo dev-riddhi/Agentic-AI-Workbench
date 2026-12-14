@@ -11,6 +11,7 @@ from uuid import UUID
 from cryptography.fernet import Fernet, InvalidToken
 import httpx
 
+from app import network
 from app.connectors import consent
 from app.connectors.consent import Missing, Unavailable, redirect
 from database.models import Connection
@@ -49,6 +50,8 @@ def config(provider: str = "gmail"):
 
 
 def request(method: str, url: str, *, media: bool = False, **kwargs) -> dict | bytes:
+    if network.local_only():
+        raise consent.Unavailable(network.BLOCKED)
     """Only call fixed Google endpoints. Never log response bodies, headers or form fields."""
     try:
         with httpx.stream(method, url, timeout=5, follow_redirects=False, trust_env=False, **kwargs) as response:
@@ -80,6 +83,8 @@ def request(method: str, url: str, *, media: bool = False, **kwargs) -> dict | b
 
 
 def start(owner: UUID, session: UUID, provider: str = "gmail") -> str:
+    if network.local_only():
+        raise consent.Unavailable(network.BLOCKED)
     client, _, _ = config(provider)
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip("=")

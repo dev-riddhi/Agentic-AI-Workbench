@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class AIModelDownloadRequest(BaseModel):
@@ -47,7 +47,7 @@ class LlamaServerStatusResponse(BaseModel):
 
 class ModelRuntimeStartRequest(BaseModel):
     model: str  # Can be UUID, model name, or path to .gguf
-    port: int = 8080
+    port: int = Field(default=8080, ge=1, le=65535)
     host: str = "127.0.0.1"
     ctx_size: int = 4096
     n_gpu_layers: int = 99
@@ -58,6 +58,6 @@ class ModelRuntimeStartRequest(BaseModel):
     cache_type_k: str | None = None
     cache_type_v: str | None = None
     wait_ready: bool = True
-    timeout: float = 30.0
+    timeout: float = Field(default=30, gt=0, le=300)
 
 

@@ -8,6 +8,7 @@ from cryptography.fernet import Fernet, InvalidToken
 import httpx
 from sqlalchemy.orm import Session
 
+from app import network
 from app.connectors import consent
 from app.connectors.consent import Missing, Unavailable
 from database.models import Connection
@@ -32,6 +33,8 @@ def config(provider="notion"):
 
 
 def request(method, path, *, token=None, **kwargs):
+    if network.local_only():
+        raise consent.Unavailable(network.BLOCKED)
     headers = {"Notion-Version": VERSION, "Accept": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -70,6 +73,8 @@ def request(method, path, *, token=None, **kwargs):
 
 
 def start(owner: UUID, session: UUID, provider: str) -> str:
+    if network.local_only():
+        raise consent.Unavailable(network.BLOCKED)
     client, _, _ = config(provider)
     state = consent.begin(owner, session, provider)
     return API + "/oauth/authorize?" + urlencode(dict(

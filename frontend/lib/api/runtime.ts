@@ -37,7 +37,7 @@ export const runtimeApi = {
   },
 
   startModel: async (payload: StartModelPayload): Promise<ModelRuntimeStatus> => {
-    const response = await apiClient.post<ModelRuntimeStatus>('/runtime/models/start', payload);
+    const response = await apiClient.post<ModelRuntimeStatus>('/runtime/models/start', payload, { timeout: ((payload.timeout ?? 30) + 60) * 1000 });
     return response.data;
   },
 

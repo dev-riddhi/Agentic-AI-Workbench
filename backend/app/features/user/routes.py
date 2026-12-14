@@ -1,9 +1,9 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
-from app.features.user import controller
+from app.features.user import controller, session
 from app.features.user.schemas import (
     LoginRequest,
     RefreshTokenRequest,
@@ -15,26 +15,32 @@ from app.features.user.schemas import (
 from database.database import get_db
 from database.models.user import User
 
-router = APIRouter(prefix="/users")
+def no_store(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+
+
+router = APIRouter(prefix="/users", dependencies=[Depends(no_store)])
+browser = APIRouter(prefix="/session", dependencies=[Depends(session.browser_origin)])
 
 
 @router.post("/login", response_model=TokenResponse, status_code=status.HTTP_200_OK)
 def login(
+    request: Request,
     login_data: LoginRequest,
     db: Session = Depends(get_db),
 ):
-    return controller.login_controller(db=db, login_data=login_data)
+    with session.attempts.check(request, login_data.email):
+        return controller.login_controller(db=db, login_data=login_data)
 
 
 @router.post("/refresh", response_model=TokenResponse, status_code=status.HTTP_200_OK)
 def refresh_token(
+    request: Request,
     refresh_data: RefreshTokenRequest,
     db: Session = Depends(get_db),
 ):
-    return controller.refresh_token_controller(
-        db=db,
-        refresh_token_str=refresh_data.refresh_token,
-    )
+    with session.attempts.check(request):
+        return controller.refresh_token_controller(db, refresh_data.refresh_token)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -46,6 +52,28 @@ def logout(
         db=db,
         refresh_token_str=logout_data.refresh_token,
     )
+
+
+@browser.post("/login")
+def browser_login(request: Request, response: Response, data: LoginRequest, db: Session = Depends(get_db)):
+    tokens = login(request, data, db)
+    return session.browser_tokens(request, response, tokens)
+
+
+@browser.post("/refresh")
+def browser_refresh(request: Request, response: Response, db: Session = Depends(get_db)):
+    with session.attempts.check(request):
+        tokens = controller.refresh_token_controller(db, session.cookie_token(request))
+    return session.browser_tokens(request, response, tokens)
+
+
+@browser.post("/logout", status_code=204)
+def browser_logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    controller.logout_controller(db, session.cookie_token(request))
+    response.delete_cookie(session.COOKIE, path=session.PATH, httponly=True, samesite="strict")
+
+
+router.include_router(browser)
 
 
 @router.get("/me", response_model=UserResponse, status_code=status.HTTP_200_OK)

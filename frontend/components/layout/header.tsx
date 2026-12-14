@@ -54,7 +54,7 @@ export function Header({ open }: { open: () => void }) {
         setPanel(panel === "status" ? null : "status");
       }}>
         <span className={`size-2 rounded-full ${failed || hosted ? "bg-amber-500" : model?.ready ? "bg-emerald-500" : "bg-zinc-400"}`}/>
-        {provider}{status && !hosted && <span className="hidden sm:inline wb-muted">· {engine}</span>}<ChevronDown size={14}/>
+        {status?.network_mode === "local-only" ? "Local only" : provider}{status && !hosted && <span className="hidden sm:inline wb-muted">· {engine}</span>}<ChevronDown size={14}/>
       </button>
       <ThemeToggle/>
       <button className="wb-icon relative" aria-label={`Notifications, ${unreadCount} unread`} aria-expanded={panel === "notifications"}
@@ -65,6 +65,9 @@ export function Header({ open }: { open: () => void }) {
         {panel === "status" ? <div className="p-5 space-y-3">
           <div className="flex items-center justify-between"><h2 className="font-semibold">Runtime status</h2><button className="wb-icon" aria-label="Refresh runtime" onClick={refresh}><RefreshCw size={16}/></button></div>
           <p>Inference · {provider}</p>
+          <p>Network · {!status ? "Unknown" : status.network_mode === "local-only"
+            ? "Local only. Web tools, hosted connectors and model downloads are disabled."
+            : "Connected. External requests are allowed."}</p>
           {hosted && <p className="text-amber-700 dark:text-amber-300">Testing mode sends inference requests to Google Gemini.</p>}
           <p className="wrap-anywhere">Local model · {model?.model_name || engine}</p>
           <p>Scheduler · {!status ? "Unknown" : status.agent_runtime.running ? "Running" : "Paused"}</p>

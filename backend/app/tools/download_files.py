@@ -5,7 +5,7 @@ Streams and downloads files from URLs to local paths with SHA-256 validation and
 import hashlib
 from pathlib import Path
 from typing import Any
-import httpx
+from app import network
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -61,7 +61,7 @@ def download_files(
         total_downloaded = 0
 
         headers = {"User-Agent": DEFAULT_USER_AGENT}
-        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+        with network.web_client(timeout=timeout, follow_redirects=True) as client:
             with client.stream("GET", clean_url, headers=headers) as resp:
                 resp.raise_for_status()
                 with open(dest, "wb") as f:

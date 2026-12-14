@@ -67,6 +67,7 @@ export default function ModelsPage() {
   const [activeTab, setActiveTab] = useState<'downloaded' | 'upload' | 'hf'>('downloaded');
   const [models, setModels] = useState<AIModelResponse[]>([]);
   const { status: runtime } = useRuntime();
+  const localOnly = runtime?.network_mode === "local-only";
   const [serverStatus, setServerStatus] = useState<LlamaServerStatusResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -326,7 +327,7 @@ export default function ModelsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-h-[52px]">
         <div>
           <h1 className="wb-title">Model hub</h1>
-          <p className="text-sm wb-muted mt-1">Manage local GGUF files or download a model from Hugging Face.</p>
+          <p className="text-sm wb-muted mt-1">{localOnly ? "Local only. Upload a complete GGUF file to install it." : "Manage local GGUF files or download a model from Hugging Face."}</p>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
@@ -410,7 +411,7 @@ export default function ModelsPage() {
 
           <button
             type="button"
-            onClick={() => setActiveTab('hf')}
+            disabled={localOnly} onClick={() => setActiveTab('hf')}
             className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'hf'
                 ? 'bg-cyan-50 dark:bg-cyan-500/15 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-500/30'
@@ -487,14 +488,14 @@ export default function ModelsPage() {
               <Cpu className="w-10 h-10 text-zinc-400 dark:text-zinc-600 mx-auto" />
               <div className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">No GGUF models registered in local storage</div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
-                Upload a pre-quantized .gguf model from your machine or dispatch a download from Hugging Face.
+                Upload a complete GGUF model from your machine.
               </p>
               <div className="flex items-center justify-center gap-3 pt-2">
                 <Button variant="primary" size="sm" onClick={() => setActiveTab('upload')} className="gap-1.5">
                   <Upload className="w-3.5 h-3.5" />
                   <span>Upload Local GGUF</span>
                 </Button>
-                <Button variant="secondary" size="sm" onClick={() => setActiveTab('hf')} className="gap-1.5">
+                <Button variant="secondary" size="sm" disabled={localOnly} onClick={() => setActiveTab('hf')} className="gap-1.5">
                   <Download className="w-3.5 h-3.5" />
                   <span>Hugging Face Presets</span>
                 </Button>
@@ -544,8 +545,9 @@ export default function ModelsPage() {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-zinc-400 dark:text-zinc-500">STATUS:</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 uppercase font-semibold">
-                          ● {m.status || 'Ready'}
+                        <span className={m.status === "ready" ? "text-emerald-700 dark:text-emerald-400" :
+                          m.status === "failed" ? "text-rose-700 dark:text-rose-400" : "wb-muted"}>
+                          ● {m.status || 'Unknown'}
                         </span>
                       </div>
                       <div className="flex justify-between">
@@ -556,21 +558,23 @@ export default function ModelsPage() {
                   </div>
 
                   <div className="flex items-center justify-between pt-3 border-t border-zinc-200 dark:border-zinc-800/80 text-xs">
-                    <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-mono text-[11px] font-medium">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      In-Memory Capable
-                    </span>
+                    {m.status === "ready" ? (
+                      <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Installed
+                      </span>
+                    ) : <span className="wb-muted">{m.status === "failed" ? "Import failed. Retry from the source." : "Import in progress"}</span>}
 
                     <div className="flex items-center gap-2">
-                      <Link href={`/chat?modelId=${m.id}`}>
+                      {m.status === "ready" && <Link href={`/chat?modelId=${m.id}`}>
                         <Button variant="secondary" size="sm" className="h-7 px-2.5 text-xs gap-1">
                           <MessageSquare className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
                           <span>Chat</span>
                         </Button>
-                      </Link>
+                      </Link>}
 
                       <button
                         type="button"
+                        disabled={m.status === "downloading"}
                         onClick={() => handleDelete(m.id, m.name)}
                         className="p-1.5 rounded-lg text-zinc-400 dark:text-zinc-500 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
                         title="Delete GGUF Model"
@@ -770,7 +774,7 @@ export default function ModelsPage() {
       )}
 
       {/* TAB 3: HUGGING FACE DOWNLOADER */}
-      {activeTab === 'hf' && (
+      {!localOnly && activeTab === 'hf' && (
         <div className="glass-card p-8 max-w-3xl mx-auto space-y-6">
           <div>
             <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">

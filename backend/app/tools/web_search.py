@@ -5,7 +5,7 @@ Executes web searches using public DuckDuckGo endpoints with zero API keys requi
 from typing import Any
 import urllib.parse
 from bs4 import BeautifulSoup
-import httpx
+from app import network
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -44,7 +44,7 @@ def web_search(
     data = {"q": clean_query, "kl": region}
 
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+        with network.web_client(timeout=timeout, follow_redirects=True) as client:
             resp = client.post(endpoint, data=data, headers=headers)
             resp.raise_for_status()
             html_text = resp.text

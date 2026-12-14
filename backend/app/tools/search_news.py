@@ -7,7 +7,7 @@ from typing import Any
 import urllib.parse
 import xml.etree.ElementTree as ET
 from bs4 import BeautifulSoup
-import httpx
+from app import network
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -40,7 +40,7 @@ def search_news(
     headers = {"User-Agent": DEFAULT_USER_AGENT}
 
     try:
-        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+        with network.web_client(timeout=timeout, follow_redirects=True) as client:
             resp = client.get(rss_url, headers=headers)
             resp.raise_for_status()
             rss_content = resp.content

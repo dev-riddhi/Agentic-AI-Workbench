@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Sunrise, BookOpen, CalendarDays, GitPullRequest, HardDrive, Mail, Folder, FolderPlus, NotebookText, RefreshCw, ShieldCheck } from "lucide-react";
 import { connections, type Catalog } from "@/lib/api/connections";
+import { useRuntime } from "@/context/runtime-context";
 import { useToast } from "@/context/toast-context";
 import { gmail } from "@/lib/api/gmail";
 import { drive } from "@/lib/api/drive";
@@ -27,6 +28,7 @@ const tabs = [
 ] as const;
 
 export default function ConnectionsPage() {
+  const { status } = useRuntime();
   const [tab, setTab] = useState<typeof tabs[number]["id"]>("notes");
   const [version, setVersion] = useState(0);
   const [selected, setSelected] = useState("");
@@ -103,6 +105,7 @@ export default function ConnectionsPage() {
           <Icon className="hidden sm:block" size={16}/>{label}
         </button>)}
       </div>
+      {status?.network_mode === "local-only" && <p role="status" className="wb-panel p-4">Local only. Hosted access is paused. You can still revoke grants or use local notes.</p>}
       {data.testing && <p role="status" className="wb-panel p-4">Connection access is paused in Gemini testing mode. Ask an administrator to switch to local inference.</p>}
       {tab === "drive" || tab === "notion" ?
         <DocumentPanel key={tab} provider={tab} data={data} reload={reload}/> :

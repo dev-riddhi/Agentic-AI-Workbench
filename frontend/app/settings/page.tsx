@@ -1,5 +1,6 @@
 "use client";
 
+import { useRuntime } from '@/context/runtime-context';
 import React, { useState, useEffect } from 'react';
 import {
   User as UserIcon,
@@ -24,6 +25,8 @@ type SettingsTab = 'system' | 'profile' | 'users';
 
 export default function SettingsPage() {
   const { user } = useAuth();
+  const { status } = useRuntime();
+  const localOnly = status?.network_mode === 'local-only';
   const isAdmin = user?.is_admin === true;
   const { toast, confirm } = useToast();
   const [activeTab, setActiveTab] = useState<SettingsTab>(isAdmin ? 'system' : 'profile');
@@ -189,7 +192,7 @@ export default function SettingsPage() {
         environment,
         default_timeout_seconds: defaultTimeout,
         maintenance_mode: maintenanceMode,
-        is_testing: isTesting,
+        ...(localOnly ? {} : { is_testing: isTesting }),
         extra_values,
       });
 
@@ -429,7 +432,7 @@ export default function SettingsPage() {
                 {isTesting ? 'Google Gemini (Testing Mode)' : 'llama.cpp server'}
               </span>
             </div>
-            <div
+            {localOnly ? <p className="wb-muted text-sm">Local only. This host disables Gemini inference.</p> : <div
               onClick={() => setIsTesting(!isTesting)}
               className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-colors ${
                 isTesting
@@ -455,7 +458,7 @@ export default function SettingsPage() {
               >
                 {isTesting && <div className="w-2 h-2 rounded-full bg-white" />}
               </div>
-            </div>
+            </div>}
           </div>
         </div>
 

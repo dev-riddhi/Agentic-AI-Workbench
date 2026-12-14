@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
+from app import network
 from google import genai
 from google.genai import errors, types
 
@@ -115,6 +116,7 @@ def get_client(
         timeout: Request timeout.
         max_retries: Max retry attempts.
     """
+    network.require_connected()
     resolved_key = get_api_key(api_key)
     if not resolved_key:
         raise ConnectionError(
@@ -212,6 +214,7 @@ def request_model(
     Returns:
         GeminiResponseWrapper (non-streaming) or Iterator of GeminiResponseWrapper (streaming).
     """
+    network.require_connected()
     cli = client
     if cli is None:
         try:

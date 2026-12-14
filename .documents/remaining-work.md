@@ -2,7 +2,7 @@
 
 14 December 2026 · [Roadmap](roadmap.md) · [Original review](review.md) · [Verification commands](../README.md#focused-verification)
 
-**Recommended next PR — validate model files before activation.** Check GGUF imports and downloads before publishing them. Preserve the installed model when an import fails.
+**Recommended next PR — Phase 2, scalability and console design.** Measure history queries and list sizes before changing storage. Connect the run timeline and schedule preview to real execution data.
 
 The current target is one trusted workstation using non-sensitive test data. The original review describes an earlier revision. Use the status below for planning. Priorities reflect impact and dependencies, with separate requirements for wider deployment.
 
@@ -11,6 +11,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 | Area | Available now | Boundary |
 | --- | --- | --- |
 | Runtime and access | [Ownership checks, session rotation, UTC schedule claims and cancellation](access-and-scheduling.md) | [Interrupted runs](run-recovery.md) require owner review. Four agent slots are shared by one API process. Blocking tools can delay shutdown. |
+| [Phase 1 · Core reliability](core-reliability.md) | GGUF validation, browser refresh cookies, login limits, local-only policy and bounded reads | Requires real model and offline deployment checks. Mutations still finish cooperatively. |
 | [Agent streams](agent-streams.md) | Bounded progress buffers, targeted stops and saved results by execution ID | Blocking tools can outlast a stop request. The first event must reach the tab for automatic lookup by ID. |
 | [Chat turns](chat-turns.md) | Stable submission IDs, concurrent tab checks, partial replies and startup recovery | One active reply per conversation. A hard exit can lose text after the last checkpoint. Long conversations still rewrite JSON. |
 | [Output isolation](output-isolation.md) | Execution directories, file ownership checks, links to saved runs and deletion of individual results | Earlier overwritten bytes require a backup. Ambiguous older files need operator review. |
@@ -25,16 +26,17 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 | Priority | Work | How to demonstrate completion |
 | --- | --- | --- |
-| 1 · Model files | Validate GGUF structure before activation and stage imports separately from installed files. | Exercise invalid and truncated files, duplicate names, interrupted downloads and low disk space. Keep the prior installation usable after failure. |
-| 2 · Runtime and code quality | Measure and limit blocking tool operations. Separate persistence and dispatch from the runtime loop as these paths gain tests. | Exercise slow tools and interrupted runs. Measure cancellation latency and verify recovery without overwritten outputs. |
-| 3 · Design and performance | Add a run timeline, source-to-agent navigation and a timezone-aware schedule preview. Measure list and history queries before changing storage. | Check keyboard navigation, focus return, screen-reader status, 200% zoom, both themes and narrow screens. Measure long histories, concurrent runs, memory, latency and database waits. Page large lists on the server. |
+| Phase 2 · Scalability and design | Measure and optimize queries, paginate large lists, add a run timeline, source navigation, timezone-aware schedules and monitoring. | Compare latency, memory and query counts on long histories. Check keyboard navigation, focus, screen reader status, both themes, mobile widths and 200% zoom. |
+| Phase 3 · Document retrieval | Add DOCX, optional OCR, semantic search, indexing and ranking. | Evaluate citations, mixed scans, stale data, permission changes and deletion against expected source locations. |
+| Phase 4 · Connectors | Add read-only Slack, Jira, OneDrive, OneNote and Teams and improve existing providers. | Use scoped consent, explicit selection, revocation, bounded reads, source links and dedicated test accounts. |
+| Phase 5 · Automation and release | Add reviewed actions, drafts, calendar updates and versioned workflows. Complete integration checks, benchmarks, documentation and release review. | Test exact-payload approval, stale edits and uncertain outcomes. Run backup, recovery and load exercises. |
 
 ## Before use with private data or on a shared installation
 
 Treat these as release requirements even if the product backlog changes order.
 
-- Enforce local-only or connected operation at the server and worker. Cover model downloads, tools, inference and providers. Verify a local-only installation with outbound access blocked. Show the effective policy in the console.
-- Harden browser sessions and authentication throttling. Extend per-agent resource restrictions to ordinary file tools. Exercise cross-account denial, revocation during work, retention, deletion and redacted logs. Review backup and restore with disposable data.
+- Verify a prepared local-only installation with outbound access blocked at the host. Check the runtime panel, model startup, notes, documents, scheduled jobs and hosted denials.
+- Review short-lived access token storage and exercise throttling under realistic traffic. Extend per-agent resource restrictions to ordinary file tools. Exercise cross-account denial, revocation during work, retention, deletion and redacted logs. Review backup and restore with disposable data.
 - Verify consent, scope, expiry, revocation and deep links for each hosted connector against dedicated test accounts. Complete applicable provider reviews before distribution. Exercise representative local GGUF models with synthetic questions, including missing evidence and partial results. Check factual accuracy by hand.
 - Establish operating limits and recovery procedures before multiple users or API workers share a host. Test migration rollback, interruption, cancellation and restoration. A passing local suite alone cannot establish deployment readiness.
 
