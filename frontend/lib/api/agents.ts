@@ -1,3 +1,4 @@
+import { runAgentStream } from './agent-stream';
 import { apiClient } from './client';
 import {
   Agent,
@@ -56,111 +57,16 @@ export const agentsApi = {
     return response.data;
   },
 
-  runAgentStream: async ({
-    id,
-    prompt,
-    conversation_id,
-    onEvent,
-    onError,
-    onDone,
-    signal,
-  }: {
-    id: string;
-    prompt?: string | null;
-    conversation_id?: string | null;
-    onEvent: (event: import('./types').AgentStreamEvent) => void;
-    onError?: (error: Error) => void;
-    onDone?: () => void;
-    signal?: AbortSignal;
-  }): Promise<void> => {
-    const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
-    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+  runAgentStream,
 
-    try {
-      const response = await fetch(`${API_BASE_URL}/agents/${id}/run/stream`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          prompt: prompt ? prompt.trim() : null,
-          conversation_id: conversation_id || null,
-        }),
-        signal,
-      });
-
-      if (!response.ok) {
-        let errMessage = `Request failed with status ${response.status}`;
-        try {
-          const errData = await response.json();
-          if (errData?.detail) {
-            errMessage = typeof errData.detail === 'string' ? errData.detail : JSON.stringify(errData.detail);
-          }
-        } catch {
-          // ignore
-        }
-        throw new Error(errMessage);
-      }
-
-      if (!response.body) {
-        throw new Error('ReadableStream not supported on this browser.');
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-
-          // Handle SSE keep-alive heartbeat comments
-          if (trimmed.startsWith(':')) {
-            onEvent({ type: 'ping', timestamp: new Date().toISOString() });
-            continue;
-          }
-
-          if (!trimmed.startsWith('data:')) continue;
-          const dataStr = trimmed.slice(5).trim();
-          if (dataStr === '[DONE]') {
-            onDone?.();
-            return;
-          }
-
-          try {
-            const parsed = JSON.parse(dataStr) as import('./types').AgentStreamEvent;
-            if (parsed.type === 'error' && parsed.error) {
-              onError?.(new Error(parsed.error));
-            }
-            onEvent(parsed);
-          } catch (e: unknown) {
-            const parseErr = e instanceof Error ? e : new Error(String(e));
-            if (parseErr.message !== 'Unexpected end of JSON input') {
-              onError?.(parseErr);
-            }
-          }
-        }
-      }
-
-      onDone?.();
-    } catch (err: unknown) {
-      if (signal?.aborted) {
-        return;
-      }
-      onError?.(err instanceof Error ? err : new Error(String(err)));
-    }
+  getExecution: async (id: string, executionId: string, signal: AbortSignal) => {
+    const response = await apiClient.get<{ execution_id: string; status: string; action_id: string | null }>(
+      `/agents/${id}/executions/${encodeURIComponent(executionId)}`, { signal, timeout: 8000 },
+    );
+    return response.data;
   },
 
-  stopAgent: async (id: string, execution_id?: string): Promise<AgentStopResponse> => {
+  stopAgent: async (id: string, execution_id: string): Promise<AgentStopResponse> => {
     const response = await apiClient.post<AgentStopResponse>(`/agents/${id}/stop`, { execution_id });
     return response.data;
   },
@@ -179,6 +85,7 @@ export const agentsApi = {
     agent_id: string;
     is_running: boolean;
     is_alive: boolean;
+    execution_id?: string;
     status: string;
     thread_name?: string | null;
     started_at?: string | null;

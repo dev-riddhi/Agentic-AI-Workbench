@@ -244,7 +244,39 @@ async page => {
     await page.getByRole("link", { name: "Open agent" }).click();
     await page.getByPlaceholder(/Optional: Enter extra task/).press("Control+Enter");
     await visible(page.getByText(/Keep this synthetic answer/));
-    if (await page.getByText(/Mission executed successfully/).count()) throw Error("False success");
+    if (await page.getByText("Completed", { exact: true }).count()) throw Error("False success");
+    await page.unroute("**/agents/*/run/stream");
+    const prompt = page.getByPlaceholder(/Optional: Enter extra task/);
+    await prompt.fill("Stop the simulated model");
+    await prompt.press("Control+Enter");
+    await button("Stop run").click();
+    const status = page.getByRole("status", { name: "Run status" });
+    await visible(status.getByText("Cancelled", { exact: true }));
+
+    // Lose the terminal frame and reload while waiting for an existing saved result.
+    let starts = 0;
+    await page.route("**/agents/*/run/stream", route => {
+      starts++;
+      return route.fulfill({
+        contentType: "text/event-stream", headers: { "Access-Control-Allow-Origin": origin },
+        body: 'data: {"type":"agent_started","execution_id":"__EXECUTION__"}\n\ndata: [DONE]\n\n'
+      });
+    });
+    await page.route("**/agents/*/executions/__EXECUTION__", route => route.fulfill({
+      headers: { "Access-Control-Allow-Origin": origin },
+      json: { execution_id: "__EXECUTION__", status: "running", action_id: null }
+    }));
+    await prompt.press("Control+Enter");
+    await visible(status.getByText(/Run still active/));
+    await page.unroute("**/agents/*/executions/__EXECUTION__");
+    await page.reload();
+    const savedRun = status.getByRole("link", { name: /View saved run/ });
+    await visible(savedRun);
+    if (starts !== 1 || await savedRun.getAttribute("href") !== "__SEARCH_RUN__") {
+      throw Error("Disconnect recovery repeated dispatch or selected another run");
+    }
+    await savedRun.click();
+    await page.waitForURL(origin + "__SEARCH_RUN__");
   }
   return "passed " + phase;
 }

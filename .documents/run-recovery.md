@@ -4,6 +4,8 @@
 
 An **Interrupted** run has no confirmed result. It might have stopped before the first model call or after a tool wrote a file. Workbench keeps that agent on hold across restarts. Other agents can still run.
 
+If you lost a browser connection, [check the execution ID](agent-streams.md) first. A run can finish before its result reaches the browser.
+
 ## Before releasing a hold
 
 1. Open **Agents → Interrupted runs → Review run**. The list shows your five oldest pending reviews and a total. Review each interruption for the affected agent.

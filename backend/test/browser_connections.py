@@ -16,6 +16,7 @@ from cryptography.fernet import Fernet
 import uvicorn
 
 from app.connectors import consent, github_oauth, google_oauth, notion_oauth
+from app.runtime.agent_runtime import agent_runtime
 from app.runtime.recovery import recover_on_startup
 from database.models.agent import ScheduleClaim
 from database.models import Agent, AgentAction, AgentGrant, AgentTrigger, Connection
@@ -79,10 +80,11 @@ class BrowserConnections(WorkspaceFixture):
                                  scheduled_for=datetime(2026, 3, 7, 11, 15)))
             search_id = uuid4()
             self.search_path = f"/agents/{agent_id}/runs/{search_id}"
+            self.search_execution = str(uuid4())
             search = dict(name="documents_search", result=dict(success=True,
                           document_sources=evidence.json()["document_sources"]))
             db.add(AgentAction(id=search_id, agent_id=agent_id, agent_name="Release notes",
-                               execution_id=str(uuid4()), status="completed", final_output="Friday [D1:L2]",
+                               execution_id=self.search_execution, status="completed", final_output="Friday [D1:L2]",
                                tool_calls_count=1, tool_calls=json.dumps([search])))
             source = dict(citation="2026-03-08 C1.1", eid="TOKEN")
             call = dict(name="calendar_agenda", result=dict(success=True, calendar_sources=[source]))
@@ -159,11 +161,17 @@ class BrowserConnections(WorkspaceFixture):
         self.addCleanup(run, "close")
         for phase in ("permissions", "retry", "reauthorize", "unshared"):
             code = script.replace("__PORT__", str(port)).replace("__PHASE__", phase).replace("__RUN__", self.run_path)
-            code = code.replace("__SEARCH_RUN__", self.search_path)
+            code = code.replace("__SEARCH_RUN__", self.search_path).replace("__EXECUTION__", self.search_execution)
             code = code.replace("__API__", str(api.getsockname()[1])).replace("__PASSWORD__", self.password)
             (self.root / "check.js").write_text(code, encoding="utf-8")
             if phase == "unshared":
                 del self.notion.pages[PAGE]
+
+                def waiting_model(cancel_event, **kwargs):
+                    cancel_event.wait(12)
+                    return "Unexpected completion"
+
+                self.enterContext(patch.object(agent_runtime, "_call_model", side_effect=waiting_model))
             errors = {"retry": consent.Unavailable, "reauthorize": consent.Reauthorize}
             if phase in errors:
                 with patch.object(notion_oauth, "request", side_effect=errors[phase]("Fixture error")):
@@ -173,3 +181,4 @@ class BrowserConnections(WorkspaceFixture):
             self.assertIn("passed " + phase, output)
         with self.sessions() as db:
             self.assertEqual(db.query(AgentGrant).count(), 0)
+            self.assertEqual(db.query(AgentAction).filter_by(status="cancelled").count(), 1)

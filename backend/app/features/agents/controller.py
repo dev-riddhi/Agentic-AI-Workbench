@@ -2,9 +2,7 @@ from collections.abc import Generator
 from datetime import datetime, timezone
 import json
 import logging
-import queue
 import threading
-import time
 from typing import Any
 from uuid import UUID
 
@@ -12,6 +10,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.features.agents import model
+from app.features.agents.stream import StreamBuffer
 from app.features.ai_model import model as ai_model_model
 from app.features.agents.schemas import (
     AgentCreate,
@@ -186,6 +185,7 @@ def run_agent_stream_controller(
     db: Session,
     agent_id: UUID,
     run_in: AgentRunRequest,
+    cancel_event: threading.Event | None = None,
 ) -> Generator[str, None, None]:
     agent = model.get_agent(db=db, agent_id=agent_id)
     if not agent:
@@ -196,12 +196,8 @@ def run_agent_stream_controller(
 
     db.expunge(agent)
     db.close()
-    event_queue: queue.Queue = queue.Queue()
-    execution_done = threading.Event()
-    cancel_event = threading.Event()
-
-    def on_event(ev: dict[str, Any]):
-        event_queue.put(ev)
+    buffer = StreamBuffer()
+    cancel_event = cancel_event or threading.Event()
 
     def worker():
         try:
@@ -209,17 +205,19 @@ def run_agent_stream_controller(
                 agent_id=agent_id,
                 initial_prompt=run_in.prompt,
                 print_to_terminal=False,
-                event_callback=on_event,
+                event_callback=buffer.publish,
                 cancel_event=cancel_event,
             )
             if "execution_id" not in result:
-                on_event({"type": "error", "status": result.get("status", "failed"),
-                          "error": result.get("error", "Agent not found")})
+                buffer.publish({
+                    "type": "error", "status": result.get("status", "failed"),
+                    "error": result.get("error", "Agent not found"),
+                })
         except Exception:
             logger.exception("Error in streaming agent worker for %s", agent_id)
-            on_event({"type": "error", "error": "Agent execution failed."})
+            buffer.publish({"type": "error", "error": "Agent execution failed."})
         finally:
-            execution_done.set()
+            buffer.finished.set()
 
     worker_thread = threading.Thread(
         target=worker,
@@ -228,25 +226,9 @@ def run_agent_stream_controller(
     )
     worker_thread.start()
 
-    last_ping = time.time()
     try:
-        while not execution_done.is_set() or not event_queue.empty():
-            try:
-                ev = event_queue.get(timeout=0.25)
-                yield f"data: {json.dumps(ev, default=str)}\n\n"
-            except queue.Empty:
-                pass
-
-            # Send SSE keep-alive heartbeat comment every 5 seconds to prevent browser/proxy timeouts
-            now = time.time()
-            if now - last_ping >= 5.0:
-                yield ": keep-alive\n\n"
-                last_ping = now
-
-        yield "data: [DONE]\n\n"
-
-    except GeneratorExit:
-        logger.info("Client disconnected from SSE stream for agent %s. Cancelling RuntimeThread.", agent.id)
+        yield from buffer.read()
+    finally:
         cancel_event.set()
 
 

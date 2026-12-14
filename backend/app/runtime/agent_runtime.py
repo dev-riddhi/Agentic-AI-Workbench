@@ -5,6 +5,7 @@ parsing JSON tool calls, executing assigned tools, and feeding results back into
 
 from datetime import datetime, timezone
 import contextvars
+from inspect import signature
 import json
 import logging
 from pathlib import Path
@@ -129,8 +130,21 @@ from app.runtime.run_history import RunContext, SAVE_ERRORS, save_run
 from app.connectors import uploads
 from app.features.connections import policy
 from app.features.connections.briefing import Briefing, briefing_instructions
-from app.tools import TOOLS, run_tool
+from app.tools import TOOLS, get_tool, run_tool
 from database.database import SessionLocal
+
+
+def _tool_arguments(name: str, args: dict, remaining: float) -> dict:
+    """Cap HTTP timeouts without changing the model's recorded arguments."""
+    handler = get_tool(name)
+    timeout = signature(handler).parameters.get("timeout") if handler else None
+    if timeout is None or not isinstance(timeout.default, (int, float)):
+        return args
+    limit = min(remaining, timeout.default)
+    requested = args.get("timeout")
+    if type(requested) in (int, float) and 0 < requested < limit:
+        limit = requested
+    return {**args, "timeout": limit}
 
 
 def build_accessible_tools(assigned_tool_names: list[str]) -> list[dict[str, Any]]:
@@ -603,8 +617,16 @@ class AgentRuntime:
         is_testing: bool,
         model_filename: str | None = None,
         run_context: RunContext | None = None,
+        deadline: float | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> str:
-        """Keep the provider selected at run start for every turn."""
+        """Bound each provider request by the remaining run budget."""
+        def budget() -> float:
+            remaining = deadline - time.monotonic() if deadline is not None else 30.0
+            if remaining <= 0 or (cancel_event and cancel_event.is_set()):
+                raise TimeoutError("Run stopped before model request")
+            return min(30.0, remaining)
+
         if is_testing:
             from app.llm import gemini
             gemini_model = model_name or gemini.HARDCODED_MODEL
@@ -614,6 +636,7 @@ class AgentRuntime:
             )
             resp = gemini.request_model(
                 model=gemini_model,
+                request_budget=budget,
                 messages=messages,
                 system_prompt=system_prompt,
                 stream=False,
@@ -625,7 +648,7 @@ class AgentRuntime:
             identifiers = {model_name, model_filename}
             if model_filename:
                 identifiers.add(Path(model_filename).stem)
-            matches = [name for name in llama_cpp.get_running_models() if name in identifiers]
+            matches = [name for name in llama_cpp.get_running_models(timeout=min(5, budget())) if name in identifiers]
             if len(matches) != 1:
                 raise RuntimeError("Selected model is unavailable or ambiguous")
             chosen_model = matches[0]
@@ -635,12 +658,14 @@ class AgentRuntime:
             llama_fn = self._get_llama_request_model()
             req_fn = llama_fn if llama_fn is not None else llama_cpp.request_model
 
-            resp = req_fn(
-                model=chosen_model,
-                messages=messages,
-                system_prompt=system_prompt,
-                stream=False,
-            )
+            with llama_cpp.get_client(timeout=budget(), max_retries=0) as client:
+                resp = req_fn(
+                    model=chosen_model,
+                    messages=messages,
+                    system_prompt=system_prompt,
+                    stream=False,
+                    client=client,
+                )
 
         if run_context is not None:
             served = getattr(resp, "model", None)
@@ -966,6 +991,8 @@ class AgentRuntime:
                     "timestamp": datetime.now().isoformat(),
                 })
 
+                if cancel_event and cancel_event.is_set():
+                    continue
                 if print_to_terminal:
                     print(f"\n--- [TASK: REASONING STEP #{step_count}] Querying Model Turn ---")
 
@@ -979,6 +1006,8 @@ class AgentRuntime:
                         )
                     else:
                         model_response_text = self._call_model(
+                            deadline=deadline,
+                            cancel_event=cancel_event,
                             is_testing=is_testing,
                             model_filename=model_filename,
                             run_context=run_context,
@@ -987,6 +1016,8 @@ class AgentRuntime:
                             model_name=target_model_name,
                         )
                 except Exception as exc:
+                    if (cancel_event and cancel_event.is_set()) or time.monotonic() >= deadline:
+                        continue
                     logger.error("Model invocation failed for agent %s: %s", agent_id, exc)
                     final_answer = "Model invocation failed."
                     break
@@ -1019,6 +1050,8 @@ class AgentRuntime:
                 # Parse model response for JSON tool call or done signal
                 tool_name, tool_args, is_done, done_message = extract_tool_call(model_response_text)
 
+                if (cancel_event and cancel_event.is_set()) or time.monotonic() >= deadline:
+                    continue
                 if is_done:
                     final_answer = done_message or model_response_text
                     logger.info("Agent %s signaled completion", agent_id)
@@ -1039,7 +1072,6 @@ class AgentRuntime:
                     break
 
                 # Execute requested tool
-                tool_call_count += 1
                 if sources and tool_name not in accessible_tool_names:
                     tool_name = "unauthorized_tool"
                 is_connector = tool_name in policy.TOOLS
@@ -1049,7 +1081,7 @@ class AgentRuntime:
                     "Agent %s invoking tool '%s' (call %d/%d) with args: %s",
                     agent_id,
                     tool_name,
-                    tool_call_count,
+                    tool_call_count + 1,
                     max_tool_calls,
                     recorded_args,
                 )
@@ -1057,12 +1089,16 @@ class AgentRuntime:
                 _emit_event({
                     "type": "tool_call",
                     "step": step_count,
-                    "call_index": tool_call_count,
+                    "call_index": tool_call_count + 1,
                     "tool": tool_name,
                     "arguments": recorded_args,
                     "timestamp": datetime.now().isoformat(),
                 })
 
+                remaining = deadline - time.monotonic()
+                if (cancel_event and cancel_event.is_set()) or remaining <= 0:
+                    continue
+                tool_call_count += 1
                 if print_to_terminal:
                     print(f"\n⚙️ [TASK: TOOL INVOCATION #{tool_call_count}] Tool: `{tool_name}`")
                     print(f"   Parameters: {json.dumps(recorded_args, default=str)}")
@@ -1084,7 +1120,7 @@ class AgentRuntime:
                         tool_output = policy.dispatch(db, access, tool_name, tool_args)
                 else:
                     try:
-                        tool_output = run_tool(tool_name, **tool_args)
+                        tool_output = run_tool(tool_name, **_tool_arguments(tool_name, tool_args, remaining))
                     except Exception as exc:
                         logger.error("Exception executing tool '%s': %s", tool_name, exc)
                         tool_output = {
@@ -1181,6 +1217,7 @@ class AgentRuntime:
                 "status": run_status,
                 "execution_id": execution_id_str,
                 "run_context": snapshot,
+                "action_id": str(action_id) if run_status != "history_failed" else None,
                 **({"error": error} if error else {}),
                 "agent_id": str(agent_id),
                 "agent_name": agent_name,

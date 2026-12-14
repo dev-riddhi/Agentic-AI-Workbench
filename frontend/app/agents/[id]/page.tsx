@@ -30,6 +30,7 @@ import {
   Presentation,
   Save,
 } from 'lucide-react';
+import { ExecutionCheck, pendingExecution, useExecutionCheck } from '@/components/execution-check';
 import { RunSummary } from '@/components/run-context';
 import { Agent, AIModelResponse, DocumentResponse, AgentTrigger, AgentActionRecord, AgentOutput } from '@/lib/api/types';
 import { agentsApi } from '@/lib/api/agents';
@@ -47,7 +48,7 @@ interface ChatMessage {
   role: 'user' | 'agent' | 'system';
   content: string;
   timestamp: string;
-  toolCalls?: Array<{ name?: string; arguments?: Record<string, unknown>; result?: unknown }>;
+  toolCalls?: Array<{ name?: string; arguments?: Record<string, unknown>; result?: unknown; status?: string }>;
   status?: string;
   latencyMs?: number;
 }
@@ -142,9 +143,14 @@ export default function AgentWorkspacePage({
     },
   ]);
   const [prompt, setPrompt] = useState('');
-  const [isExecuting, setIsExecuting] = useState(false);
+  const [streaming, setStreaming] = useState(false);
+  const { check, setCheck, watching } = useExecutionCheck(id, setReload);
+  const isExecuting = streaming || !!watching;
+  const [stopId, setStopId] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState<string>('idle');
   const [activeExecutionId, setActiveExecutionId] = useState<string | null>(null);
+  const targetId = activeExecutionId || watching;
+  const stopping = !!targetId && (targetId === stopId || check?.status === 'cancelling');
   const [liveStatusDetail, setLiveStatusDetail] = useState<string>('');
   const [lastHeartbeat, setLastHeartbeat] = useState<string | null>(null);
   const abortControllerRef = React.useRef<AbortController | null>(null);
@@ -215,15 +221,18 @@ export default function AgentWorkspacePage({
       }
 
 
-      // Check live thread status for this agent
-      agentsApi.getAgentThreadStatus(id).then((tStatus) => {
-        if (!active) return;
-        if (tStatus?.is_alive) {
-          setIsExecuting(true);
-          setCurrentStep('reasoning');
-          setLiveStatusDetail(`Thread '${tStatus.thread_name || 'AgentStream'}' actively running`);
-        }
-      }).catch(() => {});
+      // Resume by exact identity. Never replay a POST on reload.
+      const pending = pendingExecution(id);
+      if (pending) {
+        setCheck({ id: pending, status: 'checking' });
+      } else if (loadedAgent) {
+        agentsApi.getAgentThreadStatus(id).then(status => {
+          if (!active || abortControllerRef.current) return;
+          if (status.is_running && status.execution_id) {
+            setCheck({ id: status.execution_id, status: status.status });
+          }
+        }).catch(() => {});
+      }
 
       setIsLoading(false);
     });
@@ -234,7 +243,7 @@ export default function AgentWorkspacePage({
         abortControllerRef.current.abort();
       }
     };
-  }, [id]);
+  }, [id, setCheck]);
 
 
   const toggleToolCallAccordion = (key: string) => {
@@ -251,7 +260,11 @@ export default function AgentWorkspacePage({
   // Execute Agent Prompt via Real-time Server-Sent Events (SSE) stream with Keep-Alive
   const handleSendPrompt = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (isExecuting) return;
+    if (isExecuting || abortControllerRef.current) return;
+    setCheck(null);
+    setStopId(null);
+    setLastHeartbeat(null);
+    let executionId: string | undefined;
 
     const userText = prompt.trim();
     setPrompt('');
@@ -274,7 +287,7 @@ export default function AgentWorkspacePage({
     };
 
     setMessages((prev) => [...prev, userMsg, initialAgentMsg]);
-    setIsExecuting(true);
+    setStreaming(true);
     setCurrentStep('started');
     setLiveStatusDetail('Connecting to runtime...');
 
@@ -290,13 +303,16 @@ export default function AgentWorkspacePage({
         prompt: userText || null,
         signal: abortController.signal,
         onEvent: (event) => {
+          if (abortController.signal.aborted) return;
           if (event.type === 'ping') {
             setLastHeartbeat(new Date().toLocaleTimeString());
             return;
           }
 
           if (event.type === 'agent_started') {
-            setActiveExecutionId(event.execution_id ?? null);
+            executionId = event.execution_id;
+            if (executionId) pendingExecution(id, executionId);
+            setActiveExecutionId(executionId ?? null);
             setCurrentStep('started');
             setLiveStatusDetail(`Agent started on ${event.provider || 'local model'}`);
             setMessages((prev) =>
@@ -348,62 +364,51 @@ export default function AgentWorkspacePage({
             setMessages((prev) =>
               prev.map((m) => (m.id === agentMsgId ? { ...m, toolCalls: [...liveToolCalls] } : m))
             );
-          } else if (event.type === 'error' && (event.status === 'history_failed' || event.status === 'output_failed')) {
-            setCurrentStep('idle');
-            setLiveStatusDetail(event.error || 'Unable to save results');
+          } else if (event.type === 'error' || event.type === 'completed') {
+            const elapsed = Math.round(performance.now() - startTime);
+            const success = event.type === 'completed';
+            const savedId = event.execution_id || executionId;
+            const warnings = [
+              event.skipped_events ? 'Some live updates were skipped.' : '',
+              event.details_omitted ? 'Large details omitted from the live view.' : '',
+              event.truncated ? 'Only part of the answer is available here.' : '',
+            ].filter(Boolean);
+            if (savedId && event.action_id) {
+              pendingExecution(id, null);
+              setCheck({ id: savedId, status: event.status || event.type, actionId: event.action_id });
+            } else if (savedId) {
+              setCheck({ id: savedId, status: 'checking' });
+            }
+            setCurrentStep(success ? 'done' : 'idle');
+            setLiveStatusDetail(success ? 'Completed' : event.status === 'cancelled' ? 'Cancelled' : 'Run ended');
+            const content = Array.from(new Set([event.error, event.response, ...warnings].filter(Boolean))).join('\n\n');
             setMessages(prev => prev.map(message => message.id === agentMsgId ? {
-              ...message, status: 'failed', content: [event.error, event.response].filter(Boolean).join('\n\n'),
+              ...message, status: success ? 'completed' : 'failed', latencyMs: elapsed,
+              content: content || (success ? 'Run completed.' : 'Run failed.'),
+              toolCalls: event.tool_calls || [],
             } : message));
             setReload(v => v + 1);
-          } else if (event.type === 'completed') {
-            const elapsed = Math.round(performance.now() - startTime);
-            setCurrentStep('done');
-            setLiveStatusDetail(`Completed in ${event.elapsed_seconds || (elapsed / 1000).toFixed(1)}s`);
-
-            const finalMsg: ChatMessage = {
-              id: agentMsgId,
-              role: 'agent',
-              content: event.response || 'Mission execution concluded.',
-              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              toolCalls: event.tool_calls || [...liveToolCalls],
-              status: 'completed',
-              latencyMs: elapsed,
-            };
-
-            setMessages((prev) => prev.map((m) => (m.id === agentMsgId ? finalMsg : m)));
-
-            setReload(v => v + 1);
-            toast.success(`Mission executed successfully in ${elapsed}ms.`, 'Task Completed');
           }
-        },
-        onError: (err) => {
-          toast.error(err.message || 'Error in agent streaming', 'Stream Error');
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === agentMsgId
-                ? { ...m, content: `[Execution Error] ${err.message}`, status: 'failed' }
-                : m
-            )
-          );
         },
       });
     } catch (err: unknown) {
       if (!abortController.signal.aborted) {
-        const detail = err instanceof Error ? err.message : String(err);
-        toast.error(detail, 'Execution Error');
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === agentMsgId
-              ? { ...m, content: `[Execution Error] ${detail}`, status: 'failed' }
-              : m
-          )
-        );
+        if (executionId) setCheck({ id: executionId, status: 'checking' });
+        setCurrentStep('idle');
+        setLiveStatusDetail('Stream disconnected');
+        const detail = err instanceof Error ? err.message : 'Stream unavailable.';
+        const content = executionId ? 'Live updates stopped. Use the run status above to check the outcome.'
+          : detail + ' Check run history before submitting again.';
+        setMessages(prev => prev.map(message => message.id === agentMsgId
+          ? { ...message, content, status: 'disconnected', toolCalls: [] } : message));
       }
     } finally {
-      setIsExecuting(false);
-      abortControllerRef.current = null;
-      setActiveExecutionId(null);
-      setTimeout(() => setCurrentStep('idle'), 3000);
+      if (abortControllerRef.current === abortController) {
+        setStreaming(false);
+        abortControllerRef.current = null;
+        setActiveExecutionId(null);
+        setLastHeartbeat(null);
+      }
     }
   };
 
@@ -415,34 +420,15 @@ export default function AgentWorkspacePage({
     }
   };
 
-  // Stop / Abort Worker
+  // Keep reading until the server confirms the outcome. A stale stop must never target a newer run.
   const handleStopExecution = async () => {
-    if (!isExecuting) return;
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
+    if (!targetId || stopping) return;
+    setStopId(targetId);
     try {
-      await agentsApi.stopAgent(id, activeExecutionId || undefined);
-      setAgent((prev) => (prev ? { ...prev, is_running: false } : null));
-      toast.info('Agent execution terminated by operator signal.', 'Run Stopped');
-    } catch (err: unknown) {
-      const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        'Failed to stop execution on backend.';
-      toast.error(detail, 'Stop Error');
-    } finally {
-      setIsExecuting(false);
-      setCurrentStep('idle');
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `stop-${Date.now()}`,
-          role: 'system',
-          content: 'Execution aborted by operator signal.',
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
+      await agentsApi.stopAgent(id, targetId);
+    } catch {
+      setStopId(previous => previous === targetId ? null : previous);
+      toast.error('Stop could not be confirmed. Check the run status.');
     }
   };
 
@@ -640,8 +626,8 @@ export default function AgentWorkspacePage({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100">{agent.name}</h1>
-                <Badge variant={agent.is_running || isExecuting ? 'active' : 'offline'}>
-                  {agent.is_running || isExecuting ? 'Worker Active' : 'Standby'}
+                <Badge variant={isExecuting ? 'active' : 'offline'}>
+                  {isExecuting ? 'Worker Active' : 'Standby'}
                 </Badge>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-50 dark:bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-200 dark:border-cyan-500/25">
                   {agent.model || agent.ai_model?.name || 'Local GGUF'}
@@ -673,10 +659,11 @@ export default function AgentWorkspacePage({
                 variant="danger"
                 size="sm"
                 onClick={handleStopExecution}
+                disabled={!targetId || stopping}
                 className="gap-2 shadow-lg shadow-rose-500/10"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
-                <span>Abort Worker</span>
+                <span>{stopping ? 'Stopping…' : 'Stop run'}</span>
               </Button>
             ) : (
               <Button
@@ -788,6 +775,12 @@ export default function AgentWorkspacePage({
         </div>
       </div>
 
+      {check && <ExecutionCheck agentId={id} check={check}
+        retry={() => setCheck({ id: check.id, status: 'checking' })}/>}
+      {stopping && streaming && <p role="status" className="wb-panel p-4 text-sm">
+        Stop requested. Waiting for the worker to finish. An active tool may still complete.
+      </p>}
+
       {/* TAB 1: RUN AGENT & LIVE EXECUTION MONITOR */}
       {activeTab === 'chat' && (
         <div className="space-y-6">
@@ -808,7 +801,7 @@ export default function AgentWorkspacePage({
                           : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                       }`}
                     >
-                      {isExecuting ? 'Worker Running' : 'Standby'}
+                      {stopping ? 'Stopping' : watching ? 'Checking run' : streaming ? 'Worker Running' : 'Standby'}
                     </span>
                   </h3>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400">
@@ -823,10 +816,11 @@ export default function AgentWorkspacePage({
                     variant="danger"
                     size="sm"
                     onClick={handleStopExecution}
+                    disabled={!targetId || stopping}
                     className="gap-2 px-4 shadow-lg shadow-rose-950/30"
                   >
                     <Square className="w-3.5 h-3.5 fill-current" />
-                    <span>Stop Execution</span>
+                    <span>{stopping ? 'Stopping…' : 'Stop Execution'}</span>
                   </Button>
                 ) : (
                   <Button
@@ -919,14 +913,13 @@ export default function AgentWorkspacePage({
             </button>
           </div>
 
-          {/* BELOW SECTION: WHAT THE AGENT IS DOING */}
           <div className="p-6 rounded-2xl bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800/80 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" />
                 <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-wide font-mono flex items-center gap-2">
                   What the Agent is Doing
-                  {liveStatusDetail && (
+                  {liveStatusDetail && !check && (
 
                     <span className="text-[11px] font-normal px-2.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 normal-case font-sans">
                       {liveStatusDetail}
@@ -982,14 +975,14 @@ export default function AgentWorkspacePage({
               {isExecuting && (
                 <div className="flex items-center gap-2 text-xs font-mono text-cyan-400">
                   <div className="w-3.5 h-3.5 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
-                  <span>Agent Working...</span>
+                  <span>{stopping ? 'Waiting for stop' : watching ? 'Checking status' : 'Agent working…'}</span>
                 </div>
               )}
             </div>
 
             {/* Chronological Activity Feed */}
             <div className="min-h-[280px] max-h-[640px] overflow-y-auto space-y-4 pr-1">
-              {messages.length <= 1 && currentStep === 'idle' ? (
+              {messages.length <= 1 && currentStep === 'idle' && !check ? (
                 <div className="p-12 text-center rounded-2xl bg-zinc-50 dark:bg-zinc-950/40 border border-dashed border-zinc-200 dark:border-zinc-800 space-y-2">
                   <Bot className="w-8 h-8 text-zinc-600 mx-auto" />
                   <p className="text-xs font-medium text-zinc-800 dark:text-zinc-300">Agent is currently on standby</p>
@@ -1082,8 +1075,8 @@ export default function AgentWorkspacePage({
                                         </span>
                                       </div>
                                       <div className="flex items-center gap-2">
-                                        <span className="text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 rounded">
-                                          Status: OK
+                                        <span className="text-[10px] wb-muted capitalize px-1.5 py-0.5">
+                                          {tc.status || 'Unknown'}
                                         </span>
                                         {isExpanded ? (
                                           <ChevronDown className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />

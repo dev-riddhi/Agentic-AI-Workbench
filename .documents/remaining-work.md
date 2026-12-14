@@ -2,7 +2,7 @@
 
 14 December 2026 · [Roadmap](roadmap.md) · [Original review](review.md) · [Verification commands](../README.md#focused-verification)
 
-**Recommended next PR — handle slow or disconnected agent streams.** Bound queued events and make cancellation predictable. Show how to find the saved outcome after a disconnect without repeating the request.
+**Recommended next PR — keep chat turns consistent across tabs and retries.** Give each message submission a stable ID and preserve the partial answer after a disconnect. Exercise two tabs and repeated prompts.
 
 The current target is one trusted workstation using non-sensitive test data. The original review describes an earlier revision. Use the status below for planning. Priorities reflect impact and dependencies, with separate requirements for wider deployment.
 
@@ -11,6 +11,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 | Area | Available now | Boundary |
 | --- | --- | --- |
 | Runtime and access | [Ownership checks, session rotation, UTC schedule claims and cancellation](access-and-scheduling.md) | [Interrupted runs](run-recovery.md) require owner review. Four agent slots are shared by one API process. Blocking tools can delay shutdown. |
+| [Agent streams](agent-streams.md) | Bounded progress buffers, targeted stops and saved results by execution ID | Blocking tools can outlast a stop request. The first event must reach the tab for automatic lookup by ID. |
 | Workspace | [Responsive console](workspace-redesign.md), dashboard, run links, source previews and provider status | Older records without execution details remain marked unknown. |
 | Six read-only connectors | [Local notes](connections.md), [Gmail](gmail.md), [Drive and Docs](drive.md), [Notion](notion.md), [Calendar](calendar.md) and [GitHub](github.md) with per-agent grants and [health checks](connector-health.md) | Scope varies by provider. Gmail covers label searches and selected threads. Live account verification remains separate. |
 | Multiple sources | [Calendar and GitHub briefings](combined-briefing.md) with a [synthetic preview](briefing-preview.md) | This is the supported pair. Combining arbitrary accounts or sources needs explicit policy and coverage tests. |
@@ -22,8 +23,8 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 | Priority | Work | How to demonstrate completion |
 | --- | --- | --- |
-| 1 · Streaming reliability | Bound [agent stream](../backend/app/features/agents/controller.py) buffers, set cancellation deadlines for blocking operations and link disconnected clients to saved history by execution ID. | Stall a reader and disconnect mid-run. Measure queue size and cancellation latency. Verify that workers release slots, history records one outcome and reconnecting does not dispatch a second run. |
-| 2 · Chat, files and code quality | Give [chat](../backend/app/features/chat/controller.py) turns stable IDs. Isolate output paths by execution. Validate model files before activation. Separate persistence and dispatch from the runtime loop as these paths gain tests. | Exercise two tabs, repeated prompts, interrupted streams, duplicate filenames, invalid model files and low disk space. Verify recovery without lost turns or overwritten outputs. |
+| 1 · Chat reliability | Give [chat](../backend/app/features/chat/controller.py) turns stable IDs, preserve partial answers and handle overlapping submissions. | Exercise duplicate delivery, repeated text with distinct IDs, disconnected streams and simultaneous tabs. Verify one saved turn per submission with correct answer ordering. |
+| 2 · Files and code quality | Isolate output paths by execution. Measure and limit blocking tool operations. Validate model files before activation. Separate persistence and dispatch from the runtime loop as these paths gain tests. | Exercise slow tools, duplicate filenames, invalid model files and low disk space. Measure cancellation latency and verify recovery without overwritten outputs. |
 | 3 · Design and performance | Add a run timeline, source-to-agent navigation and a timezone-aware schedule preview. Measure list and history queries before changing storage. | Check keyboard navigation, focus return, screen-reader status, 200% zoom, both themes and narrow screens. Measure long histories, concurrent runs, memory, latency and database waits. Page large lists on the server. |
 
 ## Before use with private data or on a shared installation
