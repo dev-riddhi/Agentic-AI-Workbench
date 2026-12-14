@@ -6,6 +6,8 @@ Workbench is designed for one trusted workstation. Individuals create the admini
 
 ![The shared sign-in screen on a configured workstation](output/playwright/signin.png)
 
+To explore the product before setup, select **Try the demo**. The [demo workspace](demo-workspace.md) uses sample records and leaves accounts unchanged.
+
 ## First installation
 
 1. Complete the [backend and console setup](../README.md#windows-quickstart). Open the console on `http://127.0.0.1:3000`. An empty account directory opens **Set up your Workbench** automatically.

@@ -6,6 +6,8 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 
 **Optional changes to live data** require a separate Calendar editor registration and the owner’s approval for each event title. Local email drafts can be downloaded after review. Workbench has no email send action.
 
+**Try it without an account.** Start [the console](#start-the-console) and open [the demo](http://127.0.0.1:3000/demo). Choose fictional sources, check citations and review a sample draft. The [demo guide](.documents/demo-workspace.md) includes screenshots and an outage exercise. The demo runs without an API or model.
+
 ## Project guides
 
 - [Account setup and security](.documents/account-access.md) explains the first administrator, member invitations, recovery and sign-out on all devices.

@@ -10,6 +10,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 | Area | Available now | Boundary |
 | --- | --- | --- |
+| [Demo workspace](demo-workspace.md) | Try a sample agent, verify citations and review a draft without signing in | Fictional records and fixed output. No model, connector access or saved actions. |
 | [Account access](account-access.md) | Shared sign-in, first administrator setup, member invitations, recovery and session revocation | Code delivery is manual. Host access is privileged. Separate organizations, email verification, SSO and stronger factors remain open. |
 | Runtime and access | [Ownership checks, session rotation, UTC schedule claims and cancellation](access-and-scheduling.md) | [Interrupted runs](run-recovery.md) require owner review. Four agent slots are shared by one API process. Blocking tools can delay shutdown. |
 | [Phase 1 · Core reliability](core-reliability.md) | GGUF validation, browser refresh cookies, login limits, local-only policy and bounded reads | Requires real model and offline deployment checks. Mutations still finish cooperatively. |
@@ -35,7 +36,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 ## Future onboarding work
 
-Explore an isolated demo using synthetic records with external actions disabled. Before adding shared workspaces, define membership, ownership transfer, resource permissions and organization isolation tests.
+Before adding shared workspaces, define membership, ownership transfer, resource permissions and organization isolation tests.
 
 ## Before use with private data or on a shared installation
 
