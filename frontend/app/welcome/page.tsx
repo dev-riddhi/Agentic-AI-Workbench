@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Bot, Cable, Cpu, MessageSquare, Settings } from "lucide-react";
+import { DemoLink } from "@/components/demo-link";
 import { useAuth } from "@/context/auth-context";
 
 export default function Welcome() {
@@ -26,6 +27,9 @@ export default function Welcome() {
         <p className="wb-muted leading-6">{text}</p>
       </Link>)}
     </div>
-    <Link className="wb-button wb-primary" href="/agents">Go to agents <ArrowRight size={16}/></Link>
+    <div className="flex gap-3 flex-wrap">
+      <Link className="wb-button wb-primary" href="/agents">Go to agents <ArrowRight size={16}/></Link>
+      <DemoLink/>
+    </div>
   </main>;
 }

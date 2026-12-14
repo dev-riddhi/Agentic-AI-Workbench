@@ -5,6 +5,7 @@ import { isAxiosError } from 'axios';
 import { User } from '@/lib/api/types';
 import { clearSession } from '@/lib/api/client';
 import { authApi } from '@/lib/api/auth';
+import { DemoLink } from '@/components/demo-link';
 import { useRouter } from 'next/navigation';
 
 interface AuthContextType {
@@ -108,6 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         clearSession();
         window.location.replace("/auth/login");
       }}>Forget session on this device</button>
+      <div><DemoLink/></div>
     </main>;
   }
 

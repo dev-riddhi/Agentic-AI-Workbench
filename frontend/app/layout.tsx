@@ -2,10 +2,6 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
-import { AuthProvider } from "@/context/auth-context";
-import { ToastProvider } from "@/context/toast-context";
-import { NotificationProvider } from "@/context/notification-context";
-import { NavigationShell } from "@/components/layout/navigation-shell";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -35,15 +31,7 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased scroll-smooth`}
     >
       <body className="min-h-full flex flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 selection:bg-cyan-500/20 selection:text-cyan-800 dark:selection:text-cyan-200 transition-colors duration-150">
-        <Providers>
-          <AuthProvider>
-            <ToastProvider>
-              <NotificationProvider>
-                <NavigationShell>{children}</NavigationShell>
-              </NotificationProvider>
-            </ToastProvider>
-          </AuthProvider>
-        </Providers>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );
