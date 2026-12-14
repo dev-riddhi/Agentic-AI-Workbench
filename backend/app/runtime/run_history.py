@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
+from app.features.automation.drafts import scheduled_draft
 from app.datetime_utils import UTCDateTime
 from app.runtime.schedule_dispatch import Occurrence
 from database.models import AgentAction, AgentOutput, AgentTrigger, Runtime
@@ -128,6 +129,11 @@ def save_run(db: Session, action: AgentAction, pending: dict, failed: bool, targ
     if failed:
         logger.warning("Output persistence failed for execution %s", action.execution_id)
         action.status = "output_failed"
+    try:
+        with db.begin_nested():
+            scheduled_draft(db, action)
+    except Exception:
+        logger.warning("Could not prepare a scheduled draft for execution %s", action.execution_id)
     status = action.status
     saved = [
         dict(id=str(output.id), title=output.title, output_type=output.output_type,

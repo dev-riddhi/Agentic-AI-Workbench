@@ -1,4 +1,5 @@
 from database.models.base import Base
+from database.models.automation import Workflow, Request as ActionRequest
 from database.models.connection import AgentGrant, Connection
 from database.models.agent import Agent, AgentTrigger
 from database.models.user import User
@@ -15,7 +16,7 @@ from database.models.agent_action import AgentAction
 from database.models.agent_output import AgentOutput
 
 __all__ = [
-    "Base", "Connection", "AgentGrant",
+    "Base", "Workflow", "ActionRequest", "Connection", "AgentGrant",
     "Agent",
     "AgentTrigger",
     "User",

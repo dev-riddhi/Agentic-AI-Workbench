@@ -232,6 +232,12 @@ def update_agent(
 
 
 def delete_agent(db: Session, agent: Agent) -> None:
+    # Explicit cleanup also covers SQLite installations without foreign key enforcement.
+    from sqlalchemy import delete
+    from database.models import ActionRequest, Workflow
+
+    for model in (ActionRequest, Workflow):
+        db.execute(delete(model).where(model.agent_id == agent.id, model.owner_id == agent.owner_id))
     db.delete(agent)
     db.commit()
 

@@ -102,12 +102,14 @@ def reconcile(db: Session, execution_id: UUID | None = None) -> int:
 
 def recover_on_startup():
     from sqlalchemy import update
-    from database.models import AIModel
+    from database.models import AIModel, ActionRequest
 
     with database.SessionLocal.begin() as db:
         db.execute(update(AIModel).where(AIModel.status == "downloading").values(
             status="failed", error_message="Download interrupted. Retry the import.",
         ))
+        # A remote write may have succeeded before the process stopped. Never replay it.
+        db.execute(update(ActionRequest).where(ActionRequest.status == "sending").values(status="uncertain"))
         count = reconcile(db)
     if count:
         logger.warning("Recovered %d interrupted executions for owner review", count)
