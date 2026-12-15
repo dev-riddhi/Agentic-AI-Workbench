@@ -1,11 +1,19 @@
-import { CircleCheck, CircleDashed, CircleX, Clock3, LoaderCircle } from "lucide-react";
+import { CircleCheck, CircleDashed, CircleX, Clock3 } from "lucide-react";
+
+import { Weave } from "./layout/brand";
+
+function Running({ size }: { size: number }) {
+  return <svg className="loom-working" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+    <Weave ink="currentColor" thread="currentColor"/>
+  </svg>;
+}
 
 export function RunStatus({ status }: { status?: string }) {
   const state = status?.toLowerCase();
   const [Icon, title, color] = state === "completed"
     ? [CircleCheck, "Completed", "text-emerald-800 bg-emerald-50 dark:bg-emerald-400/10 dark:text-emerald-300"] as const
     : state === "running"
-      ? [LoaderCircle, "Running", "text-blue-700 bg-blue-50 dark:bg-blue-400/10 dark:text-blue-300"] as const
+      ? [Running, "Running", "text-blue-700 bg-blue-50 dark:bg-blue-400/10 dark:text-blue-300"] as const
       : !state || state === "cancelled"
         ? [CircleDashed, state ? "Cancelled" : "No runs", "wb-muted bg-zinc-100 dark:bg-zinc-800"] as const
         : state === "interrupted" || state === "timed_out" || state === "tool_limit"

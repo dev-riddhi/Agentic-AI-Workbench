@@ -5,6 +5,7 @@ import {
   ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, CircleCheck, CircleX,
   CloudOff, FileText, GitPullRequest, Mail, Play, X,
 } from "lucide-react";
+import { Builder, RunLog, type DemoAgent, type DemoRun } from "./sandbox";
 import { collect, sources, type Source, type SourceId } from "./sample";
 
 const titles = {
@@ -37,6 +38,9 @@ function Evidence({ item }: { item: Source }) {
 }
 
 export function Demo() {
+  const [agent, setAgent] = useState<Pick<DemoAgent, "name" | "format">>({ name: "Morning briefing", format: "brief" });
+  const [runs, setRuns] = useState<DemoRun[]>([]);
+  const [done, setDone] = useState<SourceId[]>([]);
   const [selected, setSelected] = useState<SourceId[]>(() => sources.map(s => s.id));
   const [outage, setOutage] = useState(false);
   const [stage, setStage] = useState<Stage>("setup");
@@ -50,6 +54,18 @@ export function Demo() {
   const step = setup ? 0 : report ? 1 : 2;
 
   function go(next: Stage) {
+    if (setup && next === "report") {
+      setDone([]);
+      setRuns(previous => [{
+        ...agent, selected, outage, number: (previous[0]?.number ?? 0) + 1,
+        status: records.length ? "Ready" as const : "No results" as const,
+      }, ...previous.slice(0, 9)]);
+    }
+    if (next === "approved" || next === "rejected") {
+      setRuns(previous => previous.map((run, i) => i ? run : {
+        ...run, status: next === "approved" ? "Approved" : "Rejected",
+      }));
+    }
     setStage(next);
     // Focus the new content even when the two columns stack on a phone.
     requestAnimationFrame(() => {
@@ -65,6 +81,18 @@ export function Demo() {
   }
 
   return <>
+    <section aria-label="Active sample agent" className="wb-panel p-4 flex flex-wrap justify-between items-center gap-3">
+      <div className="min-w-0 wrap-anywhere">
+        <span className="wb-muted text-xs">Active sample agent · {agent.format === "brief" ? "Briefing" : "Action checklist"}</span>
+        <p className="font-semibold text-base">{agent.name}</p>
+      </div>
+      {setup && <Builder onCreate={({ name, format, selected }) => {
+        setAgent({ name, format });
+        setSelected(selected);
+        setOutage(false);
+        go("setup");
+      }}/>}
+    </section>
     <ol aria-label="Demo progress" className="flex items-center px-1 gap-2 sm:gap-5 text-xs sm:text-sm font-medium">
       {["Sources", "Briefing", "Draft"].map((label, index) => (
         <li key={label} aria-current={index === step ? "step" : undefined}
@@ -130,7 +158,11 @@ export function Demo() {
             `${records.length} sample ${records.length === 1 ? "record" : "records"} available to the agent.`}</p>}
           {report && !records.length && <p role="status">No sources responded. Change sources or turn off the outage to try again.</p>}
           {records.map(item => <div className="flex items-start gap-4 border-t pt-4 border-[var(--line)]" key={item.id}>
-            <SourceIcon source={item}/>
+            {report && agent.format === "checklist" ?
+              <input type="checkbox" className="mt-1 size-5 shrink-0 accent-[#00746e]"
+                aria-label={`Complete ${item.provider} task`} checked={done.includes(item.id)}
+                onChange={event => setDone(event.target.checked ? [...done, item.id] : done.filter(key => key !== item.id))}/> :
+              <SourceIcon source={item}/>}
             {setup ? <div><h3 className="font-semibold">{item.title}</h3>
               <p className="wb-muted leading-relaxed mt-1">{item.excerpt}</p></div> : <Evidence item={item}/>}
           </div>)}
@@ -160,5 +192,6 @@ export function Demo() {
         </>}
       </section>
     </div>
+    <RunLog runs={runs}/>
   </>;
 }

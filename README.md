@@ -8,7 +8,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 
 **Deployment scope** is a trusted single workstation with non-sensitive data. Google Drive, Gmail, Notion, Google Calendar, GitHub, Slack, Jira Cloud, OneDrive, OneNote and Teams connections, Gemini testing mode, model downloads and web tools can communicate externally. Document search supports selected Markdown, text, DOCX and PDF uploads with line and page references. Review the [remaining work and release requirements](.documents/remaining-work.md) before using private data, enabling scheduled actions or sharing an installation.
 
-**Optional changes to live data** require a separate Calendar editor registration and the owner’s approval for each event title. Local email drafts can be downloaded after review. Workbench has no email send action.
+**Optional changes to live data** require a separate Calendar editor registration and the owner’s approval for each event title. Local email drafts can be downloaded after review. DeskLoom has no email send action.
 
 See the [interactive workspace tour](.documents/product-tour.md) for a walkthrough with sample data. Explore the [public homepage](http://127.0.0.1:3000) for the interactive product tour, integrations and contact options. See the [landing page guide](.documents/landing-page.md) for screenshots and routing.
 
@@ -78,7 +78,7 @@ npm.cmd run dev -- -H 127.0.0.1 -p 3000
 
 Open [the console](http://127.0.0.1:3000/start) or [the API reference](http://127.0.0.1:8000/docs). Administrators and members use the same sign-in page. Existing users can sign in with their current credentials. Invited members choose **Create account** and enter the private code from their administrator.
 
-On an **empty installation**, run `uv run python -m database.accounts setup` from `backend` in a separate private terminal. Enter the one-time code within 15 minutes and create your administrator account with your own email and a passphrase of at least 15 characters. You can use Workbench on your own or invite members later. See [account setup and recovery](.documents/account-access.md).
+On an **empty installation**, run `uv run python -m database.accounts setup` from `backend` in a separate private terminal. Enter the one-time code within 15 minutes and create your administrator account with your own email and a passphrase of at least 15 characters. You can use DeskLoom on your own or invite members later. See [account setup and recovery](.documents/account-access.md).
 
 As administrator, upload a complete, single-file GGUF in Model Hub. Start it under Runtime, check readiness and try Model Chat. For a first agent, choose a manual trigger and minimal tools. Review Runs and Outputs after it runs.
 

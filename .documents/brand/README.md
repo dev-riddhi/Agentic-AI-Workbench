@@ -2,7 +2,7 @@
 
 ![Brand options](concepts.svg)
 
-**Use the woven D.** The mint path passes through the initial like a strand of thread. The layered option looked too close to the old mark and the DL monogram lost its inner gap at small sizes. The static icon works without animation. Hover or keyboard focus retraces the thread once when the visitor permits motion.
+**Use the woven D.** The mint path passes through the initial like a strand of thread. The layered option looked too close to the old mark and the DL monogram lost its inner gap at small sizes. The static icon works without animation. During loading and active runs, the same thread draws three times. Completed runs show a checkmark. Hover or keyboard focus retraces the thread once when the visitor permits motion.
 
 [Light background](light.svg) · [Dark background](dark.svg) · [Motion](motion.svg) · [Browser icon](../../frontend/app/icon.svg) · [Social and repository banner](banner.png)
 

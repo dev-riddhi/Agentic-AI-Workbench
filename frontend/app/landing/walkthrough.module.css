@@ -38,3 +38,12 @@
   .dialog > * { width: min(100%, 920px); }
   .dialog[open] { justify-content: flex-start; }
 }
+
+.watch { padding: 12px 18px; min-height: 48px; border: 1px solid #9cbab1; border-radius: 12px; }
+.film { background: var(--ink); color: white; border-radius: 18px; margin: auto; width: min(1040px, 97vw); max-height: 94dvh; padding: 8px 20px; }
+.film::backdrop { background: #001516d6; }
+.film .bar, .film .bar button:hover { color: white; }
+.film video { width: 100%; max-height: 60dvh; background: black; }
+.film > p, .film details[open] p { color: #d0ebe5; margin-top: 12px; font-size: 14px; }
+.film details[open] summary::after, .film details:not([open]) summary::after { color: #8ff6dc; }
+.film p a, .film p a:hover { text-decoration: underline; text-underline-offset: 4px; color: #8ff6dc; }

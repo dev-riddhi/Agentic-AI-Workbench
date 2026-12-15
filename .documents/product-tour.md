@@ -24,3 +24,21 @@ Install locked frontend and backend dependencies as for the [browser checks](ci.
 The [fixture](../backend/test/record_tour.py) creates a fresh temporary database, simulated scheduler status, model responses and provider accounts. The [capture script](../backend/test/capture-tour.cjs) authenticates before capture, uses a separate browser context and reroutes API traffic to the fixture's ephemeral listener. It blocks other origins. No existing account, production installation, API key or personal browser profile is needed. The script captures the application as rendered and encodes images as WebP with the existing frontend dependencies.
 
 After a layout change, recheck every magnifier position with keyboard and touch, test the small viewport and verify the dialog closes. The signed-in [Chrome test](../backend/test/demo.js) verifies that the public experience preserves session state.
+
+## Film and sandbox
+
+![Mobile video and captions](output/playwright/deskloom-film.png)
+
+Open **Watch walkthrough** to load the [45-second recording](../frontend/public/tour/deskloom.mp4). It starts muted and includes [English captions](../frontend/public/tour/deskloom.vtt) and a transcript. Playback is optional. The player is removed when the dialog closes. Use the [interactive sandbox](demo-workspace.md) to create and run a sample agent yourself.
+
+To record again, use the same disposable setup as for screenshots. Install the Playwright FFmpeg binary if missing. Run `uv run python -m test.record_tour --video` in `backend`. The browser starts recording only after sign-in. It writes intermediate video under `frontend/.next` and regenerates caption times from the actions. From `frontend` encode the deliverable with an H.264-enabled FFmpeg installation.
+
+```sh
+ffmpeg -i .next/deskloom.webm -an -pix_fmt yuv420p -vcodec libx264 -preset medium -crf 22 -movflags +faststart public/tour/deskloom.mp4
+```
+
+Review the full recording for sample data, check caption timing and match the transcript to any workflow changes before publishing. Check mobile playback and a desktop browser with reduced motion enabled. The smoke test uses Chrome. The interactive tour remains available even on a browser without H.264 decoding.
+
+## Browser coverage
+
+Chrome, Firefox and Playwright WebKit on Windows passed the viewport, guided tour, sample-agent creation, checklist and draft rejection checks. Chrome and Firefox played the 44.68 second MP4 and loaded all eleven caption cues. The WebKit test reported the correct duration and elapsed time but zero rendered frames and no caption cues. A transcript and direct MP4 download are available. Verify playback in real Safari and on iOS and Android before release.
