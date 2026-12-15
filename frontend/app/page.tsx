@@ -7,8 +7,8 @@ import s from "./landing/site.module.css";
 const repo = "https://github.com/dev-riddhi/Agentic-AI-Workbench";
 
 export const metadata = {
-  title: "Workbench — Run AI agents on your machine",
-  description: "Run a local model, connect selected sources and check the evidence behind an agent’s draft. Try Workbench with sample data before you install.",
+  title: "DeskLoom — Run AI agents on your machine",
+  description: "Run a local model, connect selected sources and check the evidence behind an agent’s draft. Try DeskLoom with sample data before you install.",
 };
 
 const features = [
@@ -20,10 +20,10 @@ const features = [
 
 const questions = [
   ["Can I try it without installing a model?", "Yes. The interactive demo uses fictional project data in your browser. You can change the sources, simulate an outage and approve or reject a draft without creating an account."],
-  ["What do I need to run Workbench?", "Start the Next.js console and FastAPI service on a trusted workstation. For local inference, install the llama.cpp runtime and choose a GGUF model that fits your hardware. The setup guide covers installation and backups."],
-  ["What leaves my machine?", "Local model inference runs on the workstation. Connected services, downloads, web tools and optional Gemini testing can send requests externally. Use non-sensitive data on a trusted workstation. Workbench is still under development."],
-  ["Can an agent send email or change my calendar?", "Workbench can prepare a local email draft for review and download. It cannot send email. Changing a Calendar event title requires separate editor access and approval for each change."],
-  ["Do I need a team or an administrator?", "You can use Workbench alone. The first person sets up the installation with a private code and becomes its administrator. New members use an invitation code. Everyone uses the same sign-in page."],
+  ["What do I need to run DeskLoom?", "Start the Next.js console and FastAPI service on a trusted workstation. For local inference, install the llama.cpp runtime and choose a GGUF model that fits your hardware. The setup guide covers installation and backups."],
+  ["What leaves my machine?", "Local model inference runs on the workstation. Connected services, downloads, web tools and optional Gemini testing can send requests externally. Use non-sensitive data on a trusted workstation. DeskLoom is still under development."],
+  ["Can an agent send email or change my calendar?", "DeskLoom can prepare a local email draft for review and download. It cannot send email. Changing a Calendar event title requires separate editor access and approval for each change."],
+  ["Do I need a team or an administrator?", "You can use DeskLoom alone. The first person sets up the installation with a private code and becomes its administrator. New members use an invitation code. Everyone uses the same sign-in page."],
 ];
 
 export default function Home() {
@@ -31,7 +31,7 @@ export default function Home() {
     <a className={s.skip} href="#overview">Skip to content</a>
     <header className={s.header}>
       <div className={s.wrap}>
-        <a href="#top" aria-label="Workbench home"><Brand/></a>
+        <a href="#top" aria-label="DeskLoom home"><Brand/></a>
         <Navigation/>
         <a className={s.signin} href="/start">Sign in <ArrowUpRight size={17}/></a>
       </div>
@@ -65,7 +65,7 @@ export default function Home() {
         </div>
       </section>
       <section className={s.wrap} id="features">
-        <p className={s.kicker}>Inside Workbench</p>
+        <p className={s.kicker}>Inside DeskLoom</p>
         <h2>From your first prompt to a shared agent.</h2>
         <div className={s.features}>
           {features.map(([Icon, name, detail]) => <article key={name}>
@@ -86,7 +86,7 @@ export default function Home() {
       <a href="#top" aria-label="Back to top"><Brand/></a>
       <a href={repo}>GitHub <ArrowUpRight size={16}/></a>
       <a href={repo + "/tree/main/.documents"}>Docs <ArrowUpRight size={16}/></a>
-      <a href="/start">Open Workbench <ArrowRight size={16}/></a>
+      <a href="/start">Open DeskLoom <ArrowRight size={16}/></a>
     </footer>
   </div>;
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Layers, Pause, Play } from "lucide-react";
+import { Weave } from "@/components/layout/brand";
 import styles from "./site.module.css";
 
 // Orthographic projection of a rounded square plate rotated about its vertical axis.
@@ -84,12 +85,9 @@ function Surface({ index }: { index: number }) {
     <rect x="-164" y="-164" width="328" height="328" rx="29"
       fill={index === 2 ? "none" : "url(#PCB)"} stroke={index === 2 ? "#c6d5d4" : "#79fff3"}/>
     {index === 2 ? <>
-      <g fill="url(#ink)" transform="rotate(-90)">
-        <rect x="-54" y="-54" width="108" height="108" rx="12"/>
-        <path d="M-77 -40v100q0 17 17 17H40M-99 -15v94q0 20 20 20H15"
-          fill="none" stroke="#00625e" strokeWidth="10" strokeLinecap="round"/>
+      <g transform="translate(-102 -102) scale(3.2)">
+        <Weave ink="url(#ink)" thread="#08b6a2"/>
       </g>
-      <path d="M-42 -40H40V42" stroke="#5edccc" strokeWidth="2" opacity=".65" fill="none"/>
       <path d="M-142 -92v-47h47M142 92v47H95" fill="none" stroke="#abbab9" strokeWidth="2"/>
     </> : <rect x="-153" y="-153" width="306" height="306" rx="24" fill="url(#shade)"/>}
     {[0,90,180,270].map(deg => <g key={deg} transform={`rotate(${deg}) translate(130 130)`}>
@@ -106,7 +104,7 @@ function Ports({ index }: { index: number }) {
     <path d="M-135 6H135" stroke="#bffff7" strokeWidth="2"/>
   </>;
   if (index === 2) return <>
-    <text x="-128" y="21" fontSize="15" fontWeight="650" letterSpacing=".4" fill="#20393a">Workbench</text>
+    <text x="-128" y="21" fontSize="15" fontWeight="650" letterSpacing=".4" fill="#20393a">DeskLoom</text>
     <rect x="78" y="12" width="54" height="9" rx="4" fill="#1b3135"/>
     <rect x="81" y="14" width="31" height="5" rx="2" fill="#68ffe6"/>
   </>;
@@ -130,7 +128,7 @@ function Stack({ yaw, slope, gap, lift }: typeof initial) {
       <g transform={front}>{ports[index]}</g>
       <g transform={right}>
         {index === 1 ? ports[index] : <rect x="-132" width={index === 2 ? 145 : 266} height="32" fill="url(#knurl)"/>}
-        {index === 2 && <text x="58" y="19" fontFamily="monospace" fontSize="11" fill="#243c40">WB / 01</text>}
+        {index === 2 && <text x="58" y="19" fontFamily="monospace" fontSize="11" fill="#243c40">DL / 01</text>}
       </g>
       <g transform={face}>{surfaces[index]}</g>
       {index < 2 && [-126,126].map(x => <g key={x} transform={face}>
@@ -182,7 +180,7 @@ export function Engine() {
   }, [compact, paused]);
 
   return <div className={styles.engine} ref={box}>
-    <svg viewBox="0 0 660 580" role="img" aria-label="A three-dimensional Workbench stack with a circuit board between two machined plates"
+    <svg viewBox="0 0 660 580" role="img" aria-label="A three-dimensional DeskLoom stack with a circuit board between two machined plates"
       onPointerMove={event => {
         const rect = event.currentTarget.getBoundingClientRect();
         aim.current = { x: (event.clientX - rect.left)/rect.width*2 - 1, y: (event.clientY - rect.top)/rect.height*2 - 1 };

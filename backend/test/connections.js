@@ -317,7 +317,7 @@ async page => {
       await page.evaluate(() => localStorage.clear());
       await page.context().clearCookies();
       await page.goto(origin + "/login");
-      await visible(page.getByRole("heading", { name: "Set up your Workbench" }));
+      await visible(page.getByRole("heading", { name: "Set up DeskLoom" }));
       await create("Sam", "sam@example.org", "Setup code", "__CODE__", "Create administrator account");
       await page.goto(origin + "/settings");
       await page.getByRole("button", { name: /^Members/ }).click();

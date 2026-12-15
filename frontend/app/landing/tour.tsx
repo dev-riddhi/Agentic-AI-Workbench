@@ -88,7 +88,7 @@ export function Contact() {
           </button>)}
         </div>
         <p>{audience === "Team" ? "Tell us about your team and the work you want to share." : "Tell us about your setup or an idea you want to try."}</p>
-        {addresses.map(address => <a key={address} href={`mailto:${address}?subject=Workbench%20${audience}%20inquiry`}>
+        {addresses.map(address => <a key={address} href={`mailto:${address}?subject=DeskLoom%20${audience}%20inquiry`}>
           {address}<ArrowUpRight size={19}/>
         </a>)}
       </div>

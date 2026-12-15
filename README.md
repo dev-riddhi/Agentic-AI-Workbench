@@ -1,4 +1,8 @@
-# Agentic AI Workbench
+# DeskLoom · Local AI workspace
+
+![DeskLoom](.documents/brand/banner.png)
+
+Formerly Agentic AI Workbench. Existing installations keep their accounts, files, configuration names and repository URL. See [brand assets and compatibility](.documents/brand/README.md).
 
 Run a local GGUF model, chat with it, or configure an agent to use tools and produce files. A Next.js console talks to a FastAPI service that supervises llama.cpp, schedules work and stores history in SQLite.
 
