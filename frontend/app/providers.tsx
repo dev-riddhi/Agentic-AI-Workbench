@@ -9,8 +9,9 @@ import { NavigationShell } from "@/components/layout/navigation-shell";
 import { ThemeProvider as NextThemesProvider } from "next-themes";
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  // Only the public demo lives in this segment. Never initialize a real session there.
-  const demo = useSelectedLayoutSegment() === "demo";
+  // The public homepage and sample workspace work even without the API.
+  const segment = useSelectedLayoutSegment();
+  const publicPage = segment === null || segment === "demo";
   return (
     <NextThemesProvider
       attribute="class"
@@ -18,7 +19,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       enableSystem={true}
       disableTransitionOnChange={false}
     >
-      {demo ? children : (
+      {publicPage ? children : (
         <AuthProvider>
           <ToastProvider>
             <NotificationProvider>

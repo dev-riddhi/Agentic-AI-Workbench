@@ -13,6 +13,7 @@ The console uses the Next.js 16.3.4 App Router, React 19, TypeScript, Tailwind C
 ```text
 RootLayout
   Providers (theme from the system or saved preference)
+    / → public product tour and contact links
     /demo → public simulation with sample records only
     other routes → AuthProvider (session and profile)
       ToastProvider (feedback)
@@ -25,7 +26,8 @@ RootLayout
 
 | Route | Main task | Implementation notes |
 | --- | --- | --- |
-| `/`, `/login`, `/auth/login` | Start a session | The root sends authenticated users to Agents. The other paths share [sign-in, enrollment and recovery](account-access.md) |
+| [Homepage](../frontend/app/page.tsx) | Explore Workbench | [Public product tour](landing-page.md) rendered independently of the API and session. |
+| `/start`, `/login`, `/auth/login` | Start a session | The `/start` gateway sends authenticated users to Agents. The other paths share [sign-in, enrollment and recovery](account-access.md) |
 | [Demo](../frontend/app/demo/page.tsx) | Explore a sample agent | [Interactive demo](demo-workspace.md) with fixed citations, outage simulation and draft decisions. A full document navigation applies the demo network policy. |
 | [Workspaces](../frontend/app/workspaces/page.tsx) | Switch to a team or personal agents | [Team console](../frontend/app/workspaces/team-console.tsx) uses the team ID in the route, refreshes on tab return and keeps local prompts and replies out of browser storage. See [roles and permissions](team-workspaces.md). |
 | [Welcome](../frontend/app/welcome/page.tsx) | Start using Workbench | Shows first steps by role and is available from My account |

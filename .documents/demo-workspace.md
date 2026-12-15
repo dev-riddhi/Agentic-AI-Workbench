@@ -2,7 +2,7 @@
 
 [Account setup](account-access.md) · [Console architecture](frontend.md) · [Reviewed automation](reviewed-automation.md)
 
-Select **Try the demo** on the sign-in page or the welcome guide. You can also open [the local demo](http://127.0.0.1:3000/demo) directly. It works with the console alone. You need no account, model, provider registration or FastAPI process for the demo itself.
+Select **Try the demo** on the [homepage](landing-page.md), the sign-in page or the welcome guide. You can also open [the local demo](http://127.0.0.1:3000/demo) directly. It works with the console alone. You need no account, model, provider registration or FastAPI process for the demo itself.
 
 ![Morning briefing with three sample sources](output/playwright/demo.png)
 
@@ -11,7 +11,7 @@ Select **Try the demo** on the sign-in page or the welcome guide. You can also o
 1. Choose which records a sample agent can read for Project Orbit. The preview changes immediately. Deselect Local notes and the release announcement instructions disappear.
 2. Choose **Run demo agent**. Expand a citation under each finding to compare it with the original record. Use **Change sources** to run again with different permissions.
 3. Choose **Review draft**. Only available records contribute text. Select **Approve draft** or **Reject draft** to finish. Both decisions stay in memory. No email is sent, no file is saved and no workflow is created.
-4. Choose **Reset demo** to return to the initial selection or **Exit demo** to return through the normal sign-in gateway. A valid existing session takes you back to Agents. Exiting the demo does not sign you out.
+4. Choose **Reset demo** to return to the initial selection or **Exit demo** to return through the `/start` sign-in gateway. A valid existing session takes you back to Agents. Exiting the demo does not sign you out.
 
 Try **Simulate a GitHub outage**. Calendar and notes still contribute to the briefing. With only GitHub selected, the demo explains the missing results and offers no draft. With all sources deselected, the run button is disabled.
 

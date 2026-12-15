@@ -40,8 +40,7 @@ export default function DemoPage() {
             <RotateCcw size={16}/><span className="hidden sm:inline">Reset demo</span>
           </a>
           {/* Leave the demo policy behind before the console starts its session checks. */}
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/" className="wb-button">Exit demo</a>
+          <a href="/start" className="wb-button">Exit demo</a>
         </nav>
       </div>
     </header>

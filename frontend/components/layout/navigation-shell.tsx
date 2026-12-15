@@ -53,7 +53,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isAuthPage =
-    pathname === "/" ||
+    pathname === "/start" ||
     pathname === "/login" ||
     pathname.startsWith("/auth/");
 
