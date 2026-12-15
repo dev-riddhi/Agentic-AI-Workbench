@@ -10,9 +10,15 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 
 **Optional changes to live data** require a separate Calendar editor registration and the owner’s approval for each event title. Local email drafts can be downloaded after review. DeskLoom has no email send action.
 
-See the [interactive workspace tour](.documents/product-tour.md) for a walkthrough with sample data. Explore the [public homepage](http://127.0.0.1:3000) for the interactive product tour, integrations and contact options. See the [landing page guide](.documents/landing-page.md) for screenshots and routing.
+See the [interactive workspace tour](.documents/product-tour.md) for a walkthrough with sample data. Explore the [local homepage](http://127.0.0.1:3000) for the interactive product tour, integrations and contact options. See the [landing page guide](.documents/landing-page.md) for screenshots and routing.
 
 **Try it without an account.** Start [the console](#start-the-console) and open [the demo](http://127.0.0.1:3000/demo). Choose fictional sources, check citations and review a sample draft. The [demo guide](.documents/demo-workspace.md) includes screenshots and an outage exercise. The demo runs without an API or model.
+
+## Public project website
+
+The [static site](.documents/public-site.md) shares the tour, fictional demo, setup instructions and contact links. Visitors install DeskLoom from this repository and sign in on their own workstation. The API, database, model runtime and account pages stay local.
+
+From `frontend`, run `npm ci`, `npm run build:site` and `npm run test:site`. Only `frontend/site/out` goes to GitHub Pages. See the [publishing checklist](.documents/public-site.md#publish-from-main).
 
 ## Project guides
 

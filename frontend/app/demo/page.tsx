@@ -2,7 +2,11 @@ import { RotateCcw } from "lucide-react";
 import { Brand } from "@/components/layout/brand";
 import { Demo } from "./demo";
 
+const site = process.env.DESKLOOM_STATIC_SITE;
+const home = site ? new URL(site).pathname : "/";
+
 export const metadata = {
+  ...(site ? { alternates: { canonical: site + "demo/" } } : {}),
   title: "Demo workspace · DeskLoom",
   description: "Try a sample agent with fictional project data and review its draft.",
 };
@@ -36,11 +40,11 @@ export default function DemoPage() {
         </div>
         <nav className="flex items-center gap-3 sm:gap-5" aria-label="Demo controls">
           {/* Reload to discard the entire simulation, including open citations. */}
-          <a className="wb-link inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10" aria-label="Reset demo" title="Reset demo" href="/demo">
+          <a className="wb-link inline-flex items-center justify-center gap-1.5 min-h-10 min-w-10" aria-label="Reset demo" title="Reset demo" href={site ? home + "demo/" : "/demo"}>
             <RotateCcw size={16}/><span className="hidden sm:inline">Reset demo</span>
           </a>
           {/* Leave the demo policy behind before the console starts its session checks. */}
-          <a href="/start" className="wb-button">Exit demo</a>
+          <a href={site ? home : "/start"} className="wb-button">Exit demo</a>
         </nav>
       </div>
     </header>

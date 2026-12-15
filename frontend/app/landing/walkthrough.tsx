@@ -16,7 +16,7 @@ const steps = [
   ["team", "Teams", "Share the instructions", "Create a team agent and choose who can run or edit it. Personal documents and connected accounts stay in your own workspace.", 67, 41],
 ] as const;
 
-export function Walkthrough() {
+export function Walkthrough({ root }: { root: string }) {
   const [index, setIndex] = useState(0);
   const [zoom, setZoom] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -40,7 +40,7 @@ export function Walkthrough() {
       if (Math.abs(dx) > 56 && Math.abs(dx) > 2 * Math.abs(point.clientY - start.current.y)) go(index + (dx < 0 ? 1 : -1));
       start.current = null;
     }}>
-    <Image key={file} src={`/tour/${file}.webp`} alt={`DeskLoom ${label} screen with fictional workspace data`}
+    <Image key={file} src={`${root}tour/${file}.webp`} alt={`DeskLoom ${label} screen with fictional workspace data`}
       unoptimized width={1366} height={900} style={{ transformOrigin: `${x}% ${y}%` }}
       className={zoom ? s.zoom : ""}/>
     <button className={s.spot} aria-label={zoom ? "Zoom out" : "Zoom in on " + label}

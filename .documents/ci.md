@@ -12,6 +12,8 @@
 
 The workflow requests read-only repository contents, disables retained checkout credentials and uses hosted runners. It has no deployment step, provider credentials, live model requirement or access to a workstation database. Dependency installation and the Next.js font build require network access. Making these checks mandatory for merging is a separate repository setting.
 
+The separate [DeskLoom public site workflow](../.github/workflows/site.yml) builds and tests the independent homepage and demo on pull requests. Its deployment job runs only for eligible builds on `main` with Pages enabled. See [publishing and verification](public-site.md).
+
 ## Reproduce a failure
 
 Start with the [commands in the README](../README.md#focused-verification). Use uv 0.12.10, the Python version in [backend/.python-version](../backend/.python-version), Node 24 and Chrome. Run the frontend commands with `npm` on Linux. Use a clean checkout without private configuration.
