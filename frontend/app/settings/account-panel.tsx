@@ -136,7 +136,7 @@ export function Invitations() {
 
   return <section className="wb-panel p-5 sm:p-6 text-sm space-y-4 wrap-anywhere">
     <h2 className="font-semibold text-base flex gap-2 items-center"><UserPlus size={18}/>Invite a member</h2>
-    <p className="wb-muted">Members create their own passwords. A new invitation replaces any previous code for the same email.</p>
+    <p className="wb-muted">This code lets someone create an account and choose their own password. It replaces any earlier code for that email. To share agents, invite their account separately under Workspaces → People.</p>
     <form onSubmit={invite} className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto]">
       <label className="block font-medium min-w-0">Member email
         <input type="email" name="email" autoComplete="off" required maxLength={254} className="wb-input h-12 mt-2 font-normal"/>

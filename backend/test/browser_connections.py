@@ -214,16 +214,18 @@ class BrowserConnections(WorkspaceFixture):
         script = Path(__file__).with_name("connections.js").read_text(encoding="utf-8")
         run("open", "about:blank", "--browser=chrome")
         self.addCleanup(run, "close")
-        for phase in ("permissions", "retry", "reauthorize", "unshared", "automation", "local", "demo", "teams", "onboarding", "reset", "security"):
+        capture = os.getenv("DESKLOOM_CAPTURE_GUIDE") == "1"
+        for phase in ("permissions", "retry", "reauthorize", "unshared", "automation", "local", "demo", "teams", "personal", "onboarding", "reset", "security"):
             source = script
             if phase in ("demo", "teams"):
                 source = Path(__file__).with_name(f"{phase}.js").read_text(encoding="utf-8")
             code = source.replace("__PORT__", str(port)).replace("__PHASE__", phase).replace("__RUN__", self.run_path)
             code = code.replace("__SEARCH_RUN__", self.search_path).replace("__EXECUTION__", self.search_execution)
             code = code.replace("__API__", str(api.getsockname()[1])).replace("__PASSWORD__", self.password)
-            if phase == "onboarding":
+            code = code.replace("__GUIDE__", "yes" if capture else "no")
+            if phase in ("personal", "onboarding"):
                 # Fresh disposable installation. Leave the seeded fixture and its assertions intact.
-                fresh = create_engine(f"sqlite:///{self.root / 'onboarding.db'}")
+                fresh = create_engine(f"sqlite:///{self.root / (phase + '.db')}")
                 self.addCleanup(fresh.dispose)
                 self.enterContext(patch.object(database, "engine", fresh))
                 self.enterContext(patch.object(database, "SessionLocal", sessionmaker(fresh, autoflush=False)))
@@ -234,9 +236,9 @@ class BrowserConnections(WorkspaceFixture):
                 self.enterContext(patch("app.features.user.security.pyotp.random_base32", return_value=secret))
                 self.enterContext(patch("app.features.user.security.time", return_value=1800000000))
                 code = code.replace("__OTP__", pyotp.TOTP(secret).at(1800000000))
-            if phase in ("onboarding", "reset"):
+            if phase in ("personal", "onboarding", "reset"):
                 with database.SessionLocal.begin() as db:
-                    _, secret = codes.issue(db, "setup") if phase == "onboarding" else codes.issue(
+                    _, secret = codes.issue(db, "setup") if phase != "reset" else codes.issue(
                         db, "reset", "member@example.org")
                 code = code.replace("__CODE__", secret)
             (self.root / "check.js").write_text(code, encoding="utf-8")
@@ -262,6 +264,11 @@ class BrowserConnections(WorkspaceFixture):
             else:
                 output = run("run-code", "--filename=check.js")
             self.assertIn("passed " + phase, output)
+        if capture:
+            destination = frontend.parent / ".documents" / "output" / "playwright"
+            destination.mkdir(parents=True, exist_ok=True)
+            for screenshot in self.root.glob("access-*.png"):
+                shutil.copyfile(screenshot, destination / screenshot.name)
         with self.sessions() as db:
             self.assertEqual(len(self.editor.writes), 1)
             self.assertEqual(db.query(AgentGrant).count(), 0)

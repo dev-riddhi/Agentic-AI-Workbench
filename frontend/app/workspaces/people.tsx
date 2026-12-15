@@ -67,7 +67,7 @@ export function People({ team, refresh }: { team: Team; refresh: () => void }) {
       });
     }}>
       <h2 className="text-lg font-semibold">Invite a member</h2>
-      <p className="wb-muted">Use an existing account on this installation. Invitations appear in Workspaces. Grant access to each agent after the person joins.</p>
+      <p className="wb-muted">Invitations appear in Workspaces for existing accounts. New here? Ask the installation administrator to invite them in Settings → Members first. Grant access to each agent after they join.</p>
       <div className="flex gap-3 flex-wrap items-end">
         <label className="flex-1 min-w-40 font-medium">Account email
           <input className="wb-input mt-2" autoComplete="off" type="email" name="email" required maxLength={254}/>

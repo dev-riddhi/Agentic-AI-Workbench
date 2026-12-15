@@ -1,4 +1,4 @@
-# Frontend Pages Specification — Sovereign Agentic AI Workbench
+# DeskLoom console pages
 
 This document provides a comprehensive specification of every page, route, view state, interactive component, and data contract across the frontend application.
 
@@ -8,9 +8,11 @@ This document provides a comprehensive specification of every page, route, view 
 
 | Route | Page File | Access Level | Description |
 |---|---|---|---|
-| `/` | `app/page.tsx` | Public / Gateway | Auth gateway: redirects authenticated operators to `/agents`, else renders `/auth/login`. |
-| `/auth/login` | `app/auth/login/page.tsx` | Public | Operator sign-in with air-gapped credentials, remember session, and error handling. |
-| `/login` | `app/login/page.tsx` | Public | Alias / redirect to `/auth/login` for backward compatibility. |
+| `/` | `app/page.tsx` | Public | Product tour with links to the demo and sign-in. |
+| `/start` | `app/start/page.tsx` | Gateway | Sends restored sessions to `/agents` and signed-out visitors to `/login`. |
+| `/auth/login` | `app/auth/login/page.tsx` | Public | First account setup, invited signup, shared sign-in and password recovery. |
+| `/login` | `app/login/page.tsx` | Public | Renders the shared account form. |
+| `/welcome` | `app/welcome/page.tsx` | Protected | Getting started guides for administrators and members. |
 | `/agents` | `app/agents/page.tsx` | Protected | Fleet overview: searchable agent cards, real-time worker pulse, trigger chips, and quick actions. |
 | `/agents/new` | `app/agents/new/page.tsx` | Protected | Multi-step Agent Builder & Scheduler wizard (General, Model, Triggers, Tools, RAG, Limits). |
 | `/agents/[id]` | `app/agents/[id]/page.tsx` | Protected | Mission Execution Console: interactive run/stop, tool call timeline, reasoning tree, inline config. |
@@ -27,7 +29,7 @@ This document provides a comprehensive specification of every page, route, view 
 
 ### 2.1 Sign-in and onboarding (`/auth/login`)
 
-See the [current account guide](../../.documents/account-access.md) for first installation, invitations and recovery. All roles share a sign-in page. The console keeps the access token in tab memory and resumes a session using the HttpOnly refresh cookie and matching marker. New accounts open `/welcome` on first sign-in after registration.
+See the [current account guide](../../.documents/account-access.md) for first installation, invitations and recovery. All roles share a sign-in page. The console keeps the access token in tab memory and resumes a session using the HttpOnly refresh cookie and matching marker. Signing in immediately after registration opens `/welcome`. Administrators can switch between personal and team guides. Members see how to check team invitations. See the [illustrated walkthrough](../../.documents/login-signup.md).
 
 ---
 

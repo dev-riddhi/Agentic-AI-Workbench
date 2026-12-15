@@ -18,6 +18,7 @@ See the [interactive workspace tour](.documents/product-tour.md) for a walkthrou
 
 - [Personal and team workspaces](.documents/team-workspaces.md) explains joining a team, sharing agent instructions, granting access, transferring ownership and checking activity.
 - [Two-step verification](.documents/account-security.md) covers authenticator setup, backup codes and session management.
+- [Login and signup with screenshots](.documents/login-signup.md) covers personal setup, team invitations and account recovery. [Download the PDF](.documents/DeskLoom-Login-and-Signup.pdf).
 - [Account setup and security](.documents/account-access.md) explains the first administrator, member invitations, recovery and sign-out on all devices.
 - [Phase 1 · Core reliability](.documents/core-reliability.md) explains GGUF validation, browser sessions, cancellation and network modes. Set `WORKBENCH_NETWORK_MODE=local-only` before API startup to disable hosted requests. The default is `connected`.
 - [Phase 2 · Scalability and console design](.documents/scalability-redesign.md) covers Runs, source links, paginated searches, schedule previews and the 12,000-run benchmark.
@@ -79,7 +80,7 @@ npm.cmd run dev -- -H 127.0.0.1 -p 3000
 
 Open [the console](http://127.0.0.1:3000/start) or [the API reference](http://127.0.0.1:8000/docs). Administrators and members use the same sign-in page. Existing users can sign in with their current credentials. Invited members choose **Create account** and enter the private code from their administrator.
 
-On an **empty installation**, run `uv run python -m database.accounts setup` from `backend` in a separate private terminal. Enter the one-time code within 15 minutes and create your administrator account with your own email and a passphrase of at least 15 characters. You can use DeskLoom on your own or invite members later. See [account setup and recovery](.documents/account-access.md).
+On an **empty installation**, choose **For myself** or **For my team**. Both create the first administrator and select a getting started guide. Run `uv run python -m database.accounts setup` from `backend` in a separate private terminal. Enter the one-time code within 15 minutes and create your administrator account with your own email and a passphrase of at least 15 characters. You can use DeskLoom on your own or invite members later. See [account setup and recovery](.documents/account-access.md).
 
 As administrator, upload a complete, single-file GGUF in Model Hub. Start it under Runtime, check readiness and try Model Chat. For a first agent, choose a manual trigger and minimal tools. Review Runs and Outputs after it runs.
 
