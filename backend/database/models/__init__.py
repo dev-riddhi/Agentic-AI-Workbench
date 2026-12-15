@@ -4,6 +4,7 @@ from database.models.automation import Workflow, Request as ActionRequest
 from database.models.connection import AgentGrant, Connection
 from database.models.agent import Agent, AgentTrigger
 from database.models.user import User
+from database.models.security import Authenticator, SecurityEvent
 from database.models.team import Team, Membership, SharedAgent, Permission, TeamEvent
 from database.models.document import Document
 from database.models.conversation import Conversation
@@ -19,7 +20,7 @@ from database.models.agent_output import AgentOutput
 
 __all__ = [
     "Team", "Membership", "SharedAgent", "Permission", "TeamEvent",
-    "Base", "AccountCode", "Workflow", "ActionRequest", "Connection", "AgentGrant",
+    "Authenticator", "SecurityEvent", "Base", "AccountCode", "Workflow", "ActionRequest", "Connection", "AgentGrant",
     "Agent",
     "AgentTrigger",
     "User",

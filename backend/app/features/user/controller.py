@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import os
 import secrets
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -69,10 +69,11 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _issue_session(db: Session, user_id: UUID, expires_at: datetime | None = None) -> TokenResponse:
+def _issue_session(db: Session, user_id: UUID, expires_at: datetime | None = None,
+                   *, family_id=None, client=None) -> TokenResponse:
     raw = secrets.token_urlsafe(64)
     session = RefreshToken(
-        user_id=user_id, token=_digest(raw),
+        user_id=user_id, token=_digest(raw), family_id=family_id or uuid4(), client=client,
         expires_at=expires_at or datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
     )
     db.add(session)
@@ -88,17 +89,22 @@ def _unauthorized() -> HTTPException:
     )
 
 
-def login_controller(db: Session, login_data: LoginRequest) -> TokenResponse:
+def login_controller(db: Session, login_data: LoginRequest, client: str) -> TokenResponse:
+    from app.features.user import security
     user = model.get_user_by_email(db, login_data.email)
     # Run the same password derivation when there is no matching account.
     encoded = user.password_hash if user else "pbkdf2_sha256$600000$" + "00" * 16 + "$" + "00" * 32
     if not verify_password(login_data.password, encoded) or not user:
+        if user:
+            security.event(db, user.id, "Password failed", client)
+            db.commit()
         raise HTTPException(status_code=401, detail="Invalid email or password")
     # A password change racing the derivation must win or revoke the new session.
     if not db.scalar(update(User).where(User.id == user.id, User.password_hash == encoded, User.email == user.email)
                      .values(password_hash=encoded).returning(User.id)):
         raise _unauthorized()
-    return _issue_session(db, user.id)
+    security.verify_login(db, user.id, login_data.verification_code, client)
+    return _issue_session(db, user.id, client=client)
 
 
 def resume_browser(db: Session, raw: str) -> TokenResponse:
@@ -140,13 +146,13 @@ def refresh_token_controller(db: Session, refresh_token_str: str) -> TokenRespon
             RefreshToken.expires_at > datetime.now(timezone.utc),
         )
         .values(revoked=True)
-        .returning(RefreshToken.user_id, RefreshToken.expires_at)
+        .returning(RefreshToken.user_id, RefreshToken.expires_at, RefreshToken.family_id, RefreshToken.client)
         .execution_options(synchronize_session=False)
     ).first()
     if not claimed or not db.get(User, claimed.user_id):
         db.rollback()
         raise _unauthorized()
-    return _issue_session(db, claimed.user_id, claimed.expires_at)
+    return _issue_session(db, claimed.user_id, claimed.expires_at, family_id=claimed.family_id, client=claimed.client)
 
 
 def logout_controller(db: Session, refresh_token_str: str) -> None:
@@ -260,7 +266,7 @@ def delete_user_controller(db: Session, user_id: UUID, actor: User) -> None:
     if user.is_admin:
         raise HTTPException(status_code=409, detail="Cannot remove an administrator here")
     from app.connectors import consent, google_oauth
-    from database.models import ActionRequest, Workflow
+    from database.models import ActionRequest, Workflow, Authenticator, SecurityEvent
     from app.connectors.accounts import ACCOUNTS
 
     from app.features.teams.policy import directory_change
@@ -276,6 +282,8 @@ def delete_user_controller(db: Session, user_id: UUID, actor: User) -> None:
         if account and (token := account.revocation(item)):
             tokens.append((account.oauth, token))
     codes.invalidate(db, user.id)
+    for table in (Authenticator, SecurityEvent):
+        db.execute(delete(table).filter_by(user_id=user.id))
     for table in (ActionRequest, Workflow):
         db.execute(delete(table).where(table.owner_id == user.id))
     model.delete_user(db=db, user=user)

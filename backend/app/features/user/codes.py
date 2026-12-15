@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
-from database.models import AccountCode, RefreshToken, User
+from database.models import Authenticator, AccountCode, RefreshToken, User
 from app.features.user import model
 
 
@@ -84,6 +84,7 @@ def enroll(db, purpose, data):
 
 
 def invalidate(db, user_id):
+    db.execute(delete(Authenticator).where(Authenticator.user_id == user_id, Authenticator.pending_family.is_not(None)))
     db.execute(update(RefreshToken).where(RefreshToken.user_id == user_id).values(revoked=True))
     db.execute(delete(AccountCode).where(AccountCode.principal == user_id))
 

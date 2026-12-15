@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Copy, KeyRound, LogOut, UserPlus } from "lucide-react";
+import { SecurityPanel } from "./security-panel";
 import { PasswordField } from "@/components/password-field";
 import { useAuth } from "@/context/auth-context";
 import { useToast } from "@/context/toast-context";
@@ -78,10 +79,11 @@ export function AccountPanel() {
       <label className="block font-medium">Confirm password
         <input type="password" name="confirm" required autoComplete="new-password" maxLength={1024} className="wb-input mt-2 h-12 font-normal"/>
       </label>
-      <p className="wb-muted">This signs you out everywhere and cancels your outstanding invitations and recovery codes.</p>
+      <p className="wb-muted">Changing your password signs you out everywhere and cancels outstanding invitations and password resets. Two-step verification stays enabled.</p>
       {problem && <p role="alert" className="text-rose-600 dark:text-rose-300">{problem}</p>}
       <button className="wb-button wb-primary" disabled={busy}>Change password</button>
     </form>
+    <SecurityPanel/>
   </section>;
 }
 

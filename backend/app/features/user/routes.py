@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from app.features.user import codes, controller, session
+from app.features.user import codes, controller, session, security
 from app.features.user.schemas import (
     Confirmation, Enrollment, Invitation, PasswordChange, Profile, Recovery,
     LoginRequest,
@@ -33,7 +33,7 @@ def login(
     db: Session = Depends(get_db),
 ):
     with session.attempts.check(request, login_data.email):
-        return controller.login_controller(db=db, login_data=login_data)
+        return controller.login_controller(db=db, login_data=login_data, client=security.label(request))
 
 
 @router.post("/refresh", response_model=TokenResponse, status_code=status.HTTP_200_OK)
@@ -107,6 +107,7 @@ def browser_logout(request: Request, response: Response, db: Session = Depends(g
 
 
 router.include_router(browser)
+router.include_router(security.router)
 
 
 @router.get("/me", response_model=UserResponse, status_code=status.HTTP_200_OK)

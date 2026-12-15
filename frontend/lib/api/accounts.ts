@@ -9,8 +9,9 @@ export function accountMessage(error: unknown) {
   const status = isAxiosError(error) && error.response?.status;
   if (status === 429) return "Too many attempts. Wait a minute and try again.";
   if (status === 401) return "The email or password is incorrect.";
-  if (status === 422) return "Check your email, name, password length and code format.";
   const detail = isAxiosError(error) && error.response?.data?.detail;
+  if (status === 422) return detail === "Choose a less predictable passphrase." ? detail : "Check your email, name, password length and code format.";
+  if (status === 503 && typeof detail === "string" && detail.startsWith("Authenticator key unavailable")) return detail;
   if (typeof detail === "string" && [400, 403, 409].includes(status || 0)) return detail;
   return "Workbench could not complete the request. Check the API connection and try again.";
 }
