@@ -28,8 +28,9 @@ async page => {
     if (page.url() === origin + "/welcome" && !route.request().isNavigationRequest()) {
       return route.fallback();
     }
-    if (url.origin === origin && (url.pathname === "/" || url.pathname === "/demo" || url.pathname === "/favicon.ico" ||
-        url.pathname.startsWith("/_next/static/")) && route.request().method() === "GET") {
+    if (url.origin === origin && (url.pathname === "/" || url.pathname === "/demo" || ["/favicon.ico", "/icon.svg", "/apple-icon.png"].includes(url.pathname) ||
+        ["/tour/deskloom.mp4", "/tour/deskloom.vtt"].includes(url.pathname) ||
+        /^\/tour\/[a-z]+\.webp$/.test(url.pathname) || url.pathname.startsWith("/_next/static/")) && route.request().method() === "GET") {
       return route.continue();
     }
     unexpected.push(route.request().resourceType() + " " + url.pathname);
@@ -72,10 +73,33 @@ async page => {
   for (const type of ["Individual", "Team"]) {
     await button(type).click();
     const contacts = await page.locator("a[href^='mailto:']").evaluateAll(links => links.map(a => a.href));
-    if (new Set(contacts).size !== 2 || contacts.some(href => !href.endsWith("Workbench%20" + type + "%20inquiry"))) {
+    if (new Set(contacts).size !== 2 || contacts.some(href => !href.endsWith("DeskLoom%20" + type + "%20inquiry"))) {
       throw Error("Missing contacts for " + type);
     }
   }
+  const workflow = page.getByRole("group", { name: "Illustrated workflow" });
+  await workflow.getByRole("button", { name: "Research" }).click();
+  await see(/original page/);
+  await button("Inbox").click();
+  await see(/Review a local draft/);
+  await workflow.getByRole("button", { name: "Briefing" }).click();
+  if (await page.locator("video").count()) throw Error("Unrequested video");
+  await button("Watch walkthrough").click();
+  await page.waitForFunction(() => document.querySelector("video")?.readyState >= 2, null, { timeout: 12000 });
+  await button("Close video").click();
+  await page.locator("video").waitFor({ state: "detached" });
+  await button("Zoom in on Agents").click();
+  await button("Zoom out").click();
+  await button("Next screen").click();
+  await see("Give it a specific job");
+  await button("Full screen").click();
+  await page.keyboard.press("ArrowRight");
+  await page.getByRole("dialog").getByText("Make it a routine").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("group", { name: "Workspace screens" }).getByRole("button", { name: "Teams" }).click();
+  await button("Replay tour").click();
+  await page.getByRole("group", { name: "Explore architecture" }).getByRole("button", { name: /API/ }).click();
+  await see(/FastAPI validates/);
   await button("Stack layers").click();
   await button("Expand layers").click();
   await button("Play motion").click();
@@ -127,6 +151,23 @@ async page => {
   await button("Change sources").click();
   await box("GitHub").uncheck();
   if (await button("Run demo agent").isEnabled()) throw Error("Empty run allowed");
+  await verify();
+  await button("New sample agent").click();
+  const editor = page.getByRole("group", { name: "New sample agent" });
+  await editor.getByLabel("Sample agent name").fill("Launch coordinator");
+  await editor.getByLabel("Report format").selectOption("checklist");
+  if (await button("Create sample agent").isEnabled()) throw Error("Missing permission allowed");
+  await editor.getByLabel("Calendar").check();
+  await button("Create sample agent").click();
+  await button("Run demo agent").click();
+  await box("Complete Calendar task").check();
+  await button("Review draft").click();
+  await button("Approve draft").click();
+  await see("Run 3 · Launch coordinator · Approved");
+  await verify();
+  await link("Reset demo").click();
+  await see("Source preview");
+  await absent(/Launch coordinator/);
   await verify();
   await page.unroute("**/*", guard);
   await page.setViewportSize({ width: 1366, height: 945 });

@@ -20,7 +20,7 @@ export function Navigation() {
       {open ? <X/> : <Menu/>}
     </button>
     <div id="sections" data-open={open}>
-      {["Demo", "Features", "Integrations", "FAQ", "Contact"].map(name =>
+      {["Tour", "Demo", "Features", "Integrations", "FAQ", "Contact"].map(name =>
         <a key={name} href={"#" + name.toLowerCase()} onClick={() => setOpen(false)}>{name}</a>)}
     </div>
   </nav>;
@@ -88,10 +88,29 @@ export function Contact() {
           </button>)}
         </div>
         <p>{audience === "Team" ? "Tell us about your team and the work you want to share." : "Tell us about your setup or an idea you want to try."}</p>
-        {addresses.map(address => <a key={address} href={`mailto:${address}?subject=Workbench%20${audience}%20inquiry`}>
+        {addresses.map(address => <a key={address} href={`mailto:${address}?subject=DeskLoom%20${audience}%20inquiry`}>
           {address}<ArrowUpRight size={19}/>
         </a>)}
       </div>
     </div>
   </section>;
+}
+
+const system = [
+  ["Console", "Next.js and TypeScript render the agent editor, source permissions and run history. The public demo runs entirely in your browser."],
+  ["API", "FastAPI validates each request and checks your access. The scheduler starts recurring jobs. OAuth connects individual provider accounts."],
+  ["Agent", "The runtime passes instructions to a local llama.cpp model. Tool calls can search selected documents or read from permitted online sources."],
+  ["Review", "SQLite stores run history and approval decisions. Files stay on the workstation. You can inspect the evidence and review a draft before downloading it."],
+];
+
+export function Architecture() {
+  const [index, setIndex] = useState(0);
+  return <div className={s.system}>
+    <div role="group" aria-label="Explore architecture">
+      {system.map(([name], i) => <button key={name} aria-label={name} aria-pressed={index === i} onClick={() => setIndex(i)}>
+        <span aria-hidden="true">0{i + 1}</span> {name}
+      </button>)}
+    </div>
+    <p aria-live="polite">{system[index][1]}</p>
+  </div>;
 }

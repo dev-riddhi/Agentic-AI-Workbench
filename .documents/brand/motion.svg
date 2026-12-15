@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <style>@media(prefers-reduced-motion:no-preference){path:nth-child(2){animation:stitch .6s ease-out}@keyframes stitch{from{stroke-dasharray:56;stroke-dashoffset:56}to{stroke-dasharray:56;stroke-dashoffset:0}}}</style><rect width="64" height="64" rx="16" fill="#07383b"/>
+  <g fill="none" stroke-width="8" stroke-linejoin="round">
+    <path stroke="#eafff9" d="M13 31V12h17a20 20 0 0 1 0 40H13V41"/>
+    <path stroke="#54efc5" d="M9 41h8q5 0 8-5l5-8q3-5 8-5h13"/>
+    <path stroke="#eafff9" d="M33 12a20 20 0 0 1 15 11"/>
+  </g>
+</svg>

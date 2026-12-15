@@ -146,7 +146,7 @@ export function Invitations() {
     </form>
     {error && <p role="alert" className="text-rose-600 dark:text-rose-300">{error}</p>}
     {issued && <div role="status" className="p-4 rounded-xl bg-[var(--tint)] space-y-3">
-      <p>Share this one-time code privately with <strong>{issued.email}</strong>. It expires in 24 hours. Workbench does not send an email.</p>
+      <p>Share this one-time code privately with <strong>{issued.email}</strong>. It expires in 24 hours. DeskLoom does not send an email.</p>
       <code className="select-all block" aria-label="Invitation code">{issued.code}</code>
       <div className="flex flex-wrap gap-2">
         <button className="wb-button" onClick={async () => {

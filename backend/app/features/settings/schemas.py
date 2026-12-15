@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 
 class SettingsData(BaseModel):
-    company_name: str = "Agentic AI Workbench"
+    company_name: str = "DeskLoom"
     max_concurrent_agent_limit: int = Field(default=10, ge=1)
     api_url: str = "http://localhost:8000/api/v1"
     environment: str = "development"

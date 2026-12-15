@@ -3,7 +3,7 @@ import { Brand } from "@/components/layout/brand";
 import { Demo } from "./demo";
 
 export const metadata = {
-  title: "Demo workspace · Workbench",
+  title: "Demo workspace · DeskLoom",
   description: "Try a sample agent with fictional project data and review its draft.",
 };
 
@@ -49,7 +49,7 @@ export default function DemoPage() {
         <Sunrise/>
         <div className="relative md:max-w-[54%]">
           <p className="text-xs text-teal-200 uppercase tracking-widest font-medium">Sample agent · Project Orbit</p>
-          <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight mt-2">Morning briefing</h1>
+          <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight mt-2">Try a sample agent</h1>
           <p className="text-teal-50 mt-2 leading-relaxed">Choose what the agent can read, check its sources and review a draft.</p>
         </div>
       </div>

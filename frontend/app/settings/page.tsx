@@ -39,7 +39,7 @@ export default function SettingsPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   // Settings Table State (BSON/JSON structure)
-  const [companyName, setCompanyName] = useState('Agentic AI Workbench');
+  const [companyName, setCompanyName] = useState('DeskLoom');
   const [maxConcurrentAgents, setMaxConcurrentAgents] = useState<number>(10);
   const [apiUrl, setApiUrl] = useState('http://localhost:8000/api/v1');
   const [environment, setEnvironment] = useState('development');
@@ -295,7 +295,7 @@ export default function SettingsPage() {
               required
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="e.g. Acme Corp / Agentic AI Workbench"
+              placeholder="e.g. Acme Corp / DeskLoom"
               className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-cyan-500 font-mono"
             />
           </div>

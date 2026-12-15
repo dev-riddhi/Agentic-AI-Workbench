@@ -65,7 +65,7 @@ class NumberedCanvas(canvas.Canvas):
         footer_y = 36
         page_text = f"Page {self._pageNumber} of {page_count}"
         self.drawRightString(self._pagesize[0] - 54, footer_y, page_text)
-        self.drawString(54, footer_y, "Agentic AI Workbench • Generated Deliverable")
+        self.drawString(54, footer_y, "DeskLoom • Generated Deliverable")
 
         # Subtle footer divider
         self.setStrokeColor(colors.HexColor("#e2e8f0"))

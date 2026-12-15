@@ -73,7 +73,7 @@ export default function Workspaces() {
       if (name) perform(async () => router.push(`/workspaces/${(await teams.create(name)).id}`));
     }}>
       <h2 className="font-semibold text-lg">Create a team</h2>
-      <p className="wb-muted">You’ll be the owner. Invite existing Workbench accounts and choose what each person can do.</p>
+      <p className="wb-muted">You’ll be the owner. Invite existing DeskLoom accounts and choose what each person can do.</p>
       <div className="flex flex-wrap gap-3 items-end">
         <label className="flex-1 min-w-44 font-medium">Team name
           <input name="name" required pattern=".*\S.*" maxLength={100} className="wb-input mt-2" placeholder="Design studio"/>

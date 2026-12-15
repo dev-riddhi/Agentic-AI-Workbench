@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Layers, Pause, Play } from "lucide-react";
+import { CalendarDays, FileSearch, GitPullRequest, Layers, Mail, Pause, Play } from "lucide-react";
+import { Weave } from "@/components/layout/brand";
 import styles from "./site.module.css";
 
 // Orthographic projection of a rounded square plate rotated about its vertical axis.
@@ -84,12 +85,9 @@ function Surface({ index }: { index: number }) {
     <rect x="-164" y="-164" width="328" height="328" rx="29"
       fill={index === 2 ? "none" : "url(#PCB)"} stroke={index === 2 ? "#c6d5d4" : "#79fff3"}/>
     {index === 2 ? <>
-      <g fill="url(#ink)" transform="rotate(-90)">
-        <rect x="-54" y="-54" width="108" height="108" rx="12"/>
-        <path d="M-77 -40v100q0 17 17 17H40M-99 -15v94q0 20 20 20H15"
-          fill="none" stroke="#00625e" strokeWidth="10" strokeLinecap="round"/>
+      <g transform="translate(-102 -102) scale(3.2)">
+        <Weave ink="url(#ink)" thread="#08b6a2"/>
       </g>
-      <path d="M-42 -40H40V42" stroke="#5edccc" strokeWidth="2" opacity=".65" fill="none"/>
       <path d="M-142 -92v-47h47M142 92v47H95" fill="none" stroke="#abbab9" strokeWidth="2"/>
     </> : <rect x="-153" y="-153" width="306" height="306" rx="24" fill="url(#shade)"/>}
     {[0,90,180,270].map(deg => <g key={deg} transform={`rotate(${deg}) translate(130 130)`}>
@@ -106,7 +104,7 @@ function Ports({ index }: { index: number }) {
     <path d="M-135 6H135" stroke="#bffff7" strokeWidth="2"/>
   </>;
   if (index === 2) return <>
-    <text x="-128" y="21" fontSize="15" fontWeight="650" letterSpacing=".4" fill="#20393a">Workbench</text>
+    <text x="-128" y="21" fontSize="15" fontWeight="650" letterSpacing=".4" fill="#20393a">DeskLoom</text>
     <rect x="78" y="12" width="54" height="9" rx="4" fill="#1b3135"/>
     <rect x="81" y="14" width="31" height="5" rx="2" fill="#68ffe6"/>
   </>;
@@ -118,7 +116,46 @@ function Ports({ index }: { index: number }) {
 
 const surfaces = materials.map(([id], index) => <Surface key={id} index={index}/>);
 const ports = materials.map(([id], index) => <Ports key={id} index={index}/>);
-const initial = { yaw: .68, slope: .51, gap: 114, lift: 0 };
+const jobs = [
+  { title: "Briefing", inputs: [[CalendarDays, "Calendar"], [GitPullRequest, "GitHub"]], result: "Daily brief", note: "Check meetings and open reviews together." },
+  { title: "Research", inputs: [[FileSearch, "PDF"]], result: "Citation", note: "Trace an answer back to the original page." },
+  { title: "Inbox", inputs: [[Mail, "Gmail"]], result: "Draft", note: "Review a local draft before downloading it." },
+] as const;
+
+function Threads({ job, phase }: { job: typeof jobs[number]; phase: number }) {
+  return <>
+    {job.inputs.map(([Icon, name], i) => {
+      const y = job.inputs.length === 1 ? 225 : 116 + i * 254;
+      const line = `M51 ${y} C 52 234 42 295 225 296`;
+      return <g key={name}>
+        <path d={line} stroke="#559e92" strokeWidth="2" fill="none"/>
+        <path d={line} pathLength="100" stroke="#007266" strokeWidth="5" strokeLinecap="round"
+          fill="none" strokeDasharray="5 95" strokeDashoffset={-100*phase}/>
+        <g transform={`translate(51 ${y+4*Math.sin(phase*Math.PI*2)})`}>
+          <rect x="-32" y="-30" width="64" height="64" rx="18" fill="#134643" opacity=".12"/>
+          <rect x="-32" y="-34" width="64" height="64" rx="18" stroke="#aaccc1" fill="white"/>
+          <Icon x="-16" y="-19" size={33} stroke="#075951" strokeWidth={1.6}/>
+          <text y="55" textAnchor="middle" fontSize="16" fontWeight="600" fill="#134643" stroke="#ebf8f2"
+            strokeWidth="5" paintOrder="stroke">{name}</text>
+        </g>
+      </g>;
+    })}
+    <path d="M440 304C626 304 608 270 608 163" fill="none" stroke="#559e92" strokeWidth="2"/>
+    <path d="M440 304C626 304 608 270 608 163" fill="none" stroke="#007266" pathLength="100"
+      strokeWidth="5" strokeDasharray="6 94" strokeLinecap="round" strokeDashoffset={-100*phase}/>
+    <g transform={`translate(604 ${123-5*Math.sin(phase*Math.PI*2)})`}>
+      <rect x="-38" y="-44" width="76" height="95" rx="12" fill="#0d393a"/>
+      <path d="M-22 -23H2" stroke="#55eec7" strokeWidth="6"/>
+      <path d="M-22 -6H22 M-22 6H16 M-22 18H22 M-22 30H3" stroke="#d7ede4" strokeWidth="4"/>
+      <circle cx="30" cy="40" r="16" fill="#8defc7"/>
+      <path d="M22 40l5 5 11-11" stroke="#124449" fill="none" strokeWidth="3"/>
+      <text y="78" textAnchor="middle" fontSize="16" fontWeight="600" fill="#134643" stroke="#ebf8f2"
+        strokeWidth="5" paintOrder="stroke">{job.result}</text>
+    </g>
+  </>;
+}
+
+const initial = { yaw: .68, slope: .51, gap: 114, lift: 0, phase: 0 };
 
 function Stack({ yaw, slope, gap, lift }: typeof initial) {
   const { face, side, edge, front, right } = project(yaw, slope);
@@ -130,7 +167,7 @@ function Stack({ yaw, slope, gap, lift }: typeof initial) {
       <g transform={front}>{ports[index]}</g>
       <g transform={right}>
         {index === 1 ? ports[index] : <rect x="-132" width={index === 2 ? 145 : 266} height="32" fill="url(#knurl)"/>}
-        {index === 2 && <text x="58" y="19" fontFamily="monospace" fontSize="11" fill="#243c40">WB / 01</text>}
+        {index === 2 && <text x="58" y="19" fontFamily="monospace" fontSize="11" fill="#243c40">DL / 01</text>}
       </g>
       <g transform={face}>{surfaces[index]}</g>
       {index < 2 && [-126,126].map(x => <g key={x} transform={face}>
@@ -143,6 +180,7 @@ function Stack({ yaw, slope, gap, lift }: typeof initial) {
 export function Engine() {
   const box = useRef<HTMLDivElement>(null);
   const aim = useRef({ x: 0, y: 0 });
+  const [job, setJob] = useState(0);
   const [pose, setPose] = useState(initial);
   const [compact, setCompact] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -169,6 +207,7 @@ export function Engine() {
           slope: p.slope + (.51 + y*.09 - p.slope)*.1,
           gap: p.gap + ((compact ? 36 : 114 + 9*Math.sin(t*1.4)) - p.gap)*.12,
           lift: 6*Math.sin(t*1.4),
+          phase: (t/3)%1,
         }));
       }
       task = requestAnimationFrame(draw);
@@ -182,7 +221,7 @@ export function Engine() {
   }, [compact, paused]);
 
   return <div className={styles.engine} ref={box}>
-    <svg viewBox="0 0 660 580" role="img" aria-label="A three-dimensional Workbench stack with a circuit board between two machined plates"
+    <svg viewBox="0 0 660 580" role="img" aria-label="A three-dimensional DeskLoom engine connects your selected sources to a result"
       onPointerMove={event => {
         const rect = event.currentTarget.getBoundingClientRect();
         aim.current = { x: (event.clientX - rect.left)/rect.width*2 - 1, y: (event.clientY - rect.top)/rect.height*2 - 1 };
@@ -190,16 +229,15 @@ export function Engine() {
       onPointerLeave={() => { aim.current = { x: 0, y: 0 }; }}>
       <Finishes/>
       <ellipse cx="330" cy={395 + pose.gap} rx="275" ry="68" fill="url(#shade)" opacity=".55"/>
-      <g fill="none" stroke="#529b94" strokeWidth="1" opacity=".55">
-        <path d="M26 315 330 145 634 315 330 485Z" strokeDasharray="3 6"/>
-        <path d="M45 225V118H160 M500 470H615V364 M16 301v28m-14-14h28 M644 301v28m-14-14h28"/>
-        <circle cx="45" cy="118" r="5" fill="#007c72"/>
-        <circle cx="615" cy="470" r="5" fill="#007c72"/>
-      </g>
+      <Threads job={jobs[job]} phase={pose.phase}/>
       <Stack {...pose}/>
     </svg>
+    <div className={styles.workflows} role="group" aria-label="Illustrated workflow">
+      {jobs.map((item, i) => <button key={item.title} aria-pressed={job === i} onClick={() => setJob(i)}>{item.title}</button>)}
+    </div>
+    <p className={styles.caption} aria-live="polite">{jobs[job].note}</p>
     <div className={styles.controls}>
-      <button onClick={() => {
+      <button title={compact ? "Expand layers" : "Stack layers"} onClick={() => {
         if (paused) setPose(p => ({ ...p, gap: compact ? 114 : 36 }));
         setCompact(!compact);
       }}><Layers size={16}/>{compact ? "Expand layers" : "Stack layers"}</button>
