@@ -1,21 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { redirect } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
-import LoginPage from "../auth/login/page";
 
 export default function StartPage() {
   const { isAuthenticated, isReady } = useAuth();
-  const router = useRouter();
+  if (!isReady) return null;
 
-  useEffect(() => {
-    if (isReady && isAuthenticated) {
-      router.replace("/agents");
-    }
-  }, [isAuthenticated, isReady, router]);
-
-  if (!isReady || isAuthenticated) return null;
-
-  return <LoginPage />;
+  // Finish gateway routing before the form takes over post-login navigation.
+  redirect(isAuthenticated ? "/agents" : "/login");
 }

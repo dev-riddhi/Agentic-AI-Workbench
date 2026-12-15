@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, KeyRound, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, KeyRound, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 import { accounts, accountMessage, type Enrollment } from "@/lib/api/accounts";
 import { PasswordField } from "@/components/password-field";
 import { isAxiosError } from "axios";
 import Link from "next/link";
-import { useAuth } from "@/context/auth-context";
+import { useAuth, type WelcomePath } from "@/context/auth-context";
 import { DemoLink } from "@/components/demo-link";
 import { Brand } from "@/components/layout/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -52,17 +52,54 @@ function WorkspaceArt() {
 }
 
 type Mode = Enrollment | "login";
+type SetupPath = Exclude<WelcomePath, "member">;
+
+function SetupChoice({ choose }: { choose: (path: SetupPath) => void }) {
+  const [help, setHelp] = useState(false);
+  const paths = [
+    { path: "personal", title: "For myself", icon: UserRound, detail: "Start with my own agents, files and local models." },
+    { path: "team", title: "For my team", icon: UsersRound, detail: "Invite colleagues to this workstation and share selected agents." },
+  ] as const;
+
+  return <div className="space-y-5">
+    <div>
+      <h1 className="text-3xl font-semibold tracking-tight">Set up DeskLoom</h1>
+      <p className="wb-muted mt-2 leading-6">This workstation has no accounts yet. You’ll be its first administrator either way. You can add a team later.</p>
+    </div>
+    <div className="space-y-3">
+      {paths.map(({ path, title, detail, icon: Icon }) =>
+        <button key={path} aria-labelledby={path} aria-describedby={path + "-detail"} onClick={() => choose(path)}
+          className="wb-panel w-full flex items-center gap-3 p-4 text-left cursor-pointer hover:border-[var(--accent)]">
+          <span className="rounded-xl bg-[var(--tint)] text-[var(--accent)] p-3"><Icon size={20}/></span>
+          <span className="flex-1">
+            <span id={path} className="block text-base font-semibold">{title}</span>
+            <span id={path + "-detail"} className="wb-muted block mt-1 leading-5">{detail}</span>
+          </span>
+          <ArrowRight size={17} className="text-[var(--accent)]"/>
+        </button>)}
+    </div>
+    <div className="border-t border-[var(--line)] pt-5 text-center">
+      <button className="wb-link" aria-expanded={help} onClick={() => setHelp(!help)}>I have an invitation or account</button>
+      {help && <div className="mt-3 space-y-3 leading-6">
+        <p>Open the workstation where your account or invitation was created. Ask its administrator if you’re unsure which one to use.</p>
+        <button className="wb-link" onClick={() => window.location.reload()}>Check this workstation again</button>
+      </div>}
+    </div>
+  </div>;
+}
 
 const copy = {
-  login: { title: "Sign in to DeskLoom", intro: "Use your local account. Administrators and members sign in here.", action: "Sign in" },
-  setup: { title: "Set up DeskLoom", intro: "Create the first account on this workstation. You’ll manage models and settings, even if you use it on your own.", action: "Create administrator account" },
-  join: { title: "Join DeskLoom", intro: "Use the email and invitation code from your administrator to create a member account.", action: "Create account" },
+  login: { title: "Sign in to DeskLoom", intro: "Use the email and password you chose on this workstation. Administrators and members sign in here.", action: "Sign in" },
+  setup: { title: "Create your account", intro: "You’ll manage models, settings and accounts on this workstation.", action: "Create administrator account" },
+  join: { title: "Join DeskLoom", intro: "Use the exact email and private code from your administrator. Choose your own password. Your invitation lasts 24 hours.", action: "Create account" },
   reset: { title: "Reset your password", intro: "Use a private recovery code from the person who manages this workstation. Changing your password signs out all sessions.", action: "Reset password" },
 };
 
 function AccessForm({ first }: { first: boolean }) {
   const { login, isLoading } = useAuth();
+  const [path, setPath] = useState<SetupPath>();
   const [mode, setMode] = useState<Mode>(first ? "setup" : "login");
+  const [attempt, setAttempt] = useState(0);
   const [email, setEmail] = useState("");
   const [success, setSuccess] = useState<Enrollment>();
   const [error, setError] = useState("");
@@ -75,6 +112,7 @@ function AccessForm({ first }: { first: boolean }) {
 
   function change(next: Mode) {
     setMode(next);
+    setEmail("");
     setFactor(false);
     setSuccess(undefined);
     setError("");
@@ -90,7 +128,8 @@ function AccessForm({ first }: { first: boolean }) {
     setSaving(true);
     try {
       if (mode === "login") {
-        await login(address, password, (success === "setup" || success === "join") && address === email,
+        const guide = success === "setup" ? path : success === "join" ? "member" : undefined;
+        await login(address, password, address === email ? guide : undefined,
           factor ? String(data.get("verification_code")).trim() : undefined);
       } else {
         if (Array.from(password.trim()).length < 15) return setError("Use at least 15 characters excluding surrounding spaces.");
@@ -113,10 +152,16 @@ function AccessForm({ first }: { first: boolean }) {
     }
   }
 
-  return <form key={mode} onSubmit={submit} className="space-y-5">
-    {!signingIn && <button type="button" onClick={() => change("login")} disabled={busy} className="wb-link inline-flex items-center gap-2">
-      <ArrowLeft size={15}/>Back to sign in</button>}
+  if (mode === "setup" && !path) return <SetupChoice choose={setPath}/>;
+
+  return <form key={`${mode}-${attempt}`} onSubmit={submit} className="space-y-5">
+    {!signingIn && <button type="button" onClick={() => {
+      if (mode === "setup") setPath(undefined);
+      change(mode === "setup" ? "setup" : "login");
+    }} disabled={busy} className="wb-link inline-flex items-center gap-2">
+      <ArrowLeft size={15}/>{mode === "setup" ? "Change setup choice" : "Back to sign in"}</button>}
     <div>
+      {mode === "setup" && <p className="wb-kicker mb-2">{path === "team" ? "Team setup" : "Personal setup"}</p>}
       <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
       <p className="wb-muted mt-2 leading-6">{intro}</p>
     </div>
@@ -152,7 +197,7 @@ function AccessForm({ first }: { first: boolean }) {
           autoComplete="one-time-code" required maxLength={40} aria-describedby="factor-help"/>
       </label>
       <p id="factor-help" className="wb-muted mt-2">Use a fresh six-digit authenticator code or a single-use backup code.</p>
-      <button type="button" className="wb-link mt-2" onClick={() => change("login")}>Use another account</button>
+      <button type="button" className="wb-link mt-2" disabled={busy} onClick={() => { setAttempt(value => value + 1); change("login"); }}>Use another account</button>
     </div>}
     {!signingIn && <label className="block font-medium">Confirm password
       <input className="wb-input mt-2 h-12 font-normal" type="password" name="confirm" autoComplete="new-password" required maxLength={1024}/>
@@ -163,10 +208,9 @@ function AccessForm({ first }: { first: boolean }) {
     {error && <p role="alert" className="text-rose-600 dark:text-rose-300">{error}</p>}
     <button className="wb-button wb-primary w-full min-h-12" disabled={busy}>{busy ? "Please wait…" : action} <ArrowRight size={17}/></button>
     {signingIn && <div className="border-t border-[var(--line)] pt-5 text-center">
-      {first && !success ? <button type="button" className="wb-link" disabled={busy} onClick={() => change("setup")}>Set up this workstation</button> :
-        <><span className="wb-muted">Have an invitation? </span>
-          <button type="button" disabled={busy} onClick={() => change("join")} className="wb-link">Create account</button>
-          <p className="wb-muted text-xs mt-2">Ask your administrator for a private invitation code.</p></>}
+      <span className="wb-muted">Have an invitation code? </span>
+      <button type="button" disabled={busy} onClick={() => change("join")} className="wb-link">Create account</button>
+      <p className="wb-muted text-xs mt-2 leading-5">For a team invitation, sign in and open Workspaces.</p>
     </div>}
   </form>;
 }

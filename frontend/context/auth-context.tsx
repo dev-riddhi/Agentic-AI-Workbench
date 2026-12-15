@@ -8,12 +8,15 @@ import { authApi } from '@/lib/api/auth';
 import { DemoLink } from '@/components/demo-link';
 import { useRouter } from 'next/navigation';
 
+export type WelcomePath = 'personal' | 'team' | 'member';
+
 interface AuthContextType {
+  welcomePath?: WelcomePath;
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   isReady: boolean;
-  login: (email: string, password: string, welcome?: boolean, verificationCode?: string) => Promise<void>;
+  login: (email: string, password: string, welcome?: WelcomePath, verificationCode?: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -23,6 +26,7 @@ const emptySubscribe = () => () => {};
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const [welcomePath, setWelcomePath] = useState<WelcomePath>();
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(() =>
     typeof window !== 'undefined' && !!localStorage.getItem('workbench_session') && !localStorage.getItem('refresh_token')
@@ -72,11 +76,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = async (email: string, password: string, welcome = false, verificationCode?: string) => {
+  const login = async (email: string, password: string, welcome?: WelcomePath, verificationCode?: string) => {
     setIsLoading(true);
     try {
       await authApi.login(email, password, verificationCode);
       const currentUser = await authApi.getCurrentUser();
+      setWelcomePath(welcome);
       setUser(currentUser);
       localStorage.setItem('workbench_account', currentUser.id);
       router.replace(welcome ? '/welcome' : '/agents');
@@ -94,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       clearSession();
       localStorage.removeItem('user_profile');
+      setWelcomePath(undefined);
       setUser(null);
       setIsLoading(false);
       router.push('/auth/login');
@@ -120,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: isClient && !!user,
         isLoading,
         isReady: isClient && !checking,
+        welcomePath,
         login,
         logout,
       }}

@@ -28,6 +28,8 @@ async page => {
   }
 
   await page.getByRole("link", { name: "Workspaces", exact: true }).click();
+  if ("__GUIDE__" === "yes") await page.locator("form").filter({ has: field("Team name") })
+    .screenshot({ path: "access-team.png", animations: "disabled" });
   await field("Team name").fill("Orbit Studio");
   await button("Create team").click();
   await see("Orbit Studio");
@@ -41,11 +43,15 @@ async page => {
   await button("Create shared agent").click();
   await see("Agent permissions");
   await button("People").click();
+  if ("__GUIDE__" === "yes") await page.locator("form").filter({ has: field("Account email") })
+    .screenshot({ path: "access-people.png", animations: "disabled" });
   await field("Account email").fill("peer@example.com");
   await button("Invite member").click();
   await confirm();
   await see("peer@example.com");
   await switchUser("peer@example.com");
+  if ("__GUIDE__" === "yes") await page.locator("section").filter({ has: button("Join team") })
+    .screenshot({ path: "access-join.png", animations: "disabled" });
   await button("Join team").click();
   await see("No shared agents yet");
   if (page.url() !== workspace || await button("Activity").count() || await button("New shared agent").count()) {

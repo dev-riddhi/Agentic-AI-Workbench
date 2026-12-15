@@ -296,7 +296,13 @@ async page => {
     await button("History").click();
     await visible(button("Download draft"));
     await visible(page.getByText("Title updated", { exact: true }));
-  } else if (phase === "onboarding" || phase === "reset") {
+  } else if (phase === "personal" || phase === "onboarding" || phase === "reset") {
+    async function capture(name, panel = page.locator("main > section").first()) {
+      if ("__GUIDE__" !== "yes") return;
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      await panel.screenshot({ path: "access-" + name + ".png", animations: "disabled" });
+    }
+    const fits = () => page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 2000 });
     const input = name => page.getByLabel(name, { exact: true });
     const email = "member@example.org";
     const password = "__PASSWORD__";
@@ -313,24 +319,66 @@ async page => {
       await page.waitForURL(origin + "/welcome");
       await visible(page.getByRole("heading", { name: "Welcome, " + name }));
     }
-    if (phase === "onboarding") {
+    if (phase !== "reset") {
       await page.evaluate(() => localStorage.clear());
       await page.context().clearCookies();
-      await page.goto(origin + "/login");
+      await page.setViewportSize({ width: 500, height: 760 });
+      await page.goto(origin + "/start");
       await visible(page.getByRole("heading", { name: "Set up DeskLoom" }));
+      const personal = phase === "personal";
+      if (personal) {
+        await capture("choice");
+        await page.setViewportSize({ width: 320, height: 700 });
+        await button("I have an invitation or account").click();
+        await visible(button("Check this workstation again"));
+        if (await input("Setup code").count()) throw Error("Invitation opened administrator setup");
+        await fits();
+        await button("For my team").click();
+        await input("Full name").fill("Discard me");
+        await button("Change setup choice").click();
+      }
+      await button(personal ? "For myself" : "For my team").click();
+      await visible(input("Setup code"));
+      if (await input("Full name").inputValue()) throw Error("Stale setup details");
+      await fits();
+      if (!personal) await capture("setup");
       await create("Sam", "sam@example.org", "Setup code", "__CODE__", "Create administrator account");
+      const selected = personal ? "Personal setup" : "Team setup";
+      await visible(page.getByRole("button", { name: selected, pressed: true }));
+      await fits();
+      await page.setViewportSize({ width: 1366, height: 945 });
+      if (personal) {
+        await visible(page.getByRole("heading", { name: "Create your first agent" }));
+        await button("Team setup").click();
+        await visible(page.getByRole("heading", { name: "Invite new accounts" }));
+        await page.goto(origin + "/start");
+        await page.waitForURL(origin + "/agents");
+        return "passed " + phase;
+      }
+      await visible(page.getByRole("heading", { name: "Invite new accounts" }));
+      await capture("welcome", page.getByRole("heading", { name: "Welcome, Sam" }).locator(".."));
       await page.goto(origin + "/settings");
       await page.getByRole("button", { name: /^Members/ }).click();
+      await capture("invite", page.locator("section").filter({ has: input("Member email") }).last());
       await input("Member email").fill(email);
       await input("Your administrator password").fill(password);
       await button("Create invitation").click();
       const invite = await page.locator('code[aria-label="Invitation code"]').textContent();
       await button("Sign out").click();
       await page.waitForURL(origin + "/auth/login");
+      await visible(button("Create account"));
+      if (await button("For myself").count()) throw Error("Setup available after enrollment");
+      await page.setViewportSize({ width: 500, height: 760 });
+      await capture("login");
       await button("Create account").click();
+      await visible(input("Invitation code"));
+      await capture("signup");
       await page.setViewportSize({ width: 390, height: 844 });
-      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Join overflow");
+      await fits();
       await create("Jordan", email, "Invitation code", invite, "Create account");
+      await visible(page.getByRole("heading", { name: "Check team invitations" }));
+      if (await button("Team setup").count()) throw Error("Member has admin guide");
+      await fits();
       await page.setViewportSize({ width: 1366, height: 945 });
       await page.goto(origin + "/settings");
       await visible(input("Current password"));
@@ -346,6 +394,8 @@ async page => {
       await page.waitForURL(origin + "/auth/login");
     } else {
       await button("Forgot password?").click();
+      await visible(input("Recovery code"));
+      await capture("reset", page.locator("form"));
       await input("Email address").fill(email);
       await input("Recovery code").fill("__CODE__");
       await input("New password").fill(password + "3");
@@ -392,6 +442,12 @@ async page => {
     if (await list.count() !== 8) throw Error("Missing backup codes");
     await button("Hide backup codes").click();
     await button("Sign out").click();
+    await input("Email address").fill("sam@example.org");
+    await input("Password").fill("__PASSWORD__");
+    await button("Sign in").click();
+    await button("Use another account").click();
+    if (await input("Password").inputValue() || await input("Email address").inputValue() ||
+        await input("Verification code").count()) throw Error("Stale login details");
     await input("Email address").fill("sam@example.org");
     await input("Password").fill("__PASSWORD__");
     await button("Sign in").click();
