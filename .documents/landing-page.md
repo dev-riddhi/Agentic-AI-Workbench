@@ -4,7 +4,11 @@
 
 [Guided product tour](product-tour.md) · [Brand kit](brand/README.md)
 
-## Visitor journey
+## Hosted website
+
+The [static site build](public-site.md) publishes the homepage and fictional demo. Visitors can read installation guidance, open the account PDF or contact the maintainers. The GitHub link replaces sign-in. The demo returns to the homepage. Accounts and live workspaces run on the visitor’s installation.
+
+## Installed console
 
 Previously, opening the root URL started session restoration or sign-in. Visitors had to reach the login screen to discover the demo. Now [the homepage](../frontend/app/page.tsx) introduces a concrete use case and works with only the Next.js console running.
 

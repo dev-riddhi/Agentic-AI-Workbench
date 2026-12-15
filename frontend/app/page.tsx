@@ -8,7 +8,12 @@ import s from "./landing/site.module.css";
 
 const repo = "https://github.com/dev-riddhi/Agentic-AI-Workbench";
 
-const origin = process.env.DESKLOOM_PUBLIC_URL;
+// Only the separate static project supplies a site root, including its trailing slash.
+const site = process.env.DESKLOOM_STATIC_SITE;
+const origin = site || process.env.DESKLOOM_PUBLIC_URL;
+const root = site ? new URL(site).pathname : "/";
+const demo = site ? root + "demo/" : "/demo";
+const card = site ? site + "deskloom.png" : "/deskloom.png";
 const title = "DeskLoom · Local AI workspace for individuals and teams";
 const description = "Run local AI agents, connect your tools and review the sources behind each result. Try a morning briefing with sample data.";
 
@@ -16,10 +21,10 @@ export const metadata = {
   title, description,
   ...(origin ? {
     metadataBase: new URL(origin),
-    alternates: { canonical: "/" },
-    openGraph: { type: "website", title, description, url: "/", siteName: "DeskLoom",
-      images: [{ url: "/deskloom.png", width: 1200, height: 630, alt: "DeskLoom · Your workspace, woven together." }] },
-    twitter: { card: "summary_large_image", title, description, images: ["/deskloom.png"] },
+    alternates: { canonical: site || "/" },
+    openGraph: { type: "website", title, description, url: site || "/", siteName: "DeskLoom",
+      images: [{ url: card, width: 1200, height: 630, alt: "DeskLoom · Your workspace, woven together." }] },
+    twitter: { card: "summary_large_image", title, description, images: [card] },
   } : {}),
 };
 
@@ -45,7 +50,7 @@ export default function Home() {
       <div className={s.wrap}>
         <a href="#top" aria-label="DeskLoom home"><Brand/></a>
         <Navigation/>
-        <a className={s.signin} href="/start">Sign in <ArrowUpRight size={17}/></a>
+        <a className={s.signin} href={site ? repo : "/start"}>{site ? "GitHub" : "Sign in"} <ArrowUpRight size={17}/></a>
       </div>
     </header>
     <main id="overview">
@@ -56,8 +61,8 @@ export default function Home() {
             <h1>Your workspace,<br/><em>woven together.</em></h1>
             <p className={s.lead}>Run AI agents on your machine. Turn meetings and pull requests into a morning brief, find answers in documents and review drafts before you use them.</p>
             <div className={s.actions}>
-              <a className={s.primary} href="/demo"><CirclePlay size={21}/>Try the demo</a>
-              <a className={s.secondary} href={repo + "#windows-quickstart"}>Install locally <ArrowUpRight size={18}/></a>
+              <a className={s.primary} href={demo}><CirclePlay size={21}/>Try the demo</a>
+              <a className={s.secondary} href={site ? "#install" : repo + "#windows-quickstart"}>Install locally <ArrowUpRight size={18}/></a>
             </div>
             <p className={s.micro}>The demo uses sample data. No account needed.</p>
           </div>
@@ -66,8 +71,8 @@ export default function Home() {
       </section>
       <section id="tour" className={s.wrap}>
         <p className={s.kicker}>Workspace tour</p>
-        <div className={s.tourTitle}><h2>Build a morning briefing.</h2><Film/></div>
-        <Walkthrough/>
+        <div className={s.tourTitle}><h2>Build a morning briefing.</h2><Film root={root}/></div>
+        <Walkthrough root={root}/>
       </section>
       <section id="demo" className={s.dark}>
         <div className={s.wrap}>
@@ -75,7 +80,7 @@ export default function Home() {
             <p className={s.kicker}>Interactive preview</p>
             <h2>Where did that answer come from?</h2>
             <p className={s.lead}>Pick a source to see how a line from the Orbit launch briefing traces back to the original text.</p>
-            <a className={s.primary} href="/demo">Run the full demo <ArrowRight size={18}/></a>
+            <a className={s.primary} href={demo}>Run the full demo <ArrowRight size={18}/></a>
           </div>
           <Preview/>
         </div>
@@ -111,6 +116,23 @@ export default function Home() {
           </div>
         </div>
       </section>
+      {site && <section className={s.wrap + " " + s.install} id="install">
+        <div>
+          <p className={s.kicker}>Install locally</p>
+          <h2>Run DeskLoom on your computer.</h2>
+          <p className={s.lead}>This site hosts the tour and sample demo. You sign in on your own workstation, where your agents and files live.</p>
+        </div>
+        <ol>
+          <li><h3>Get the code</h3>
+            <p>Download the project from GitHub. The Windows guide covers Python, uv, Node.js and the local model runtime.</p>
+            <a className={s.textLink} href={repo + "#windows-quickstart"}>Windows setup guide <ArrowUpRight size={16}/></a></li>
+          <li><h3>Start the workspace</h3>
+            <p>Run the API and console locally. Create the first account for yourself or invite colleagues to the same installation.</p>
+            <a className={s.textLink} href={root + "account-guide.pdf"}>Login and signup guide (PDF) <ArrowUpRight size={16}/></a></li>
+          <li><h3>Need help getting started?</h3>
+            <a className={s.textLink} href="#contact">Contact the maintainers <ArrowRight size={16}/></a></li>
+        </ol>
+      </section>}
       <section className={s.wrap} id="faq">
         <div><p className={s.kicker}>FAQ</p><h2>Before you start</h2></div>
         <div>{questions.map(([title, answer]) => <details key={title}>
@@ -123,7 +145,7 @@ export default function Home() {
       <a href="#top" aria-label="Back to top"><Brand/></a>
       <a href={repo}>GitHub <ArrowUpRight size={16}/></a>
       <a href={repo + "/tree/main/.documents"}>Docs <ArrowUpRight size={16}/></a>
-      <a href="/start">Open DeskLoom <ArrowRight size={16}/></a>
+      <a href={site ? "#install" : "/start"}>{site ? "Install locally" : "Open DeskLoom"} <ArrowRight size={16}/></a>
     </footer>
   </div>;
 }

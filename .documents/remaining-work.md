@@ -10,6 +10,7 @@ The current target is one trusted workstation using non-sensitive test data. The
 
 | Area | Available now | Boundary |
 | --- | --- | --- |
+| [Public project site](public-site.md) | Static homepage, demo, contact and setup guides with a separate Pages workflow | Confirm the live deployment and submit its sitemap after enabling Pages. Account services remain local. |
 | [Team workspaces](team-workspaces.md) | Owner transfer, in-app invitations, shared manual agents, granular permissions and activity | Application-level separation on one trusted installation. Team runs use one local inference without tools. |
 | [Demo workspace](demo-workspace.md) | Try a sample agent, verify citations and review a draft without signing in | Fictional records and fixed output. No model, connector access or saved actions. |
 | [Account access](account-access.md) | Shared sign-in, first administrator setup, member invitations, recovery and session revocation | Code delivery is manual. Host access is privileged. Hosted tenant isolation, email verification, SSO and stronger factors remain open. |

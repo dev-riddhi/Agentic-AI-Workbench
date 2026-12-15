@@ -37,6 +37,7 @@
     "**/*.mts"
   ],
   "exclude": [
+    "site",
     "node_modules"
   ]
 }

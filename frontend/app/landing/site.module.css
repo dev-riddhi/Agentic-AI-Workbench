@@ -110,6 +110,14 @@
 .contact [aria-pressed="true"] { background: var(--ink); color: white; }
 .contact [role="group"] + p { margin: 18px 0; }
 .contact a { display: flex; justify-content: space-between; border-bottom: 1px solid #a9cfc3; padding: 12px 0; font-size: clamp(15px, 1.65vw, 23px); letter-spacing: -.025em; overflow-wrap: anywhere; }
+.install { display: grid; grid-template-columns: 42% 48%; justify-content: space-between; gap: 36px; }
+.install .lead { margin-top: 24px; }
+.install ol { counter-reset: setup; }
+.install li { position: relative; padding-left: 46px; counter-increment: setup; }
+.install li::before { content: counter(setup, decimal-leading-zero); position: absolute; left: 0; top: 4px; color: var(--green); font: 15px var(--font-geist-mono), monospace; }
+.install li + li { border-top: 1px solid var(--rule); padding-top: 22px; margin-top: 18px; }
+.install li + li::before { top: 26px; }
+.install li p { margin-top: 8px; color: var(--muted); }
 .site footer { padding-block: 36px; flex-wrap: wrap; }
 .site footer a:first-child { margin-right: auto; }
 @media (max-width: 1030px) {
@@ -118,6 +126,7 @@
   .site :is(.primary, .secondary) { padding-inline: 16px; }
 }
 @media (max-width: 850px) {
+  .install { grid-template-columns: 1fr; }
   .header .wrap { gap: 12px; height: 70px; }
   .header nav { order: 1; }
   .header nav button { display: flex; width: 44px; height: 44px; }
