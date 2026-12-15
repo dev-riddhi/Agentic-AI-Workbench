@@ -76,6 +76,11 @@ async page => {
       throw Error("Missing contacts for " + type);
     }
   }
+  await button("Research").click();
+  await see(/original page/);
+  await button("Inbox").click();
+  await see(/Review a local draft/);
+  await button("Briefing").click();
   await button("Stack layers").click();
   await button("Expand layers").click();
   await button("Play motion").click();
