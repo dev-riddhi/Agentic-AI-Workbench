@@ -54,9 +54,9 @@ function WorkspaceArt() {
 type Mode = Enrollment | "login";
 
 const copy = {
-  login: { title: "Sign in to Workbench", intro: "Use your local account. Administrators and members sign in here.", action: "Sign in" },
-  setup: { title: "Set up your Workbench", intro: "Create the first account on this workstation. You’ll manage models and settings, even if you use it on your own.", action: "Create administrator account" },
-  join: { title: "Join this Workbench", intro: "Use the email and invitation code from your administrator to create a member account.", action: "Create account" },
+  login: { title: "Sign in to DeskLoom", intro: "Use your local account. Administrators and members sign in here.", action: "Sign in" },
+  setup: { title: "Set up DeskLoom", intro: "Create the first account on this workstation. You’ll manage models and settings, even if you use it on your own.", action: "Create administrator account" },
+  join: { title: "Join DeskLoom", intro: "Use the email and invitation code from your administrator to create a member account.", action: "Create account" },
   reset: { title: "Reset your password", intro: "Use a private recovery code from the person who manages this workstation. Changing your password signs out all sessions.", action: "Reset password" },
 };
 
@@ -186,10 +186,10 @@ export default function LoginPage() {
     <section className="flex flex-col py-6 px-6 sm:px-12 lg:px-14 min-w-0">
       <div className="flex items-center justify-between"><Brand/><ThemeToggle/></div>
       <div className="m-auto w-full max-w-[400px] py-10 text-sm wrap-anywhere">
-        {isAuthenticated ? <Link className="wb-button wb-primary" href="/agents">Continue to Workbench <ArrowRight size={17}/></Link> :
+        {isAuthenticated ? <Link className="wb-button wb-primary" href="/agents">Continue to DeskLoom <ArrowRight size={17}/></Link> :
           first === undefined ? <p role="status">Checking this installation…</p> :
           first === null ? <div className="space-y-4">
-            <h1 className="text-2xl font-semibold">Workbench is unavailable</h1>
+            <h1 className="text-2xl font-semibold">DeskLoom is unavailable</h1>
             <p role="alert">Check that the local API is running, then try again.</p>
             <button className="wb-button" onClick={() => window.location.reload()}>Try again</button>
           </div> : <AccessForm first={first}/>}

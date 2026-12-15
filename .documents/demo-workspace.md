@@ -1,10 +1,16 @@
-# Try Workbench with sample data
+# Try DeskLoom with sample data
 
 [Account setup](account-access.md) · [Console architecture](frontend.md) · [Reviewed automation](reviewed-automation.md)
 
 Select **Try the demo** on the [homepage](landing-page.md), the sign-in page or the welcome guide. You can also open [the local demo](http://127.0.0.1:3000/demo) directly. It works with the console alone. You need no account, model, provider registration or FastAPI process for the demo itself.
 
-![Morning briefing with three sample sources](output/playwright/demo.png)
+![A checklist with one selected source in the mobile sandbox](output/playwright/deskloom-sandbox.png)
+
+## Create an agent
+
+Use the default briefing or select **New sample agent**. Enter a fictional name, choose a briefing or checklist, grant at least one read permission and select **Create sample agent**. Change the source selection before each run. The checklist allows you to mark tasks as you inspect the sources. It uses fixed fictional content. Only Calendar and GitHub may be combined on one live agent today.
+
+Expand **Sample run history** to inspect the last ten attempts, including unavailable sources and draft decisions. Creating another sample agent keeps earlier runs available in the current tab. Reset or reload to clear the sandbox. The browser exercise never connects a provider or creates a live account.
 
 ## Walk through a run
 

@@ -2,7 +2,7 @@
 
 [Quickstart](../README.md#windows-quickstart) · [Access matrix](access-and-scheduling.md) · [Security and runtime policy](core-reliability.md)
 
-Workbench is designed for one trusted workstation. Individuals create the administrator account during installation and can use it on their own. An administrator can invite additional members. Everyone uses the same sign-in page. The API assigns the role and checks permissions on each authenticated request.
+DeskLoom is designed for one trusted workstation. Individuals create the administrator account during installation and can use it on their own. An administrator can invite additional members. Everyone uses the same sign-in page. The API assigns the role and checks permissions on each authenticated request.
 
 ![The shared sign-in screen on a configured workstation](output/playwright/signin.png)
 
@@ -10,9 +10,9 @@ To explore the product before setup, select **Try the demo**. The [demo workspac
 
 ## First installation
 
-1. Complete the [backend and console setup](../README.md#windows-quickstart). Open the console on `http://127.0.0.1:3000`. An empty account directory opens **Set up your Workbench** automatically.
+1. Complete the [backend and console setup](../README.md#windows-quickstart). Choose **Sign in** on the homepage or open `http://127.0.0.1:3000/start`. An empty account directory opens **Set up DeskLoom** automatically.
 2. In a private terminal on the host, from `backend`, run `uv run python -m database.accounts setup`. Copy the 43-character code into the setup form. It expires in 15 minutes. Generating another code replaces the previous one.
-3. Enter your name, email and a unique passphrase of at least 15 characters. Select **Create administrator account**, then sign in. Workbench uses the email as a local identifier. No email is sent.
+3. Enter your name, email and a unique passphrase of at least 15 characters. Select **Create administrator account**, then sign in. DeskLoom uses the email as a local identifier. No email is sent.
 4. Follow the getting started guide to import a model, try a manual agent run or connect a source. Open **Settings → My account** to revisit the guide. A compatible local model and runtime must be installed separately.
 
 ![First administrator creation on a disposable installation](output/playwright/setup.png)

@@ -110,7 +110,7 @@ def create_pptx(
 
                 sub_placeholder = slide.placeholders[1] if len(slide.placeholders) > 1 else None
                 if sub_placeholder:
-                    sub_text = s_data["subtitle"] or "Agentic AI Workbench • Deliverable"
+                    sub_text = s_data["subtitle"] or "DeskLoom • Deliverable"
                     sub_placeholder.text = sub_text
                     if sub_placeholder.text_frame.paragraphs:
                         sub_placeholder.text_frame.paragraphs[0].font.size = Pt(20)

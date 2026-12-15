@@ -29,10 +29,10 @@ export default function NotFound() {
           </div>
           <div className="flex flex-col">
             <span className="font-bold tracking-tight text-white text-base">
-              Agentic<span className="text-cyan-400">Workbench</span>
+              Desk<span className="text-teal-300">Loom</span>
             </span>
             <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
-              Sovereign Local AI
+              Local AI workspace
             </span>
           </div>
         </Link>
@@ -100,7 +100,7 @@ export default function NotFound() {
           {/* Diagnostic badge */}
           <div className="flex items-center gap-2 mt-8 text-xs font-mono text-zinc-500">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Agentic AI Workbench</span>
+            <span>DeskLoom</span>
           </div>
         </motion.div>
 
@@ -157,7 +157,7 @@ export default function NotFound() {
 
       {/* Footer */}
       <footer className="relative z-20 w-full max-w-7xl mx-auto px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs font-mono text-zinc-600 border-t border-zinc-900/80">
-        <div>&copy; 2026 Sovereign Agentic AI Workbench</div>
+        <div>&copy; 2026 DeskLoom</div>
         <div className="flex items-center gap-4">
           <Link href="/agents" className="hover:text-zinc-400 transition-colors">
             Fleet Overview

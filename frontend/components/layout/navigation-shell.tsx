@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
+import { Brand } from "./brand";
 import { Sidebar } from "./sidebar";
 import { RuntimeProvider } from "@/context/runtime-context";
 import { Header } from "./header";
@@ -65,7 +66,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
   if (!isReady) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-        <div className="w-8 h-8 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+        <div role="status" aria-label="Opening DeskLoom" className="loom-working"><Brand compact/></div>
       </div>
     );
   }

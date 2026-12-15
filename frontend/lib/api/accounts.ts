@@ -13,7 +13,7 @@ export function accountMessage(error: unknown) {
   if (status === 422) return detail === "Choose a less predictable passphrase." ? detail : "Check your email, name, password length and code format.";
   if (status === 503 && typeof detail === "string" && detail.startsWith("Authenticator key unavailable")) return detail;
   if (typeof detail === "string" && [400, 403, 409].includes(status || 0)) return detail;
-  return "Workbench could not complete the request. Check the API connection and try again.";
+  return "DeskLoom could not complete the request. Check the API connection and try again.";
 }
 
 export const accounts = {

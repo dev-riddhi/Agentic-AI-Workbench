@@ -69,7 +69,7 @@ export function DocumentPanel({ provider, data, paused, reload }: Props) {
       } else {
         const result = await api.disconnect(id);
         if (result.revoked) toast.success(label + " disconnected");
-        else toast.warning("Disconnected locally. Remove Workbench access in " + service + ".");
+        else toast.warning("Disconnected locally. Remove DeskLoom access in " + service + ".");
       }
       reload();
     } catch (error) {
@@ -98,8 +98,8 @@ export function DocumentPanel({ provider, data, paused, reload }: Props) {
         </div> : !id && <div className="p-6 space-y-4 border-t border-[var(--line)]">
           <h3 className="font-semibold text-base">Connect {isNotion ? "a Notion workspace" : "a Google account"}</h3>
           <p className="wb-muted leading-6">{isNotion
-            ? "Choose which pages and databases to share in Notion. Sharing a parent can give Workbench access to child pages. Agents only see what you select here after connecting."
-            : "Google grants Workbench read access to all your Drive files. You choose which files each agent can use after connecting."}</p>
+            ? "Choose which pages and databases to share in Notion. Sharing a parent can give DeskLoom access to child pages. Agents only see what you select here after connecting."
+            : "Google grants DeskLoom read access to all your Drive files. You choose which files each agent can use after connecting."}</p>
           <button className="wb-button wb-primary" disabled={busy || paused} onClick={connect}>Continue to {service} <ArrowUpRight size={16}/></button>
         </div>}
       {!!assigned.length && <div className="border-t border-[var(--line)] p-5 sm:px-6 space-y-4">
