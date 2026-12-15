@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import socket
 import subprocess
+import sys
 from threading import Thread
 import time
 
@@ -18,7 +19,7 @@ from main import app
 from test.browser_connections import BrowserConnections
 
 
-def capture(case):
+def capture(case, video):
     frontend = Path(__file__).resolve().parents[2] / "frontend"
     assert (frontend / ".next/BUILD_ID").is_file(), "Build the production console first"
     # Only the status response is simulated. No actual scheduler or model is started.
@@ -58,7 +59,8 @@ def capture(case):
         time.sleep(.1)
     else:
         raise RuntimeError("Disposable servers failed to start")
-    data = dict(origin=origin, api=api.getsockname()[1], password=case.password)
+    data = dict(origin=origin, api=api.getsockname()[1], password=case.password,
+                root=str(case.root), video=video)
     subprocess.run(["node", "../backend/test/capture-tour.cjs"], cwd=frontend, check=True,
                    input=json.dumps(data), text=True, timeout=180)
 
@@ -68,7 +70,7 @@ if __name__ == "__main__":
     case = BrowserConnections("test_permissions")
     try:
         case.setUp()
-        capture(case)
+        capture(case, "--video" in sys.argv)
     finally:
         case.doCleanups()
         BrowserConnections.tearDownClass()

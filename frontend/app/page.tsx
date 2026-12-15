@@ -1,6 +1,7 @@
 import { ArrowRight, ArrowUpRight, CirclePlay, Cpu, FileSearch, History, Users } from "lucide-react";
 import { Brand } from "@/components/layout/brand";
 import { Engine } from "./landing/engine";
+import { Film } from "./landing/film";
 import { Walkthrough } from "./landing/walkthrough";
 import { Architecture, Contact, Navigation, Preview, Sources } from "./landing/tour";
 import s from "./landing/site.module.css";
@@ -65,7 +66,7 @@ export default function Home() {
       </section>
       <section id="tour" className={s.wrap}>
         <p className={s.kicker}>Workspace tour</p>
-        <h2>Build a morning briefing.</h2>
+        <div className={s.tourTitle}><h2>Build a morning briefing.</h2><Film/></div>
         <Walkthrough/>
       </section>
       <section id="demo" className={s.dark}>

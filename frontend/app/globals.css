@@ -222,6 +222,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .loom-working .loom-thread { animation: loom-stitch 1.4s ease-in-out 3; }
   .loom-brand:is(:hover, :focus-within) .loom-thread,
   a:focus-visible .loom-thread { animation: loom-stitch .55s ease-out; }
   @keyframes loom-stitch {
