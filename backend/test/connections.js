@@ -376,6 +376,28 @@ async page => {
       await button("Remove member").click();
       await remove.waitFor({ state: "detached" });
     }
+  } else if (phase === "security") {
+    const input = name => page.getByLabel(name, { exact: true });
+    await page.goto(origin + "/settings");
+    await button("My account").click();
+    await button("Set up authenticator").click();
+    await input("Confirm your password").fill("__PASSWORD__");
+    await button("Set up authenticator").click();
+    await visible(page.getByRole("img", { name: "Authenticator setup QR code" }));
+    await input("Confirm your password").fill("__PASSWORD__");
+    await input("Authenticator code").fill("__OTP__");
+    await button("Enable verification").click();
+    const list = page.getByRole("list", { name: "Backup codes" }).locator("li");
+    const first = await list.first().innerText();
+    if (await list.count() !== 8) throw Error("Missing backup codes");
+    await button("Hide backup codes").click();
+    await button("Sign out").click();
+    await input("Email address").fill("sam@example.org");
+    await input("Password").fill("__PASSWORD__");
+    await button("Sign in").click();
+    await input("Verification code").fill(first);
+    await button("Sign in").click();
+    await page.waitForURL(origin + "/agents");
   } else if (phase === "local") {
     const marker = await page.evaluate(() => {
       for (const key of ["access_token", "refresh_token"]) {

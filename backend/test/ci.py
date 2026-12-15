@@ -28,6 +28,7 @@ def regression():
         "test.test_automation.Automation",
         "test.test_onboarding.FirstRun",
         "test.test_onboarding.Accounts",
+        "test.test_security.AccountSecurity",
         "test.test_teams.Teams",
         "test.test_model_runtime_cli",
         "test.test_model_imports",

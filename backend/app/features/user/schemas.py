@@ -8,6 +8,12 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, Str
 def password_policy(value: str):
     if len(value.strip()) < 15 or len(value) > 1024:
         raise ValueError("Use 15 to 1024 characters.")
+    normalized = value.strip().casefold()
+    common = {"password123456789", "123456789012345", "1234567890123456", "qwertyuiopasdfgh",
+              "agentic ai workbench", "agentic-ai-workbench", "correct horse battery staple",
+              "letmeinletmeinletmein", "passwordpassword", "workbench123456", "administrator123"}
+    if normalized in common or any(normalized == normalized[:n] * (len(normalized) // n) for n in range(1, 9)):
+        raise ValueError("Choose a less predictable passphrase.")
     return value
 
 
@@ -76,6 +82,7 @@ class UserResponse(BaseModel):
 
 
 class LoginRequest(Input):
+    verification_code: str | None = Field(default=None, max_length=40, repr=False)
     email: EmailStr
     password: str = Field(max_length=1024, repr=False)
 

@@ -2,8 +2,8 @@ import { apiClient, browserSession, clearSession, saveSession, sessionLock } fro
 import { TokenResponse, User } from './types';
 
 export const authApi = {
-  login: (email: string, password: string) => sessionLock(async () => {
-    const { data } = await browserSession.post<TokenResponse>('login', { email, password });
+  login: (email: string, password: string, verification_code?: string) => sessionLock(async () => {
+    const { data } = await browserSession.post<TokenResponse>('login', { email, password, verification_code });
     localStorage.setItem('workbench_login', data.session_marker);
     saveSession(data);
   }),

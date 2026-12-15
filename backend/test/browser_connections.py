@@ -13,6 +13,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from cryptography.fernet import Fernet
+import pyotp
 import uvicorn
 from sqlalchemy import create_engine, update
 from sqlalchemy.orm import sessionmaker
@@ -213,7 +214,7 @@ class BrowserConnections(WorkspaceFixture):
         script = Path(__file__).with_name("connections.js").read_text(encoding="utf-8")
         run("open", "about:blank", "--browser=chrome")
         self.addCleanup(run, "close")
-        for phase in ("permissions", "retry", "reauthorize", "unshared", "automation", "local", "demo", "teams", "onboarding", "reset"):
+        for phase in ("permissions", "retry", "reauthorize", "unshared", "automation", "local", "demo", "teams", "onboarding", "reset", "security"):
             source = script
             if phase in ("demo", "teams"):
                 source = Path(__file__).with_name(f"{phase}.js").read_text(encoding="utf-8")
@@ -227,6 +228,12 @@ class BrowserConnections(WorkspaceFixture):
                 self.enterContext(patch.object(database, "engine", fresh))
                 self.enterContext(patch.object(database, "SessionLocal", sessionmaker(fresh, autoflush=False)))
                 database.init_db()
+            if phase == "security":
+                secret = pyotp.random_base32()
+                self.enterContext(patch.dict(os.environ, WORKBENCH_MFA_KEY=Fernet.generate_key().decode()))
+                self.enterContext(patch("app.features.user.security.pyotp.random_base32", return_value=secret))
+                self.enterContext(patch("app.features.user.security.time", return_value=1800000000))
+                code = code.replace("__OTP__", pyotp.TOTP(secret).at(1800000000))
             if phase in ("onboarding", "reset"):
                 with database.SessionLocal.begin() as db:
                     _, secret = codes.issue(db, "setup") if phase == "onboarding" else codes.issue(

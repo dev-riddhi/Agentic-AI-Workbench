@@ -8,9 +8,13 @@ from database import database
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Generate one private Workbench code, valid for 15 minutes.")
-    parser.add_argument("purpose", choices=["setup", "reset"])
+    parser = argparse.ArgumentParser(description="Generate a private account code or an MFA encryption key.")
+    parser.add_argument("purpose", choices=["setup", "reset", "key"])
     args = parser.parse_args()
+    if args.purpose == "key":
+        from cryptography.fernet import Fernet
+        print(Fernet.generate_key().decode())
+        return
     email = ""
     if args.purpose == "reset":
         try:

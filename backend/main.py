@@ -39,7 +39,10 @@ app = FastAPI(lifespan=lifespan)
 async def validation_error(request: Request, exc: RequestValidationError):
     # Validation details can include submitted passwords, reset codes and tokens.
     if request.url.path.startswith(("/api/v1/users/", "/api/v1/teams")):
-        return JSONResponse({"detail": "Check the account details and try again."}, status_code=422,
+        detail = "Check the account details and try again."
+        if any("less predictable" in e["msg"] for e in exc.errors()):
+            detail = "Choose a less predictable passphrase."
+        return JSONResponse({"detail": detail}, status_code=422,
                             headers={"Cache-Control": "no-store"})
     return await request_validation_exception_handler(request, exc)
 

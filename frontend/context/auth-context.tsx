@@ -13,7 +13,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   isReady: boolean;
-  login: (email: string, password: string, welcome?: boolean) => Promise<void>;
+  login: (email: string, password: string, welcome?: boolean, verificationCode?: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -72,10 +72,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = async (email: string, password: string, welcome = false) => {
+  const login = async (email: string, password: string, welcome = false, verificationCode?: string) => {
     setIsLoading(true);
     try {
-      await authApi.login(email, password);
+      await authApi.login(email, password, verificationCode);
       const currentUser = await authApi.getCurrentUser();
       setUser(currentUser);
       localStorage.setItem('workbench_account', currentUser.id);

@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, KeyRound, ShieldCheck } from "lucide-react";
 import { accounts, accountMessage, type Enrollment } from "@/lib/api/accounts";
 import { PasswordField } from "@/components/password-field";
+import { isAxiosError } from "axios";
 import Link from "next/link";
 import { useAuth } from "@/context/auth-context";
 import { DemoLink } from "@/components/demo-link";
@@ -65,6 +66,7 @@ function AccessForm({ first }: { first: boolean }) {
   const [email, setEmail] = useState("");
   const [success, setSuccess] = useState<Enrollment>();
   const [error, setError] = useState("");
+  const [factor, setFactor] = useState(false);
   const [saving, setSaving] = useState(false);
   const busy = saving || isLoading;
   const signingIn = mode === "login";
@@ -73,6 +75,7 @@ function AccessForm({ first }: { first: boolean }) {
 
   function change(next: Mode) {
     setMode(next);
+    setFactor(false);
     setSuccess(undefined);
     setError("");
   }
@@ -87,7 +90,8 @@ function AccessForm({ first }: { first: boolean }) {
     setSaving(true);
     try {
       if (mode === "login") {
-        await login(address, password, (success === "setup" || success === "join") && address === email);
+        await login(address, password, (success === "setup" || success === "join") && address === email,
+          factor ? String(data.get("verification_code")).trim() : undefined);
       } else {
         if (Array.from(password.trim()).length < 15) return setError("Use at least 15 characters excluding surrounding spaces.");
         if (password !== data.get("confirm")) return setError("The passwords don’t match. Please enter them again.");
@@ -99,7 +103,11 @@ function AccessForm({ first }: { first: boolean }) {
         setMode("login");
       }
     } catch (err) {
-      setError(accountMessage(err));
+      if (isAxiosError(err) && err.response?.data?.detail === "Second factor required.") {
+        setFactor(true);
+      } else {
+        setError(accountMessage(err));
+      }
     } finally {
       setSaving(false);
     }
@@ -138,6 +146,14 @@ function AccessForm({ first }: { first: boolean }) {
       <input className="wb-input mt-2 h-12 font-normal" type="password" autoComplete="one-time-code" name="code" required maxLength={100}/>
     </label>}
     <PasswordField name="password" current={signingIn} label={signingIn ? "Password" : "New password"}/>
+    {factor && <div>
+      <label className="block font-medium">Verification code
+        <input autoFocus className="wb-input mt-2 h-12" type="password" name="verification_code"
+          autoComplete="one-time-code" required maxLength={40} aria-describedby="factor-help"/>
+      </label>
+      <p id="factor-help" className="wb-muted mt-2">Use a fresh six-digit authenticator code or a single-use backup code.</p>
+      <button type="button" className="wb-link mt-2" onClick={() => change("login")}>Use another account</button>
+    </div>}
     {!signingIn && <label className="block font-medium">Confirm password
       <input className="wb-input mt-2 h-12 font-normal" type="password" name="confirm" autoComplete="new-password" required maxLength={1024}/>
     </label>}
