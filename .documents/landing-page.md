@@ -2,6 +2,8 @@
 
 [Desktop](output/playwright/deskloom-1440.png) · [Phone](output/playwright/deskloom-390.png) · [Preview](output/playwright/deskloom-preview.png) · [Contact](output/playwright/home-contact.png) · [Full demo](demo-workspace.md)
 
+[Guided product tour](product-tour.md) · [Brand kit](brand/README.md)
+
 ## Visitor journey
 
 Previously, opening the root URL started session restoration or sign-in. Visitors had to reach the login screen to discover the demo. Now [the homepage](../frontend/app/page.tsx) introduces a concrete use case and works with only the Next.js console running.

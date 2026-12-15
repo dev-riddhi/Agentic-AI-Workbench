@@ -152,3 +152,18 @@
   .preview [aria-pressed] svg { display: none; }
   .site footer { font-size: 14px; }
 }
+
+.hero { border-bottom: 1px solid var(--rule); }
+.architecture, .boundaries .wrap { display: grid; grid-template-columns: 36% 60%; gap: 4%; }
+.architecture { border-top: 1px solid var(--rule); padding-top: 55px; margin-top: 72px; }
+.system [role="group"] { flex-wrap: nowrap; gap: 0; }
+.system button { flex-direction: column; flex: 1; gap: 6px; padding: 12px 0; position: relative; }
+.system button span { font: 12px var(--font-geist-mono), monospace; }
+.system button + button::before { content: "→"; position: absolute; left: -7px; font-size: 18px; }
+.system p, .boundaries p { color: var(--muted); line-height: 1.7; max-width: 62ch; margin-top: 15px; }
+.boundaries { background: #eaf1ec; padding-block: 76px; }
+.boundaries h3:not(:first-child) { margin-top: 26px; }
+@media (max-width:850px) {
+  .architecture, .boundaries .wrap { grid-template-columns: 1fr; gap: 24px; }
+  .system button[aria-pressed] { font-size: 13px; padding: 10px 0; }
+}

@@ -1,7 +1,8 @@
 import { ArrowRight, ArrowUpRight, CirclePlay, Cpu, FileSearch, History, Users } from "lucide-react";
 import { Brand } from "@/components/layout/brand";
 import { Engine } from "./landing/engine";
-import { Contact, Navigation, Preview, Sources } from "./landing/tour";
+import { Walkthrough } from "./landing/walkthrough";
+import { Architecture, Contact, Navigation, Preview, Sources } from "./landing/tour";
 import s from "./landing/site.module.css";
 
 const repo = "https://github.com/dev-riddhi/Agentic-AI-Workbench";
@@ -62,7 +63,11 @@ export default function Home() {
           <Engine/>
         </div>
       </section>
-      <Sources/>
+      <section id="tour" className={s.wrap}>
+        <p className={s.kicker}>Workspace tour</p>
+        <h2>Build a morning briefing.</h2>
+        <Walkthrough/>
+      </section>
       <section id="demo" className={s.dark}>
         <div className={s.wrap}>
           <div>
@@ -74,6 +79,7 @@ export default function Home() {
           <Preview/>
         </div>
       </section>
+      <Sources/>
       <section className={s.wrap} id="features">
         <p className={s.kicker}>Inside DeskLoom</p>
         <h2>From your first prompt to a shared agent.</h2>
@@ -82,7 +88,27 @@ export default function Home() {
             <Icon size={30} strokeWidth={1.6}/><h3>{name}</h3><p>{detail}</p>
           </article>)}
         </div>
-        <a className={s.textLink} href={repo + "#project-guides"}>Read the project guides <ArrowUpRight size={17}/></a>
+        <div className={s.architecture}>
+          <div>
+            <p className={s.kicker}>Under the hood</p>
+            <h2>Follow a run.</h2>
+            <a className={s.textLink} href={repo + "#project-guides"}>Read the project guides <ArrowUpRight size={17}/></a>
+          </div>
+          <Architecture/>
+        </div>
+      </section>
+      <section className={s.boundaries}>
+        <div className={s.wrap}>
+          <div><p className={s.kicker}>Individuals and teams</p><h2>Choose what to share.</h2></div>
+          <div>
+            <h3>On your own</h3>
+            <p>Connect a Gmail account to a personal agent. Pick a thread to summarize and prepare a local email draft. You decide whether to download it.</p>
+            <h3>With your team</h3>
+            <p>Copy instructions to a shared agent and choose who can run it. Your personal documents, connections and history stay separate.</p>
+            <h3>On the workstation</h3>
+            <p>Run a GGUF model locally on a trusted machine. Connected services, model downloads and web tools can contact external servers. Use non-sensitive data while DeskLoom is in development.</p>
+          </div>
+        </div>
       </section>
       <section className={s.wrap} id="faq">
         <div><p className={s.kicker}>FAQ</p><h2>Before you start</h2></div>
