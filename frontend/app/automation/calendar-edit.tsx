@@ -70,7 +70,7 @@ export function CalendarEdit({ review }: { review: () => void }) {
       {!account && <p role="status">{account === null ? "Account unavailable" : "Checking configuration…"}</p>}
       {account && !account.configured && <p>Host setup required. See <code>.documents/reviewed-automation.md</code> for the separate editor registration.</p>}
       {paused && <p role="status">Calendar changes require connected networking and local inference.</p>}
-      <p className="leading-6">Google consent covers reading your calendar list and creating, changing or deleting events on calendars you own. Workbench only changes a reviewed event title. Agents cannot use this account.</p>
+      <p className="leading-6">Google consent covers reading your calendar list and creating, changing or deleting events on calendars you own. DeskLoom only changes a reviewed event title. Agents cannot use this account.</p>
       {account?.configured && !paused && (!id ?
         <button className="wb-button" disabled={busy} onClick={() => act("connect")}>Connect editor<ArrowUpRight size={16}/></button> :
         <>

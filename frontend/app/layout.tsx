@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Agentic AI Workbench",
+  title: "DeskLoom · Local AI workspace",
   description:
     "Configure agents, inspect runs, and manage documents and outputs.",
 };

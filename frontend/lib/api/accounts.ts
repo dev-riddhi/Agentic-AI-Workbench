@@ -12,7 +12,7 @@ export function accountMessage(error: unknown) {
   if (status === 422) return "Check your email, name, password length and code format.";
   const detail = isAxiosError(error) && error.response?.data?.detail;
   if (typeof detail === "string" && [400, 403, 409].includes(status || 0)) return detail;
-  return "Workbench could not complete the request. Check the API connection and try again.";
+  return "DeskLoom could not complete the request. Check the API connection and try again.";
 }
 
 export const accounts = {

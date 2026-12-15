@@ -3,7 +3,7 @@ import { Brand } from "@/components/layout/brand";
 import { Demo } from "./demo";
 
 export const metadata = {
-  title: "Demo workspace · Workbench",
+  title: "Demo workspace · DeskLoom",
   description: "Try a sample agent with fictional project data and review its draft.",
 };
 

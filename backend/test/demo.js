@@ -28,7 +28,7 @@ async page => {
     if (page.url() === origin + "/welcome" && !route.request().isNavigationRequest()) {
       return route.fallback();
     }
-    if (url.origin === origin && (url.pathname === "/" || url.pathname === "/demo" || url.pathname === "/favicon.ico" ||
+    if (url.origin === origin && (url.pathname === "/" || url.pathname === "/demo" || ["/favicon.ico", "/icon.svg", "/apple-icon.png"].includes(url.pathname) ||
         url.pathname.startsWith("/_next/static/")) && route.request().method() === "GET") {
       return route.continue();
     }
@@ -72,7 +72,7 @@ async page => {
   for (const type of ["Individual", "Team"]) {
     await button(type).click();
     const contacts = await page.locator("a[href^='mailto:']").evaluateAll(links => links.map(a => a.href));
-    if (new Set(contacts).size !== 2 || contacts.some(href => !href.endsWith("Workbench%20" + type + "%20inquiry"))) {
+    if (new Set(contacts).size !== 2 || contacts.some(href => !href.endsWith("DeskLoom%20" + type + "%20inquiry"))) {
       throw Error("Missing contacts for " + type);
     }
   }

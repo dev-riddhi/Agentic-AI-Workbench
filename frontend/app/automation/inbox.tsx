@@ -61,7 +61,7 @@ function RequestCard({ item }: { item: Review }) {
           <p className="px-4 py-3 whitespace-pre-wrap"><span className="inline-block wb-muted w-16">Subject</span>{row.payload.subject}</p>
           <div className="p-4 whitespace-pre-wrap leading-6" dir="auto">{row.payload.body}</div>
         </div>
-        <p className="wb-muted text-xs">Approval unlocks a local .eml file. Workbench never sends email.</p>
+        <p className="wb-muted text-xs">Approval unlocks a local .eml file. DeskLoom never sends email.</p>
       </> : <>
         <p>{row.payload.account} · Primary calendar</p>
         <p className="wb-muted">{date(row.payload.start)} – {date(row.payload.end)} · No guests</p>

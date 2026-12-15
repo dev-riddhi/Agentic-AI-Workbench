@@ -94,7 +94,7 @@ export function AccountPanel({ provider, data, paused, reload }: Props) {
       } else {
         const result = await api.disconnect(id);
         if (result.revoked) toast.success(title + " disconnected");
-        else toast.warning(`Disconnected locally. Remove Workbench access in your ${service} account.`);
+        else toast.warning(`Disconnected locally. Remove DeskLoom access in your ${service} account.`);
       }
       reload();
     } catch (err) {
@@ -124,10 +124,10 @@ export function AccountPanel({ provider, data, paused, reload }: Props) {
       {account?.configured && !id && <div className="space-y-4 p-6 border-t border-[var(--line)]">
         <h3 className="font-semibold text-base">Connect a {service} account</h3>
         <p className="wb-muted leading-6">{isGitHub
-          ? "Install the Workbench GitHub App on selected repositories first. Authorize your GitHub account to choose repositories for each agent."
+          ? "Install the DeskLoom GitHub App on selected repositories first. Authorize your GitHub account to choose repositories for each agent."
           : isCalendar
-          ? "Google grants Workbench read access to your calendar list and events. You choose calendars, dates and title access for each agent."
-          : "Google grants Workbench read access to your entire mailbox. Workbench applies label and thread limits to each agent."} No agent gets access until you save a permission.</p>
+          ? "Google grants DeskLoom read access to your calendar list and events. You choose calendars, dates and title access for each agent."
+          : "Google grants DeskLoom read access to your entire mailbox. DeskLoom applies label and thread limits to each agent."} No agent gets access until you save a permission.</p>
         <button className="wb-button wb-primary" disabled={busy || paused} onClick={connect}>Continue to {service} <ArrowUpRight size={16}/></button>
       </div>}
       {!!agents.length && <div className="p-5 sm:px-6 space-y-4 border-t border-[var(--line)]">
