@@ -29,7 +29,7 @@ async page => {
       return route.fallback();
     }
     if (url.origin === origin && (url.pathname === "/" || url.pathname === "/demo" || ["/favicon.ico", "/icon.svg", "/apple-icon.png"].includes(url.pathname) ||
-        url.pathname.startsWith("/_next/static/")) && route.request().method() === "GET") {
+        /^\/tour\/[a-z]+\.webp$/.test(url.pathname) || url.pathname.startsWith("/_next/static/")) && route.request().method() === "GET") {
       return route.continue();
     }
     unexpected.push(route.request().resourceType() + " " + url.pathname);
@@ -76,11 +76,24 @@ async page => {
       throw Error("Missing contacts for " + type);
     }
   }
-  await button("Research").click();
+  const workflow = page.getByRole("group", { name: "Illustrated workflow" });
+  await workflow.getByRole("button", { name: "Research" }).click();
   await see(/original page/);
   await button("Inbox").click();
   await see(/Review a local draft/);
-  await button("Briefing").click();
+  await workflow.getByRole("button", { name: "Briefing" }).click();
+  await button("Zoom in on Agents").click();
+  await button("Zoom out").click();
+  await button("Next screen").click();
+  await see("Give it a specific job");
+  await button("Full screen").click();
+  await page.keyboard.press("ArrowRight");
+  await page.getByRole("dialog").getByText("Make it a routine").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("group", { name: "Workspace screens" }).getByRole("button", { name: "Teams" }).click();
+  await button("Replay tour").click();
+  await page.getByRole("group", { name: "Explore architecture" }).getByRole("button", { name: /API/ }).click();
+  await see(/FastAPI validates/);
   await button("Stack layers").click();
   await button("Expand layers").click();
   await button("Play motion").click();

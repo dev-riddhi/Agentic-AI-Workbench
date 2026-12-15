@@ -1,0 +1,40 @@
+.tour { margin-top: 32px; }
+.tour [role="group"] { margin-bottom: 24px; }
+.tour [role="group"] button { padding-inline: 12px; }
+.layout { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(265px, 1fr); gap: 6%; align-items: center; }
+.screen { position: relative; overflow: hidden; border: 1px solid #bfd6ce; border-radius: 15px; background: white; box-shadow: 0 16px 42px #0b373316; touch-action: pan-y pinch-zoom; }
+.screen img { display: block; width: 100%; height: auto; transition: transform .36s ease; }
+.zoom { transform: scale(2.1); }
+.tour .spot {
+  position: absolute; transform: translate(-50%,-50%); background: #062f32; color: white;
+  width: 44px; height: 44px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 0 6px #16ac9045;
+}
+.tour .spot:hover, .tour .arrows button:hover { background: #006f64; color: white; }
+.tour .zoom + button {
+  left: auto !important; right: 8px; bottom: 8px; top: auto !important; transform: none;
+}
+.bar, .arrows { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bar { margin-block: 8px; font-size: 14px; color: var(--muted); }
+.bar button { min-height: 44px; }
+.notes small { font: 14px var(--font-geist-mono), monospace; color: var(--green); }
+.notes h3 { margin: 14px 0; font-size: clamp(26px, 2.5vw, 36px); line-height: 1.13; }
+.notes p { color: var(--muted); font-size: 17px; }
+.arrows { margin-top: 32px; justify-content: flex-start; }
+.arrows button { border-radius: 12px; min-height: 46px; padding: 0 18px; background: var(--ink); color: white; }
+.arrows button:first-child { color: var(--ink); background: transparent; border: 1px solid #a4bcb6; }
+.dialog { width: 100%; height: 100dvh; max-width: 100%; max-height: none; margin: 0; padding: 14px; background: #ebf3ee; color: var(--ink); }
+.dialog[open] { display: flex; align-items: center; flex-direction: column; justify-content: safe center; }
+.dialog > * { flex: none; width: min(100%, (100dvh - 170px) * 1.518); }
+.dialog .arrows { margin: 0; }
+@media (max-width: 850px) {
+  .layout { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+  .tour [role="group"] button { padding-inline: 9px; font-size: 14px; }
+  .bar { font-size: 12px; }
+  .notes h3 { margin-block: 8px; }
+  .arrows { margin-top: 20px; }
+  .zoom { transform: scale(3); }
+}
+@media (max-height: 490px) {
+  .dialog > * { width: min(100%, 920px); }
+  .dialog[open] { justify-content: flex-start; }
+}

@@ -10,7 +10,7 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 
 **Optional changes to live data** require a separate Calendar editor registration and the owner’s approval for each event title. Local email drafts can be downloaded after review. Workbench has no email send action.
 
-Explore the [public homepage](http://127.0.0.1:3000) for the interactive product tour, integrations and contact options. See the [landing page guide](.documents/landing-page.md) for screenshots and routing.
+See the [interactive workspace tour](.documents/product-tour.md) for a walkthrough with sample data. Explore the [public homepage](http://127.0.0.1:3000) for the interactive product tour, integrations and contact options. See the [landing page guide](.documents/landing-page.md) for screenshots and routing.
 
 **Try it without an account.** Start [the console](#start-the-console) and open [the demo](http://127.0.0.1:3000/demo). Choose fictional sources, check citations and review a sample draft. The [demo guide](.documents/demo-workspace.md) includes screenshots and an outage exercise. The demo runs without an API or model.
 
