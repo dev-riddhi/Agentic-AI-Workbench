@@ -6,9 +6,19 @@ import s from "./landing/site.module.css";
 
 const repo = "https://github.com/dev-riddhi/Agentic-AI-Workbench";
 
+const origin = process.env.DESKLOOM_PUBLIC_URL;
+const title = "DeskLoom · Local AI workspace for individuals and teams";
+const description = "Run local AI agents, connect your tools and review the sources behind each result. Try a morning briefing with sample data.";
+
 export const metadata = {
-  title: "DeskLoom — Run AI agents on your machine",
-  description: "Run a local model, connect selected sources and check the evidence behind an agent’s draft. Try DeskLoom with sample data before you install.",
+  title, description,
+  ...(origin ? {
+    metadataBase: new URL(origin),
+    alternates: { canonical: "/" },
+    openGraph: { type: "website", title, description, url: "/", siteName: "DeskLoom",
+      images: [{ url: "/deskloom.png", width: 1200, height: 630, alt: "DeskLoom · Your workspace, woven together." }] },
+    twitter: { card: "summary_large_image", title, description, images: ["/deskloom.png"] },
+  } : {}),
 };
 
 const features = [
@@ -40,9 +50,9 @@ export default function Home() {
       <section className={s.hero}>
         <div className={s.wrap}>
           <div className={s.intro}>
-            <p className={s.kicker}><span/>Local-first AI workspace</p>
-            <h1>Your AI agents.<br/><em>Your machine.</em></h1>
-            <p className={s.lead}>Turn calendar events and pull requests into a morning briefing. Run the model locally and check each source before you act.</p>
+            <p className={s.kicker}><span/>Local AI workspace</p>
+            <h1>Your workspace,<br/><em>woven together.</em></h1>
+            <p className={s.lead}>Run AI agents on your machine. Turn meetings and pull requests into a morning brief, find answers in documents and review drafts before you use them.</p>
             <div className={s.actions}>
               <a className={s.primary} href="/demo"><CirclePlay size={21}/>Try the demo</a>
               <a className={s.secondary} href={repo + "#windows-quickstart"}>Install locally <ArrowUpRight size={18}/></a>
