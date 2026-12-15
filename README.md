@@ -6,6 +6,8 @@ Run a local GGUF model, chat with it, or configure an agent to use tools and pro
 
 **Optional changes to live data** require a separate Calendar editor registration and the owner’s approval for each event title. Local email drafts can be downloaded after review. Workbench has no email send action.
 
+Explore the [public homepage](http://127.0.0.1:3000) for the interactive product tour, integrations and contact options. See the [landing page guide](.documents/landing-page.md) for screenshots and routing.
+
 **Try it without an account.** Start [the console](#start-the-console) and open [the demo](http://127.0.0.1:3000/demo). Choose fictional sources, check citations and review a sample draft. The [demo guide](.documents/demo-workspace.md) includes screenshots and an outage exercise. The demo runs without an API or model.
 
 ## Project guides
@@ -71,7 +73,7 @@ npm.cmd ci
 npm.cmd run dev -- -H 127.0.0.1 -p 3000
 ```
 
-Open [the console](http://127.0.0.1:3000) or [the API reference](http://127.0.0.1:8000/docs). Administrators and members use the same sign-in page. Existing users can sign in with their current credentials. Invited members choose **Create account** and enter the private code from their administrator.
+Open [the console](http://127.0.0.1:3000/start) or [the API reference](http://127.0.0.1:8000/docs). Administrators and members use the same sign-in page. Existing users can sign in with their current credentials. Invited members choose **Create account** and enter the private code from their administrator.
 
 On an **empty installation**, run `uv run python -m database.accounts setup` from `backend` in a separate private terminal. Enter the one-time code within 15 minutes and create your administrator account with your own email and a passphrase of at least 15 characters. You can use Workbench on your own or invite members later. See [account setup and recovery](.documents/account-access.md).
 

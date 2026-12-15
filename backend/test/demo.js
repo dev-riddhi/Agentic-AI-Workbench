@@ -10,7 +10,9 @@ async page => {
     if (await page.getByText(text).count()) throw Error("Unexpected demo content " + text);
   };
   const fit = async () => {
-    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("Demo overflow");
+    // A viewport change can precede the next layout of viewport-relative text.
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 2000 });
   };
   const storage = () => page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
   const cookies = async () => JSON.stringify(await page.context().cookies());
@@ -26,7 +28,7 @@ async page => {
     if (page.url() === origin + "/welcome" && !route.request().isNavigationRequest()) {
       return route.fallback();
     }
-    if (url.origin === origin && (url.pathname === "/demo" || url.pathname === "/favicon.ico" ||
+    if (url.origin === origin && (url.pathname === "/" || url.pathname === "/demo" || url.pathname === "/favicon.ico" ||
         url.pathname.startsWith("/_next/static/")) && route.request().method() === "GET") {
       return route.continue();
     }
@@ -34,7 +36,7 @@ async page => {
     return route.abort();
   };
   await page.addInitScript(() => {
-    if (location.pathname !== "/demo") return;
+    if (!["/", "/demo"].includes(location.pathname)) return;
     window.demoViolations = [];
     document.addEventListener("securitypolicyviolation", event => window.demoViolations.push(event.effectiveDirective));
     const get = Storage.prototype.getItem;
@@ -50,8 +52,37 @@ async page => {
     await fit();
   };
 
-  // Register the guard only for demo documents, leaving the fixture's API routing intact.
+  // Neither public document should initialize the signed-in workspace.
   await page.route("**/*", guard);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const home = await page.goto(origin + "/");
+  if (!home.headers()["content-security-policy"]?.includes("connect-src 'none'")) throw Error("Missing homepage policy");
+  await button("Play motion").waitFor();
+  await verify();
+  for (const width of [320, 768, 860, 1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fit();
+  }
+  await button("Menu").click();
+  await link("Integrations").click();
+  await button("Slack").click();
+  await see(/messages in a connected channel/);
+  await page.getByRole("group", { name: "Sample source" }).getByRole("button", { name: "GitHub" }).click();
+  await see(/The date picker now works/);
+  for (const type of ["Individual", "Team"]) {
+    await button(type).click();
+    const contacts = await page.locator("a[href^='mailto:']").evaluateAll(links => links.map(a => a.href));
+    if (new Set(contacts).size !== 2 || contacts.some(href => !href.endsWith("Workbench%20" + type + "%20inquiry"))) {
+      throw Error("Missing contacts for " + type);
+    }
+  }
+  await button("Stack layers").click();
+  await button("Expand layers").click();
+  await button("Play motion").click();
+  await button("Pause motion").click();
+  await verify();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1366, height: 945 });
   const response = page.waitForResponse(r => r.url() === origin + "/demo" && r.request().isNavigationRequest());
   await link("Try the demo").click();
   if (!(await response).headers()["content-security-policy"]?.includes("connect-src 'none'")) throw Error("Missing demo policy");
